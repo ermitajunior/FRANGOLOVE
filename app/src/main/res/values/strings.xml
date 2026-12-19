@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ponto FRANGOLOVE</string>
+
+    <!--
+        ENDEREÇO DO SITE NO GITHUB PAGES
+        Troque SEU-USUARIO e SEU-REPOSITORIO pelos seus antes de gerar o APK.
+        Exemplo: https://joaosilva.github.io/ponto-empresa/
+    -->
+    <string name="site_url" translatable="false">https://ermitajunior.github.io/FRANGOLOVE/</string>
+</resources>

@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B5E20">
+<title>Ponto FRANGOLOVE</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone.svg">
+<style>
+  :root {
+    --primaria: #1B5E20;
+    --verde: #2E7D32;
+    --azul: #1565C0;
+    --vermelho: #C62828;
+    --laranja: #EF6C00;
+    --fundo: #F2F4F3;
+    --cartao: #FFFFFF;
+    --texto: #1C1C1C;
+    --texto2: #666;
+    --borda: #E0E3E1;
+    --raio: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--fundo); color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  button, input, select { font: inherit; }
+  .oculto { display: none !important; }
+
+  /* Barra superior */
+  .barra { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
+    background: var(--primaria); color: #fff; padding: 10px 12px; min-height: 56px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  .barra button { background: none; border: 0; color: #fff; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+  .barra button:hover { background: rgba(255,255,255,.12); }
+  .barra h1 { font-size: 19px; margin: 0; font-weight: 600; }
+
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+
+  /* Início */
+  .cabecalho h2 { font-size: 26px; margin: 8px 8px 2px; }
+  .cabecalho p { margin: 0 8px 18px; color: var(--texto2); }
+  .grade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (min-width: 640px) { .grade { grid-template-columns: repeat(3, 1fr); } }
+  .card-icone { background: var(--cartao); border: 0; border-radius: var(--raio); padding: 26px 10px 20px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform .08s, box-shadow .15s; color: var(--texto); }
+  .card-icone:hover { box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+  .card-icone:active { transform: scale(.97); }
+  .card-icone .bola { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; }
+  .card-icone svg { width: 36px; height: 36px; fill: #fff; }
+  .card-icone span { font-weight: 700; font-size: 16px; text-align: center; }
+  .aviso { background: #FFF3E0; color: #8A4B00; border-radius: 12px; padding: 14px; margin-bottom: 16px; line-height: 1.45; }
+  .aviso input { width: 100%; margin: 8px 0; }
+
+  /* Componentes */
+  .painel { background: var(--cartao); border-radius: var(--raio); padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 14px; }
+  .linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .linha > * { flex: 1 1 160px; }
+  label { display: block; font-size: 13px; color: var(--texto2); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; color: var(--texto); }
+  input:focus, select:focus { outline: 2px solid var(--verde); border-color: transparent; }
+  .btn { border: 0; border-radius: 10px; padding: 12px 16px; font-weight: 600; cursor: pointer; background: #E8F0E9; color: var(--primaria); }
+  .btn:hover { filter: brightness(.96); }
+  .btn.principal { background: var(--verde); color: #fff; }
+  .btn.perigo { background: #FDECEA; color: var(--vermelho); }
+  .btn.largo { width: 100%; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .dica { color: var(--texto2); font-size: 14px; margin: 6px 2px 10px; }
+  .lista { list-style: none; margin: 0; padding: 0; }
+  .lista li { background: var(--cartao); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .lista li.clicavel { cursor: pointer; }
+  .lista li.clicavel:hover { background: #FAFBFA; }
+  .lista .t1 { font-weight: 600; }
+  .lista .t2 { color: var(--texto2); font-size: 14px; margin-top: 2px; }
+  .lista li.inativo { opacity: .55; }
+  .etiqueta { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .etiqueta.entrada { background: #E8F5E9; color: var(--verde); }
+  .etiqueta.saida { background: #E3F2FD; color: var(--azul); }
+  .vazio { text-align: center; color: var(--texto2); padding: 30px 10px; }
+  .resumo { font-weight: 700; font-size: 17px; }
+  .alerta { color: var(--laranja); }
+
+  /* Bater ponto */
+  .ponto { text-align: center; max-width: 440px; margin: 0 auto; }
+  .relogio { font-size: clamp(48px, 15vw, 72px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 6px; }
+  .data-extenso { color: var(--texto2); margin-bottom: 8px; }
+  .status { min-height: 104px; display: grid; place-items: center; font-size: 22px; font-weight: 700; white-space: pre-line; padding: 8px; border-radius: var(--raio); transition: background .2s; }
+  .status.ok-entrada { background: #E8F5E9; color: var(--verde); }
+  .status.ok-saida { background: #E3F2FD; color: var(--azul); }
+  .status.erro { background: #FDECEA; color: var(--vermelho); }
+  .status.atencao { background: #FFF3E0; color: var(--laranja); }
+  .status.neutro { color: var(--texto2); font-weight: 500; font-size: 19px; }
+  .pin { font-size: 34px; letter-spacing: 10px; height: 52px; margin: 6px 0 10px; }
+  .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .teclado button { height: 72px; border: 0; border-radius: 14px; background: var(--cartao); font-size: 28px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.1); color: var(--texto); }
+  .teclado button:active { transform: scale(.96); background: #EEF1EF; }
+  .teclado button.acao { font-size: 18px; }
+  .teclado button.ok { background: var(--verde); color: #fff; }
+
+  /* Modal */
+  .fundo-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
+  .modal { background: #fff; border-radius: 18px; width: 100%; max-width: 440px; padding: 20px; max-height: 90vh; overflow: auto; }
+  .modal h3 { margin: 0 0 14px; }
+  .modal .campo { margin-bottom: 12px; }
+  .modal .botoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  .modal .erro-campo { color: var(--vermelho); font-size: 14px; min-height: 18px; }
+  .check { display: flex; align-items: center; gap: 8px; }
+  .check input { width: 20px; height: 20px; }
+  .radios { display: flex; gap: 16px; }
+  .radios label { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--texto); }
+  .radios input { width: 18px; height: 18px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #323232; color: #fff;
+    padding: 12px 18px; border-radius: 10px; z-index: 30; max-width: 90vw; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .carregando { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; overflow: hidden; }
+  .carregando::after { content: ""; display: block; height: 100%; width: 40%; background: #A5D6A7; animation: barra 1s infinite linear; }
+  @keyframes barra { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+</style>
+</head>
+<body>
+
+<div id="carregando" class="carregando oculto"></div>
+
+<header id="barra" class="barra oculto">
+  <button id="btnVoltar" aria-label="Voltar"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
+  <h1 id="tituloTela"></h1>
+</header>
+
+<main>
+  <!-- INÍCIO -->
+  <section id="tela-inicio">
+    <div class="cabecalho">
+      <h2 id="nomeEmpresa">FRANGOLOVE</h2>
+      <p id="dataHoje"></p>
+    </div>
+    <div id="avisoConfig" class="aviso oculto">
+      <strong>Falta conectar à planilha.</strong><br>
+      Cole aqui o endereço do Apps Script (termina em <code>/exec</code>), ou edite o arquivo <code>config.js</code> no GitHub.
+      <input id="inputScriptUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <button class="btn principal" id="btnSalvarUrl">Conectar</button>
+    </div>
+    <div id="grade" class="grade"></div>
+  </section>
+
+  <!-- BATER PONTO -->
+  <section id="tela-ponto" class="oculto">
+    <div class="ponto">
+      <div id="relogio" class="relogio">--:--:--</div>
+      <div id="dataPonto" class="data-extenso"></div>
+      <div id="statusPonto" class="status neutro">Digite seu PIN e toque em OK</div>
+      <div id="pinPonto" class="pin">– – – –</div>
+      <div id="teclado" class="teclado"></div>
+    </div>
+  </section>
+
+  <!-- FUNCIONÁRIOS -->
+  <section id="tela-funcionarios" class="oculto">
+    <button class="btn principal largo" id="btnNovoFunc">+ Adicionar funcionário</button>
+    <p class="dica">Toque em um funcionário para editar ou desativar. Funcionários desligados devem ser desativados, não apagados, para manter o histórico.</p>
+    <ul id="listaFunc" class="lista"></ul>
+  </section>
+
+  <!-- REGISTROS -->
+  <section id="tela-registros" class="oculto">
+    <div class="painel">
+      <div class="linha">
+        <div><label>De</label><input type="date" id="regDe"></div>
+        <div><label>Até</label><input type="date" id="regAte"></div>
+        <div><label>Funcionário</label><select id="regFunc"></select></div>
+      </div>
+    </div>
+    <button class="btn largo" id="btnRegManual">+ Incluir registro manual</button>
+    <p class="dica" id="regTotal"></p>
+    <ul id="listaReg" class="lista"></ul>
+  </section>
+
+  <!-- HORAS -->
+  <section id="tela-horas" class="oculto">
+    <div class="painel">
+      <div class="linha">
+        <div><label>De</label><input type="date" id="horDe"></div>
+        <div><label>Até</label><input type="date" id="horAte"></div>
+        <div><label>Funcionário</label><select id="horFunc"></select></div>
+      </div>
+    </div>
+    <div class="painel resumo" id="horResumo"></div>
+    <ul id="listaHoras" class="lista"></ul>
+  </section>
+
+  <!-- EXPORTAR -->
+  <section id="tela-exportar" class="oculto">
+    <p class="dica">Os dados já ficam todos na sua planilha do Google. Aqui você baixa um recorte em CSV, que abre no Excel ou no Google Planilhas.</p>
+    <div class="painel">
+      <div class="linha">
+        <div><label>De</label><input type="date" id="expDe"></div>
+        <div><label>Até</label><input type="date" id="expAte"></div>
+        <div><label>Funcionário</label><select id="expFunc"></select></div>
+      </div>
+    </div>
+    <button class="btn principal largo" id="btnExpRegistros">Baixar todas as batidas (CSV)</button>
+    <p></p>
+    <button class="btn principal largo" id="btnExpHoras">Baixar horas por dia (CSV)</button>
+    <p></p>
+    <a id="linkPlanilha" class="btn largo oculto" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener">Abrir a planilha no Google</a>
+  </section>
+
+  <!-- CONFIGURAÇÕES -->
+  <section id="tela-config" class="oculto">
+    <div class="painel">
+      <p id="cfgAvisoPin" style="margin-top:0;font-weight:700"></p>
+      <button class="btn largo" id="btnCfgPin">Alterar PIN do administrador</button>
+      <p></p>
+      <button class="btn largo" id="btnCfgNome">Nome da empresa</button>
+    </div>
+    <div class="painel">
+      <label>Endereço do Apps Script usado neste aparelho</label>
+      <input id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <p class="dica">Normalmente fica no arquivo config.js. Preencha aqui só para usar um endereço diferente neste aparelho.</p>
+      <button class="btn largo" id="btnCfgUrl">Salvar endereço</button>
+    </div>
+    <button class="btn perigo largo" id="btnSairAdmin">Sair do modo administrador</button>
+  </section>
+</main>
+
+<div id="fundoModal" class="fundo-modal oculto">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 id="modalTitulo"></h3>
+    <div id="modalCorpo"></div>
+    <div class="erro-campo" id="modalErro"></div>
+    <div class="botoes" id="modalBotoes"></div>
+  </div>
+</div>
+<div id="toast" class="toast oculto"></div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+
+// ================================================================ Ícones e menu
+const ICONES = {
+  ponto: "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z",
+  funcionarios: "M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3S9.66,5 8,5C6.34,5 5,6.34 5,8s1.34,3 3,3zM8,13c-2.33,0 -7,1.17 -7,3.5V19h14v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5zM16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45V19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z",
+  registros: "M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z",
+  horas: "M19,3H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM9,17H7v-7h2v7zM13,17h-2V7h2v10zM17,17h-2v-4h2v4z",
+  exportar: "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z",
+  config: "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
+};
+
+// Para adicionar um ícone novo: acrescente uma linha aqui e crie a <section id="tela-...">.
+const MENU = [
+  { tela: "ponto",        titulo: "Bater Ponto",       cor: "#2E7D32", icone: "ponto",        admin: false, abrir: abrirPonto },
+  { tela: "funcionarios", titulo: "Funcionários",      cor: "#1565C0", icone: "funcionarios", admin: true,  abrir: carregarFuncionarios },
+  { tela: "registros",    titulo: "Registros",         cor: "#6A1B9A", icone: "registros",    admin: true,  abrir: abrirRegistros },
+  { tela: "horas",        titulo: "Horas Trabalhadas", cor: "#EF6C00", icone: "horas",        admin: true,  abrir: abrirHoras },
+  { tela: "exportar",     titulo: "Exportar",          cor: "#00838F", icone: "exportar",     admin: true,  abrir: abrirExportar },
+  { tela: "config",       titulo: "Configurações",     cor: "#546E7A", icone: "config",       admin: true,  abrir: abrirConfig },
+];
+
+const $ = id => document.getElementById(id);
+const CFG = window.PONTO_CONFIG || {};
+
+// ================================================================ Formatação
+const dois = n => String(n).padStart(2, "0");
+const fmtData = ms => { const d = new Date(ms); return dois(d.getDate()) + "/" + dois(d.getMonth() + 1) + "/" + d.getFullYear(); };
+const fmtHora = ms => { const d = new Date(ms); return dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds()); };
+const fmtHoraCurta = ms => fmtHora(ms).slice(0, 5);
+const diaChave = ms => { const d = new Date(ms); return d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate()); };
+const diaExibir = chave => chave.slice(8, 10) + "/" + chave.slice(5, 7) + "/" + chave.slice(0, 4);
+function dataExtenso(ms) {
+  const s = new Date(ms).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function duracao(ms) { const m = Math.floor(Math.max(0, ms) / 60000); return Math.floor(m / 60) + "h" + dois(m % 60); }
+function duracaoHHMM(ms) { const m = Math.floor(Math.max(0, ms) / 60000); return dois(Math.floor(m / 60)) + ":" + dois(m % 60); }
+function duracaoDecimal(ms) { return (Math.max(0, ms) / 3600000).toFixed(2).replace(".", ","); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+const inputParaData = v => { const [a, m, d] = v.split("-").map(Number); return new Date(a, m - 1, d); };
+
+// ================================================================ Comunicação com a planilha
+function scriptUrl() {
+  let local = "";
+  try { local = localStorage.getItem("ponto_script_url") || ""; } catch (e) {}
+  return (local || CFG.scriptUrl || "").trim();
+}
+function adminPin() { try { return sessionStorage.getItem("ponto_admin") || ""; } catch (e) { return ""; } }
+function setAdminPin(p) { try { p ? sessionStorage.setItem("ponto_admin", p) : sessionStorage.removeItem("ponto_admin"); } catch (e) {} }
+
+let carregamentos = 0;
+async function api(acao, dados = {}, opcoes = {}) {
+  const url = scriptUrl();
+  if (!url) throw new Error("O site ainda não está conectado à planilha.");
+  const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin() }, dados);
+  carregamentos++; $("carregando").classList.remove("oculto");
+  try {
+    let resp;
+    try {
+      resp = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo) });
+    } catch (e) {
+      throw new Error("Sem conexão com a planilha. Verifique a internet.");
+    }
+    let json;
+    try { json = await resp.json(); } catch (e) { throw new Error("Resposta inválida do Apps Script. Confira o endereço e a implantação."); }
+    if (!json.ok) {
+      if (/administrador incorreto/i.test(json.erro || "") && !opcoes.pin) { setAdminPin(""); location.hash = ""; }
+      throw new Error(json.erro || "Erro desconhecido");
+    }
+    return json;
+  } finally {
+    carregamentos--; if (carregamentos <= 0) $("carregando").classList.add("oculto");
+  }
+}
+
+// ================================================================ Interface: toast, modal, navegação
+let toastTimer;
+function aviso(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("oculto");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("oculto"), 3500);
+}
+
+/** Abre um diálogo. botoes: [{texto, classe, acao}] — se acao devolver false (ou Promise false), o diálogo continua aberto. */
+function modal(titulo, html, botoes) {
+  $("modalTitulo").textContent = titulo;
+  $("modalCorpo").innerHTML = html;
+  $("modalErro").textContent = "";
+  const caixa = $("modalBotoes"); caixa.innerHTML = "";
+  botoes.forEach(b => {
+    const el = document.createElement("button");
+    el.className = "btn " + (b.classe || ""); el.textContent = b.texto;
+    el.onclick = async () => {
+      if (!b.acao) { fecharModal(); return; }
+      el.disabled = true;
+      try {
+        const r = await b.acao();
+        if (r !== false) fecharModal();
+      } catch (e) {
+        $("modalErro").textContent = e.message;
+      } finally { el.disabled = false; }
+    };
+    caixa.appendChild(el);
+  });
+  $("fundoModal").classList.remove("oculto");
+  const primeiro = $("modalCorpo").querySelector("input");
+  if (primeiro) setTimeout(() => primeiro.focus(), 50);
+}
+function fecharModal() { $("fundoModal").classList.add("oculto"); }
+$("fundoModal").addEventListener("click", e => { if (e.target === $("fundoModal")) fecharModal(); });
+$("modalCorpo").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const b = $("modalBotoes").querySelector(".principal"); if (b) b.click(); }
+});
+
+function pedirAdmin(depois) {
+  if (adminPin()) { depois(); return; }
+  modal("Área do administrador",
+    '<div class="campo"><label>PIN do administrador</label><input id="mAdmin" type="password" inputmode="numeric" autocomplete="off"></div>',
+    [{ texto: "Cancelar" },
+     { texto: "Entrar", classe: "principal", acao: async () => {
+        const pin = $("mAdmin").value.trim();
+        const r = await api("login", {}, { pin: pin });
+        setAdminPin(pin);
+        adminEhPadrao = r.adminPadrao;
+        setTimeout(depois, 0);
+     } }]);
+}
+let adminEhPadrao = false;
+
+function irPara(item) {
+  if (item.admin) pedirAdmin(() => { location.hash = item.tela; });
+  else location.hash = item.tela;
+}
+
+let telaAtual = "inicio";
+function rota() {
+  const nome = location.hash.slice(1) || "inicio";
+  const item = MENU.find(m => m.tela === nome);
+  if (nome !== "inicio" && (!item || (item.admin && !adminPin()))) { location.hash = ""; return; }
+  document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
+  $("tela-" + nome).classList.remove("oculto");
+  $("barra").classList.toggle("oculto", nome === "inicio");
+  if (telaAtual === "ponto" && nome !== "ponto") pararRelogio();
+  telaAtual = nome;
+  $("toast").classList.add("oculto");
+  window.scrollTo(0, 0);
+  if (item) {
+    $("tituloTela").textContent = item.titulo;
+    document.title = item.titulo + " — Ponto FRANGOLOVE";
+    item.abrir();
+  } else {
+    document.title = "Ponto FRANGOLOVE";
+    abrirInicio();
+  }
+}
+window.addEventListener("hashchange", rota);
+$("btnVoltar").onclick = () => { if (history.length > 1) history.back(); else location.hash = ""; };
+
+// ================================================================ Início
+function montarGrade() {
+  const g = $("grade");
+  MENU.forEach(item => {
+    const b = document.createElement("button");
+    b.className = "card-icone";
+    b.innerHTML = '<div class="bola" style="background:' + item.cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[item.icone] + '"/></svg></div><span>' + esc(item.titulo) + "</span>";
+    b.onclick = () => irPara(item);
+    g.appendChild(b);
+  });
+}
+async function abrirInicio() {
+  $("dataHoje").textContent = dataExtenso(Date.now());
+  const semUrl = !scriptUrl();
+  $("avisoConfig").classList.toggle("oculto", !semUrl);
+  if (semUrl) return;
+  try {
+    const r = await api("info");
+    $("nomeEmpresa").textContent = r.nomeEmpresa;
+    try { localStorage.setItem("ponto_nome", r.nomeEmpresa); } catch (e) {}
+  } catch (e) { aviso(e.message); }
+}
+$("btnSalvarUrl").onclick = () => {
+  const v = $("inputScriptUrl").value.trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) { aviso("Cole o endereço do Apps Script (começa com https://script.google.com/)"); return; }
+  try { localStorage.setItem("ponto_script_url", v); } catch (e) {}
+  abrirInicio();
+};
+
+// ================================================================ Bater ponto
+let pin = "", relogioTimer = null, statusTimer = null, enviando = false;
+function montarTeclado() {
+  const t = $("teclado");
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Limpar", "0", "OK"].forEach(k => {
+    const b = document.createElement("button");
+    b.textContent = k;
+    if (k === "Limpar") b.className = "acao";
+    if (k === "OK") b.className = "acao ok";
+    b.onclick = () => tecla(k);
+    t.appendChild(b);
+  });
+}
+function abrirPonto() {
+  pin = ""; mostrarPin(); statusNeutro();
+  const tick = () => { const a = Date.now(); $("relogio").textContent = fmtHora(a); $("dataPonto").textContent = dataExtenso(a); };
+  tick(); pararRelogio(); relogioTimer = setInterval(tick, 1000);
+  if (!scriptUrl()) status("O site ainda não está conectado à planilha", "erro");
+}
+function pararRelogio() { clearInterval(relogioTimer); relogioTimer = null; }
+function tecla(k) {
+  if (enviando) return;
+  if (k === "Limpar") pin = "";
+  else if (k === "OK") { confirmarPonto(); return; }
+  else if (pin.length < 6) pin += k;
+  mostrarPin();
+}
+function mostrarPin() { $("pinPonto").textContent = pin ? "●".repeat(pin.length) : "– – – –"; }
+function statusNeutro() { const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Digite seu PIN e toque em OK"; }
+function status(msg, tipo) {
+  const s = $("statusPonto"); s.className = "status " + tipo; s.textContent = msg;
+  clearTimeout(statusTimer); statusTimer = setTimeout(statusNeutro, 6000);
+}
+async function confirmarPonto() {
+  const digitado = pin; pin = ""; mostrarPin();
+  if (digitado.length < 4) { status("Digite seu PIN (4 a 6 números)", "erro"); return; }
+  enviando = true;
+  clearTimeout(statusTimer);
+  const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Registrando…";
+  try {
+    const r = await api("baterPonto", { pin: digitado });
+    if (r.duplicado) status(r.nome + ", seu ponto já foi registrado às " + fmtHora(r.momento), "atencao");
+    else if (r.tipo === "ENTRADA") status("✔ ENTRADA registrada\n" + r.nome + "\n" + fmtHora(r.momento), "ok-entrada");
+    else status("✔ SAÍDA registrada\n" + r.nome + "\n" + fmtHora(r.momento), "ok-saida");
+  } catch (e) {
+    status(e.message, "erro");
+  } finally { enviando = false; }
+}
+document.addEventListener("keydown", e => {
+  if (telaAtual !== "ponto" || !$("fundoModal").classList.contains("oculto")) return;
+  if (/^[0-9]$/.test(e.key)) tecla(e.key);
+  else if (e.key === "Enter") tecla("OK");
+  else if (e.key === "Backspace" || e.key === "Escape") tecla("Limpar");
+});
+
+// ================================================================ Funcionários
+let funcionarios = [];
+async function buscarFuncionarios() {
+  const r = await api("funcionarios");
+  funcionarios = r.funcionarios;
+  return funcionarios;
+}
+async function carregarFuncionarios() {
+  const ul = $("listaFunc");
+  ul.innerHTML = '<li class="vazio">Carregando…</li>';
+  try { await buscarFuncionarios(); } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
+  if (!funcionarios.length) { ul.innerHTML = '<li class="vazio">Nenhum funcionário cadastrado ainda.</li>'; return; }
+  ul.innerHTML = "";
+  funcionarios.forEach(f => {
+    const li = document.createElement("li");
+    li.className = "clicavel" + (f.ativo ? "" : " inativo");
+    const det = [f.matricula ? "Matrícula " + f.matricula : "", f.cargo, f.ativo ? "" : "INATIVO"].filter(Boolean).join(" • ");
+    li.innerHTML = '<div><div class="t1">' + esc(f.nome) + '</div><div class="t2">' + esc(det) + "</div></div>";
+    li.onclick = () => editarFuncionario(f);
+    ul.appendChild(li);
+  });
+}
+$("btnNovoFunc").onclick = () => editarFuncionario(null);
+function editarFuncionario(f) {
+  const v = f || { nome: "", matricula: "", cargo: "", pin: "", ativo: true };
+  modal(f ? "Editar funcionário" : "Novo funcionário",
+    '<div class="campo"><label>Nome completo</label><input id="mNome" value="' + esc(v.nome) + '"></div>' +
+    '<div class="campo"><label>Matrícula (opcional)</label><input id="mMat" value="' + esc(v.matricula) + '"></div>' +
+    '<div class="campo"><label>Cargo (opcional)</label><input id="mCargo" value="' + esc(v.cargo) + '"></div>' +
+    '<div class="campo"><label>PIN para bater ponto (4 a 6 números)</label><input id="mPin" inputmode="numeric" maxlength="6" value="' + esc(v.pin) + '"></div>' +
+    '<label class="check"><input type="checkbox" id="mAtivo"' + (v.ativo ? " checked" : "") + '> Ativo (desmarque para desligados)</label>',
+    [{ texto: "Cancelar" },
+     { texto: "Salvar", classe: "principal", acao: async () => {
+        const dados = { id: f ? f.id : 0, nome: $("mNome").value.trim(), matricula: $("mMat").value.trim(),
+          cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked };
+        if (!dados.nome) throw new Error("Informe o nome");
+        if (!/^\d{4,6}$/.test(dados.pin)) throw new Error("O PIN deve ter de 4 a 6 números");
+        await api("salvarFuncionario", { funcionario: dados });
+        aviso("Funcionário salvo");
+        carregarFuncionarios();
+     } }]);
+}
+
+// ================================================================ Seletores de período e funcionário
+function valorInput(d) { return d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate()); }
+function iniciarPeriodo(de, ate, mesAtual) {
+  if ($(de).value) return;
+  const hoje = new Date();
+  $(ate).value = valorInput(hoje);
+  $(de).value = valorInput(mesAtual ? new Date(hoje.getFullYear(), hoje.getMonth(), 1) : hoje);
+}
+function periodo(de, ate) {
+  let a = inputParaData($(de).value), b = inputParaData($(ate).value);
+  if (a > b) { const t = a; a = b; b = t; }
+  return { inicio: a.getTime(), fim: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - 1 };
+}
+function preencherSelect(id, todos) {
+  const sel = $(id), atual = sel.value;
+  sel.innerHTML = (todos ? '<option value="0">Todos os funcionários</option>' : "") +
+    funcionarios.map(f => '<option value="' + f.id + '">' + esc(f.nome + (f.ativo ? "" : " (inativo)")) + "</option>").join("");
+  if (atual && [...sel.options].some(o => o.value === atual)) sel.value = atual;
+}
+async function buscarRegistros(de, ate, func) {
+  const p = periodo(de, ate);
+  const r = await api("registros", { inicio: p.inicio, fim: p.fim, funcionarioId: Number($(func).value) || 0 });
+  return r.registros;
+}
+
+// ================================================================ Registros
+let registros = [];
+async function abrirRegistros() {
+  iniciarPeriodo("regDe", "regAte", false);
+  try { await buscarFuncionarios(); preencherSelect("regFunc", true); } catch (e) { aviso(e.message); return; }
+  carregarRegistros();
+}
+["regDe", "regAte", "regFunc"].forEach(id => $(id).addEventListener("change", carregarRegistros));
+async function carregarRegistros() {
+  const ul = $("listaReg");
+  ul.innerHTML = '<li class="vazio">Carregando…</li>';
+  try { registros = (await buscarRegistros("regDe", "regAte", "regFunc")).reverse(); }
+  catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
+  $("regTotal").textContent = registros.length + " registro(s). Toque em um registro para corrigir ou excluir.";
+  if (!registros.length) { ul.innerHTML = '<li class="vazio">Nenhum registro neste período.</li>'; return; }
+  ul.innerHTML = "";
+  registros.forEach(r => {
+    const li = document.createElement("li");
+    li.className = "clicavel";
+    const entrada = r.tipo === "ENTRADA";
+    li.innerHTML = '<div><div class="t1">' + esc(r.nome) + '</div><div class="t2">' + fmtData(r.momento) + " às " + fmtHora(r.momento) +
+      (r.editado ? " • ajustado manualmente" : "") + '</div></div><span class="etiqueta ' + (entrada ? "entrada" : "saida") + '">' + (entrada ? "ENTRADA" : "SAÍDA") + "</span>";
+    li.onclick = () => opcoesRegistro(r);
+    ul.appendChild(li);
+  });
+}
+$("btnRegManual").onclick = () => formularioRegistro(null);
+function opcoesRegistro(r) {
+  modal(r.nome + " — " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento), '<p class="dica">O que deseja fazer com este registro?</p>',
+    [{ texto: "Excluir", classe: "perigo", acao: () => { setTimeout(() => confirmarExclusao(r), 0); } },
+     { texto: "Corrigir", classe: "principal", acao: () => { setTimeout(() => formularioRegistro(r), 0); } },
+     { texto: "Fechar" }]);
+}
+function confirmarExclusao(r) {
+  modal("Excluir registro?", "<p>O registro de <strong>" + esc(r.nome) + "</strong> em " + fmtData(r.momento) + " às " + fmtHora(r.momento) +
+    " será apagado da planilha definitivamente.</p>",
+    [{ texto: "Cancelar" },
+     { texto: "Excluir", classe: "perigo", acao: async () => { await api("excluirRegistro", { id: r.id }); aviso("Registro excluído"); carregarRegistros(); } }]);
+}
+function formularioRegistro(r) {
+  if (!funcionarios.length) { aviso("Cadastre um funcionário primeiro"); return; }
+  const m = r ? new Date(r.momento) : new Date();
+  modal(r ? "Corrigir registro" : "Incluir registro manual",
+    '<div class="campo"><label>Funcionário</label><select id="mFunc">' +
+      funcionarios.map(f => '<option value="' + f.id + '"' + (r && r.funcionarioId === f.id ? " selected" : "") + ">" + esc(f.nome) + "</option>").join("") + "</select></div>" +
+    '<div class="campo radios"><label><input type="radio" name="mTipo" value="ENTRADA"' + (!r || r.tipo === "ENTRADA" ? " checked" : "") + "> Entrada</label>" +
+      '<label><input type="radio" name="mTipo" value="SAIDA"' + (r && r.tipo === "SAIDA" ? " checked" : "") + "> Saída</label></div>" +
+    '<div class="linha"><div><label>Data</label><input type="date" id="mData" value="' + valorInput(m) + '"></div>' +
+      '<div><label>Hora</label><input type="time" id="mHora" value="' + dois(m.getHours()) + ":" + dois(m.getMinutes()) + '"></div></div>',
+    [{ texto: "Cancelar" },
+     { texto: "Salvar", classe: "principal", acao: async () => {
+        if (!$("mData").value || !$("mHora").value) throw new Error("Informe data e hora");
+        const d = inputParaData($("mData").value), [h, mi] = $("mHora").value.split(":").map(Number);
+        d.setHours(h, mi, 0, 0);
+        await api("salvarRegistro", { registro: { id: r ? r.id : 0, funcionarioId: Number($("mFunc").value),
+          tipo: document.querySelector('input[name="mTipo"]:checked').value, momento: d.getTime() } });
+        aviso("Registro salvo");
+        carregarRegistros();
+     } }]);
+}
+
+// ================================================================ Cálculo de horas
+/** Junta cada ENTRADA com a SAÍDA seguinte. O intervalo conta para o dia da entrada. */
+function calcularHoras(lista) {
+  const mapa = new Map(), abertas = new Map();
+  const resumo = r => {
+    if (!mapa.has(r.funcionarioId)) mapa.set(r.funcionarioId, { id: r.funcionarioId, nome: r.nome, total: 0, dias: new Map() });
+    return mapa.get(r.funcionarioId);
+  };
+  const dia = (res, chave) => {
+    if (!res.dias.has(chave)) res.dias.set(chave, { chave: chave, total: 0, intervalos: [], incompleto: false });
+    return res.dias.get(chave);
+  };
+  lista.slice().sort((a, b) => a.momento - b.momento).forEach(r => {
+    const res = resumo(r), aberta = abertas.get(r.funcionarioId);
+    if (r.tipo === "ENTRADA") {
+      if (aberta) { const d = dia(res, diaChave(aberta.momento)); d.incompleto = true; d.intervalos.push(fmtHoraCurta(aberta.momento) + "–?"); }
+      abertas.set(r.funcionarioId, r);
+    } else if (!aberta) {
+      const d = dia(res, diaChave(r.momento)); d.incompleto = true; d.intervalos.push("?–" + fmtHoraCurta(r.momento));
+    } else {
+      const dur = r.momento - aberta.momento, d = dia(res, diaChave(aberta.momento));
+      d.total += dur; res.total += dur;
+      d.intervalos.push(fmtHoraCurta(aberta.momento) + "–" + fmtHoraCurta(r.momento));
+      abertas.delete(r.funcionarioId);
+    }
+  });
+  abertas.forEach(a => { const d = dia(mapa.get(a.funcionarioId), diaChave(a.momento)); d.incompleto = true; d.intervalos.push(fmtHoraCurta(a.momento) + "–…"); });
+  const resultado = [...mapa.values()];
+  resultado.forEach(res => {
+    res.listaDias = [...res.dias.values()].sort((a, b) => a.chave.localeCompare(b.chave));
+    res.incompletos = res.listaDias.filter(d => d.incompleto).length;
+  });
+  return resultado.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+// ================================================================ Horas trabalhadas
+async function abrirHoras() {
+  iniciarPeriodo("horDe", "horAte", true);
+  try { await buscarFuncionarios(); preencherSelect("horFunc", true); } catch (e) { aviso(e.message); return; }
+  carregarHoras();
+}
+["horDe", "horAte", "horFunc"].forEach(id => $(id).addEventListener("change", carregarHoras));
+async function carregarHoras() {
+  const ul = $("listaHoras"), res = $("horResumo");
+  res.textContent = "Calculando…"; ul.innerHTML = "";
+  let resumos;
+  try { resumos = calcularHoras(await buscarRegistros("horDe", "horAte", "horFunc")); }
+  catch (e) { res.textContent = e.message; return; }
+  if (!resumos.length) { res.textContent = "Nenhum registro no período."; return; }
+  const fid = Number($("horFunc").value) || 0;
+  if (!fid) {
+    const total = resumos.reduce((s, r) => s + r.total, 0);
+    res.textContent = "Total geral: " + duracao(total) + " • " + resumos.length + " funcionário(s)";
+    resumos.forEach(r => {
+      const li = document.createElement("li"); li.className = "clicavel";
+      li.innerHTML = '<div><div class="t1">' + esc(r.nome) + '</div><div class="t2">' + r.listaDias.length + " dia(s)" +
+        (r.incompletos ? ' • <span class="alerta">⚠ ' + r.incompletos + " com marcação incompleta</span>" : "") +
+        '</div></div><div class="t1">' + duracao(r.total) + "</div>";
+      li.onclick = () => { $("horFunc").value = String(r.id); carregarHoras(); };
+      ul.appendChild(li);
+    });
+    const dica = document.createElement("p"); dica.className = "dica"; dica.textContent = "Toque em um funcionário para ver o dia a dia.";
+    ul.appendChild(dica);
+  } else {
+    const r = resumos[0];
+    res.innerHTML = esc(r.nome) + " — " + duracao(r.total) + " em " + r.listaDias.length + " dia(s)" +
+      (r.incompletos ? ' <span class="alerta">• ⚠ ' + r.incompletos + " incompleto(s)</span>" : "");
+    r.listaDias.forEach(d => {
+      const li = document.createElement("li");
+      li.innerHTML = '<div><div class="t1">' + diaExibir(d.chave) + (d.incompleto ? ' <span class="alerta">⚠</span>' : "") +
+        '</div><div class="t2">' + esc(d.intervalos.join("   ")) + '</div></div><div class="t1">' + duracao(d.total) + "</div>";
+      ul.appendChild(li);
+    });
+  }
+}
+
+// ================================================================ Exportar
+async function abrirExportar() {
+  iniciarPeriodo("expDe", "expAte", true);
+  if (CFG.planilhaUrl) { $("linkPlanilha").href = CFG.planilhaUrl; $("linkPlanilha").classList.remove("oculto"); }
+  try { await buscarFuncionarios(); preencherSelect("expFunc", true); } catch (e) { aviso(e.message); }
+}
+function celula(v) { v = String(v == null ? "" : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function baixar(nome, conteudo) {
+  if (window.AndroidPonto && window.AndroidPonto.salvarArquivo) { window.AndroidPonto.salvarArquivo(nome, conteudo); return; }
+  const blob = new Blob(["\uFEFF" + conteudo], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  aviso("Arquivo baixado: " + nome);
+}
+function nomeArquivo(prefixo) { return prefixo + "_" + $("expDe").value + "_a_" + $("expAte").value + ".csv"; }
+$("btnExpRegistros").onclick = async () => {
+  try {
+    const regs = await buscarRegistros("expDe", "expAte", "expFunc");
+    const mat = new Map(funcionarios.map(f => [f.id, f.matricula]));
+    let csv = "Funcionário;Matrícula;Data;Hora;Tipo;Ajustado manualmente\r\n";
+    regs.forEach(r => {
+      csv += [celula(r.nome), celula(mat.get(r.funcionarioId) || ""), fmtData(r.momento), fmtHora(r.momento),
+        r.tipo === "ENTRADA" ? "Entrada" : "Saída", r.editado ? "Sim" : "Não"].join(";") + "\r\n";
+    });
+    baixar(nomeArquivo("registros"), csv);
+  } catch (e) { aviso(e.message); }
+};
+$("btnExpHoras").onclick = async () => {
+  try {
+    const resumos = calcularHoras(await buscarRegistros("expDe", "expAte", "expFunc"));
+    let csv = "Funcionário;Data;Intervalos;Horas (hh:mm);Horas (decimal);Observação\r\n";
+    resumos.forEach(r => {
+      r.listaDias.forEach(d => {
+        csv += [celula(r.nome), diaExibir(d.chave), celula(d.intervalos.join(" / ")), duracaoHHMM(d.total),
+          duracaoDecimal(d.total), d.incompleto ? "Marcação incompleta" : ""].join(";") + "\r\n";
+      });
+      csv += [celula(r.nome), "TOTAL", "", duracaoHHMM(r.total), duracaoDecimal(r.total), r.listaDias.length + " dia(s)"].join(";") + "\r\n";
+    });
+    baixar(nomeArquivo("horas"), csv);
+  } catch (e) { aviso(e.message); }
+};
+
+// ================================================================ Configurações
+function abrirConfig() {
+  let local = ""; try { local = localStorage.getItem("ponto_script_url") || ""; } catch (e) {}
+  $("cfgUrl").value = local;
+  const p = $("cfgAvisoPin");
+  p.textContent = adminEhPadrao ? "⚠ O PIN do administrador ainda é o padrão (1234). Troque-o agora." : "PIN do administrador personalizado ✔";
+  p.style.color = adminEhPadrao ? "var(--vermelho)" : "var(--verde)";
+}
+$("btnCfgPin").onclick = () => modal("PIN do administrador",
+  '<div class="campo"><label>Novo PIN (4 a 8 números)</label><input id="mP1" type="password" inputmode="numeric"></div>' +
+  '<div class="campo"><label>Repita o novo PIN</label><input id="mP2" type="password" inputmode="numeric"></div>',
+  [{ texto: "Cancelar" },
+   { texto: "Salvar", classe: "principal", acao: async () => {
+      const a = $("mP1").value, b = $("mP2").value;
+      if (!/^\d{4,8}$/.test(a)) throw new Error("O PIN deve ter de 4 a 8 números");
+      if (a !== b) throw new Error("Os PINs não conferem");
+      await api("alterarAdmin", { novo: a });
+      setAdminPin(a); adminEhPadrao = false; abrirConfig();
+      aviso("PIN do administrador alterado");
+   } }]);
+$("btnCfgNome").onclick = () => modal("Nome da empresa",
+  '<div class="campo"><label>Nome que aparece na tela inicial</label><input id="mEmpresa" value="' + esc($("nomeEmpresa").textContent) + '"></div>',
+  [{ texto: "Cancelar" },
+   { texto: "Salvar", classe: "principal", acao: async () => {
+      const nome = $("mEmpresa").value.trim();
+      if (!nome) throw new Error("Informe o nome");
+      await api("salvarNomeEmpresa", { nome: nome });
+      $("nomeEmpresa").textContent = nome;
+      aviso("Nome salvo");
+   } }]);
+$("btnCfgUrl").onclick = () => {
+  const v = $("cfgUrl").value.trim();
+  try { v ? localStorage.setItem("ponto_script_url", v) : localStorage.removeItem("ponto_script_url"); } catch (e) {}
+  aviso(v ? "Endereço salvo neste aparelho" : "Usando o endereço do config.js");
+};
+$("btnSairAdmin").onclick = () => { setAdminPin(""); location.hash = ""; aviso("Você saiu do modo administrador"); };
+
+// ================================================================ Início do app
+try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
+montarGrade();
+montarTeclado();
+rota();
+</script>
+</body>
+</html>

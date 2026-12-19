@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primaria">#1B5E20</color>
+    <color name="primaria_escura">#103D14</color>
+    <color name="destaque">#2E7D32</color>
+    <color name="fundo">#F2F4F3</color>
+    <color name="cartao">#FFFFFF</color>
+    <color name="texto">#1C1C1C</color>
+    <color name="texto_secundario">#666666</color>
+    <color name="icone_fundo">#2E7D32</color>
+</resources>
