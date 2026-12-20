@@ -82,32 +82,91 @@ async function abrirCaixaAdmin() {
   } catch (e) { aviso(e.message); return; }
   carregarCaixaAdmin();
 }
+let cxhCaixas = [];
 async function carregarCaixaAdmin() {
   const div = $("cxhLista"); div.innerHTML = '<p class="vazio">Carregando…</p>';
   const a = inputParaData($("cxhDe").value), b = inputParaData($("cxhAte").value);
-  let caixas;
   try {
-    caixas = (await api("caixaHistorico", { inicio: a.getTime(), fim: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - 1,
+    cxhCaixas = (await api("caixaHistorico", { inicio: a.getTime(), fim: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - 1,
       funcionarioId: Number($("cxhFunc").value) || 0 })).caixas;
   } catch (e) { div.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
-  if (!caixas.length) { div.innerHTML = '<p class="vazio">Nenhum caixa no período.</p>'; $("cxhResumo").textContent = ""; return; }
-  const fechados = caixas.filter(c => c.status === "Fechado");
+  const filtro = $("cxhStatus").value;
+  const caixas = cxhCaixas.filter(c => !filtro ||
+    (filtro === "aberto" && c.status === "Aberto") ||
+    (filtro === "aguardando" && c.status === "Fechado" && !c.conferido) ||
+    (filtro === "conferido" && c.conferido));
+  const fechados = cxhCaixas.filter(c => c.status === "Fechado");
+  const aguardando = fechados.filter(c => !c.conferido).length;
   const difTotal = fechados.reduce((s, c) => s + (c.valorFechamento - c.valorAbertura), 0);
   const negativos = fechados.filter(c => c.valorFechamento < c.valorAbertura).length;
-  $("cxhResumo").innerHTML = caixas.length + " caixa(s) • " + (caixas.length - fechados.length) + " aberto(s) • diferença total: <span class=\"" +
-    (difTotal < 0 ? "dif-neg" : "dif-pos") + "\">" + (difTotal >= 0 ? "+" : "") + moeda(difTotal) + "</span>" + (negativos ? " • ⚠ " + negativos + " com valor menor" : "");
+  $("cxhResumo").innerHTML = cxhCaixas.length + " caixa(s) • " + (cxhCaixas.length - fechados.length) + " aberto(s) • " +
+    (aguardando ? "<strong>" + aguardando + " aguardando conferência</strong> • " : "✔ todos conferidos • ") +
+    'diferença total: <span class="' + (difTotal < 0 ? "dif-neg" : "dif-pos") + '">' + (difTotal >= 0 ? "+" : "") + moeda(difTotal) + "</span>" +
+    (negativos ? " • ⚠ " + negativos + " com valor menor" : "");
+  if (!caixas.length) { div.innerHTML = '<p class="vazio">Nenhum caixa ' + (filtro ? "nessa situação" : "no período") + ".</p>"; return; }
   div.innerHTML = "";
   caixas.forEach(c => {
     const d = document.createElement("div"); d.className = "cartao-caixa";
     const aberto = c.status === "Aberto", dif = aberto ? null : c.valorFechamento - c.valorAbertura;
-    d.innerHTML = '<div class="linha-cx" style="margin-top:0"><strong>' + esc(c.funcionario) + "</strong>" +
-      (aberto ? '<span class="etiqueta entrada">ABERTO</span>' : '<span class="' + (dif < 0 ? "dif-neg" : "dif-pos") + '">' + (dif >= 0 ? "+" : "") + moeda(dif) + "</span>") + "</div>" +
+    const selo = aberto ? '<span class="etiqueta entrada">ABERTO</span>'
+      : c.conferido ? '<span class="etiqueta entrada">✔ CONFERIDO</span>' : '<span class="etiqueta" style="background:#FFF3E0;color:#E65100">AGUARDANDO CHECK</span>';
+    d.innerHTML = '<div class="linha-cx" style="margin-top:0"><strong>' + esc(c.funcionario) + "</strong>" + selo + "</div>" +
       '<div class="linha-cx"><span>🔓 Abertura: ' + esc(c.abertura) + "</span><strong>" + moeda(c.valorAbertura) + "</strong></div>" +
       (c.obsAbertura ? '<div class="obs">Obs. abertura: ' + esc(c.obsAbertura) + "</div>" : "") +
-      (aberto ? "" : '<div class="linha-cx"><span>🔒 Fechamento: ' + esc(c.fechamento) + "</span><strong>" + moeda(c.valorFechamento) + "</strong></div>") +
-      (c.obsFechamento ? '<div class="obs">' + (dif !== null && dif < 0 ? "Justificativa: " : "Obs. fechamento: ") + esc(c.obsFechamento) + "</div>" : "");
+      (aberto ? "" : '<div class="linha-cx"><span>🔒 Fechamento: ' + esc(c.fechamento) + "</span><strong>" + moeda(c.valorFechamento) + "</strong></div>" +
+        '<div class="linha-cx"><span>Diferença</span><span class="' + (dif < 0 ? "dif-neg" : "dif-pos") + '">' + (dif >= 0 ? "+" : "") + moeda(dif) + "</span></div>") +
+      (c.obsFechamento ? '<div class="obs">' + (dif !== null && dif < 0 ? "Justificativa: " : "Obs. fechamento: ") + esc(c.obsFechamento) + "</div>" : "") +
+      (c.conferido ? '<div class="linha-cx" style="color:var(--verde)"><span>✔ Conferido em ' + esc(c.conferidoEm) + "</span><strong>" + moeda(c.valorConferido) + "</strong></div>" +
+        (c.valorConferido !== c.valorFechamento ? '<div class="obs" style="color:var(--vermelho)">Diferença na conferência: ' + moeda(c.valorConferido - c.valorFechamento) + "</div>" : "") +
+        (c.obsConferencia ? '<div class="obs">Obs. conferência: ' + esc(c.obsConferencia) + "</div>" : "") : "") +
+      (c.correcoes ? '<div class="obs" style="white-space:pre-line">✏ Correções:\n' + esc(c.correcoes) + "</div>" : "") +
+      '<div class="barra-acoes" style="margin-bottom:0"><button class="btn" data-acao="corrigir">✏ Corrigir valores</button>' +
+      (aberto ? "" : '<button class="btn principal" data-acao="conferir">' + (c.conferido ? "✔ Conferir de novo" : "✔ Conferir (check)") + "</button>") + "</div>";
+    d.querySelector('[data-acao="corrigir"]').onclick = () => corrigirCaixa(c);
+    const bc = d.querySelector('[data-acao="conferir"]'); if (bc) bc.onclick = () => conferirCaixa(c);
     div.appendChild(d);
   });
+}
+
+function corrigirCaixa(c) {
+  const aberto = c.status === "Aberto";
+  modal("Corrigir valores — " + c.funcionario,
+    '<p class="dica">Caixa aberto em ' + esc(c.abertura) + (aberto ? " (ainda aberto: só a abertura pode ser corrigida)" : "") + "</p>" +
+    '<div class="linha"><div><label>Valor de abertura (R$)</label><input id="mCxAb" inputmode="decimal" value="' + esc(numBR((c.valorAbertura || 0).toFixed(2))) + '"></div>' +
+    (aberto ? "" : '<div><label>Valor de fechamento (R$)</label><input id="mCxFe" inputmode="decimal" value="' + esc(numBR((c.valorFechamento || 0).toFixed(2))) + '"></div>') + "</div>" +
+    '<div class="campo" style="margin-top:12px"><label>Motivo da correção (obrigatório)</label><textarea id="mCxMotivo" rows="3" maxlength="500" placeholder="Ex.: valor digitado errado pelo funcionário; conferido na contagem"></textarea></div>',
+    [{ texto: "Cancelar" },
+     { texto: "Salvar correção", classe: "principal", acao: async () => {
+        const ab = lerMoeda($("mCxAb").value), fe = aberto ? null : lerMoeda($("mCxFe").value);
+        if (isNaN(ab) || (!aberto && isNaN(fe))) throw new Error("Digite valores válidos");
+        if ($("mCxMotivo").value.trim().length < 5) throw new Error("Escreva o motivo da correção (mínimo 5 letras)");
+        await api("caixaCorrigir", { id: c.id, valorAbertura: ab, valorFechamento: aberto ? null : fe, motivo: $("mCxMotivo").value.trim() });
+        aviso("Correção salva"); carregarCaixaAdmin();
+     } }]);
+}
+
+function conferirCaixa(c) {
+  modal("Conferir caixa — " + c.funcionario,
+    '<p class="dica">Fechado em ' + esc(c.fechamento) + " com <strong>" + moeda(c.valorFechamento) + "</strong>. Conte o dinheiro e informe o valor encontrado.</p>" +
+    '<div class="campo"><label>Valor conferido (R$)</label><input id="mCxConf" inputmode="decimal" value="' + esc(numBR((c.valorFechamento || 0).toFixed(2))) + '" style="font-size:22px;font-weight:700"></div>' +
+    '<div id="mCxConfDif" class="alerta-caixa oculto"></div>' +
+    '<div class="campo"><label id="mCxConfRot">Observação (opcional)</label><textarea id="mCxConfObs" rows="2" maxlength="500"></textarea></div>',
+    [{ texto: "Cancelar" },
+     { texto: "✔ Confirmar conferência", classe: "principal", acao: async () => {
+        const v = lerMoeda($("mCxConf").value), obs = $("mCxConfObs").value.trim();
+        if (isNaN(v)) throw new Error("Digite o valor conferido");
+        if (Math.abs(v - c.valorFechamento) > 0.001 && obs.length < 5) throw new Error("O valor é diferente do fechamento: escreva uma observação");
+        await api("caixaConferir", { id: c.id, valorConferido: v, obs: obs });
+        aviso("Caixa conferido ✔"); carregarCaixaAdmin();
+     } }]);
+  const atualizar = () => {
+    const v = lerMoeda($("mCxConf").value), dif = isNaN(v) ? 0 : v - c.valorFechamento;
+    const diferente = !isNaN(v) && Math.abs(dif) > 0.001;
+    $("mCxConfDif").classList.toggle("oculto", !diferente);
+    if (diferente) $("mCxConfDif").textContent = "Diferença de " + (dif > 0 ? "+" : "") + moeda(dif) + " em relação ao fechamento. Explique na observação.";
+    $("mCxConfRot").textContent = diferente ? "Observação (obrigatória)" : "Observação (opcional)";
+  };
+  $("mCxConf").addEventListener("input", atualizar);
 }
 
 registrarModulo({
@@ -156,6 +215,9 @@ registrarModulo({
     <div class="painel"><div class="linha">
       <div><label>De</label><input type="date" id="cxhDe"></div><div><label>Até</label><input type="date" id="cxhAte"></div>
       <div><label>Funcionário</label><select id="cxhFunc"></select></div>
+      <div><label>Situação</label><select id="cxhStatus">
+        <option value="">Todos</option><option value="aguardando">Aguardando conferência</option>
+        <option value="conferido">Conferidos</option><option value="aberto">Abertos</option></select></div>
     </div></div>
     <p class="dica" id="cxhResumo"></p>
     <div id="cxhLista"></div>
@@ -170,4 +232,4 @@ document.addEventListener("click", e => {
   if (id === "cxfConfirmar") confirmarFechamento();
 });
 document.addEventListener("input", e => { if (e.target && e.target.id === "cxfValor") verificarDiferenca(); });
-document.addEventListener("change", e => { if (e.target && ["cxhDe", "cxhAte", "cxhFunc"].includes(e.target.id)) carregarCaixaAdmin(); });
+document.addEventListener("change", e => { if (e.target && ["cxhDe", "cxhAte", "cxhFunc", "cxhStatus"].includes(e.target.id)) carregarCaixaAdmin(); });

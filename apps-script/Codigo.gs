@@ -26,7 +26,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 7; // 7 = Rotinas, Lista de compra, Estoque/Check List, Caixa e Manutenção
+const VERSAO_CODIGO = 8; // 8 = correção de valores e conferência (check) do caixa pelo administrador
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -47,7 +47,8 @@ const CABECALHOS = {
   EstoqueItens: ['ID', 'Item', 'Unidade', 'Categoria', 'Máximo', 'Normal', 'Risco', 'Ativo'],
   EstoqueChecklists: ['Check List ID', 'Data e hora', 'Funcionário', 'Item ID', 'Item', 'Quantidade', 'Situação', 'Momento (ms)'],
   Caixa: ['ID', 'Funcionário ID', 'Funcionário', 'Abertura', 'Valor abertura', 'Obs. abertura', 'Fechamento',
-    'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)'],
+    'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)',
+    'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -125,6 +126,8 @@ const ACOES = {
   caixaAberto: { fn: caixaAberto },
   caixaFechar: { fn: caixaFechar },
   caixaHistorico: { admin: true, fn: caixaHistorico },
+  caixaCorrigir: { admin: true, fn: caixaCorrigir },
+  caixaConferir: { admin: true, fn: caixaConferir },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -866,6 +869,8 @@ function lerCaixa_(l) {
     abertura: String(l[3]), valorAbertura: numeroOuVazio(l[4]), obsAbertura: String(l[5] || ''),
     fechamento: String(l[6] || ''), valorFechamento: numeroOuVazio(l[7]), obsFechamento: String(l[8] || ''),
     status: String(l[9]), aberturaMs: Number(l[10]) || 0, fechamentoMs: Number(l[11]) || 0,
+    conferido: simNao(l[12]), valorConferido: numeroOuVazio(l[13]), conferidoEm: String(l[14] || ''),
+    obsConferencia: String(l[15] || ''), correcoes: String(l[16] || ''),
   };
 }
 
@@ -912,6 +917,53 @@ function caixaFechar(req) {
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora };
   });
 }
+
+/** Administrador corrige os valores de abertura e/ou fechamento (motivo obrigatório, tudo fica registrado). */
+function caixaCorrigir(req) {
+  const motivo = validarMotivo(req.motivo);
+  return comTrava(() => {
+    const linha = linhaDoId('Caixa', req.id);
+    if (linha < 0) throw new Error('Caixa não encontrado');
+    const sh = aba('Caixa');
+    const c = lerCaixa_(sh.getRange(linha, 1, 1, CABECALHOS.Caixa.length).getValues()[0]);
+    const mudancas = [];
+    if (req.valorAbertura !== undefined && req.valorAbertura !== null && req.valorAbertura !== '') {
+      const v = valorDinheiro_(req.valorAbertura);
+      if (v !== c.valorAbertura) { sh.getRange(linha, 5).setValue(v); mudancas.push('abertura ' + moedaTxt_(c.valorAbertura) + ' → ' + moedaTxt_(v)); }
+    }
+    if (req.valorFechamento !== undefined && req.valorFechamento !== null && req.valorFechamento !== '') {
+      if (c.status !== 'Fechado') throw new Error('Este caixa ainda está aberto: só o valor de abertura pode ser corrigido');
+      const v = valorDinheiro_(req.valorFechamento);
+      if (v !== c.valorFechamento) { sh.getRange(linha, 8).setValue(v); mudancas.push('fechamento ' + moedaTxt_(c.valorFechamento) + ' → ' + moedaTxt_(v)); }
+    }
+    if (!mudancas.length) throw new Error('Nenhum valor foi alterado');
+    const registro = formatar(Date.now(), 'dd/MM/yyyy HH:mm') + ': ' + mudancas.join('; ') + ' (motivo: ' + motivo + ')';
+    sh.getRange(linha, 17).setValue(c.correcoes ? c.correcoes + '\n' + registro : registro);
+    aba(ABA_HIST).appendRow([formatar(Date.now(), 'dd/MM/yyyy HH:mm:ss'), 'Correção de caixa', 'Caixa ' + c.id, c.funcionario,
+      c.abertura, '', motivo, mudancas.join('; ')]);
+    return {};
+  });
+}
+
+/** Administrador confere (faz o check) do caixa fechado, informando o valor contado. */
+function caixaConferir(req) {
+  const valor = valorDinheiro_(req.valorConferido);
+  return comTrava(() => {
+    const linha = linhaDoId('Caixa', req.id);
+    if (linha < 0) throw new Error('Caixa não encontrado');
+    const sh = aba('Caixa');
+    const c = lerCaixa_(sh.getRange(linha, 1, 1, CABECALHOS.Caixa.length).getValues()[0]);
+    if (c.status !== 'Fechado') throw new Error('Só é possível conferir um caixa já fechado');
+    const obs = texto_(req.obs, 500);
+    if (valor !== c.valorFechamento && obs.length < 5) {
+      throw new Error('O valor conferido é diferente do fechamento. Escreva uma observação.');
+    }
+    sh.getRange(linha, 13, 1, 4).setValues([['Sim', valor, formatar(Date.now(), 'dd/MM/yyyy HH:mm'), obs]]);
+    return { diferenca: Math.round((valor - c.valorFechamento) * 100) / 100 };
+  });
+}
+
+function moedaTxt_(v) { return 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ','); }
 
 function caixaHistorico(req) {
   const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now(), fid = Number(req.funcionarioId) || 0;
