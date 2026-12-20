@@ -19,6 +19,9 @@
  * Não mude a ordem das colunas nem o nome das abas.
  */
 
+// Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
+const VERSAO_CODIGO = 3; // 3 = PIN de até 11 dígitos
+
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
 const ABA_FOTOS = 'Fotos';
@@ -44,7 +47,7 @@ const MAX_MINIATURA = 45000;                 // caracteres (limite de célula: 5
 // ------------------------------------------------------------------ Entrada do App da Web
 
 function doGet() {
-  return responder({ ok: true, app: 'Ponto FRANGOLOVE', mensagem: 'Backend funcionando' });
+  return responder({ ok: true, app: 'Ponto FRANGOLOVE', versao: VERSAO_CODIGO, mensagem: 'Backend funcionando' });
 }
 
 function doPost(e) {
