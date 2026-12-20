@@ -2,6 +2,16 @@ plugins {
     id 'com.android.application'
 }
 
+// Número da versão = número da execução no GitHub Actions (1, 2, 3...).
+// O app compara esse número com a última versão publicada para saber se há atualização.
+def numeroVersao = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+// Chave de assinatura fixa (guardada como segredo no GitHub, nunca no repositório).
+// Sem ela, cada APK sai com uma assinatura diferente e o Android não instala por cima.
+def chaveArquivo = System.getenv("ASSINATURA_ARQUIVO")
+def chaveSenha = System.getenv("ASSINATURA_SENHA")
+def temChave = chaveArquivo && chaveSenha && file(chaveArquivo).exists()
+
 android {
     namespace 'com.empresa.ponto'
     compileSdk 34
@@ -10,13 +20,25 @@ android {
         applicationId "com.empresa.ponto"
         minSdk 26          // Android 8.0 ou superior
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode numeroVersao
+        versionName "1." + numeroVersao
+    }
+
+    signingConfigs {
+        if (temChave) {
+            fixa {
+                storeFile file(chaveArquivo)
+                storePassword chaveSenha
+                keyAlias "ponto"
+                keyPassword chaveSenha
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig temChave ? signingConfigs.fixa : signingConfigs.debug
         }
     }
 
@@ -31,5 +53,5 @@ android {
 }
 
 dependencies {
-    // Nenhuma biblioteca externa: usa apenas o Android e o SQLite nativo.
+    // Nenhuma biblioteca externa.
 }

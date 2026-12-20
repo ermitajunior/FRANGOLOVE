@@ -8,4 +8,7 @@
         Exemplo: https://joaosilva.github.io/ponto-empresa/
     -->
     <string name="site_url" translatable="false">https://ermitajunior.github.io/FRANGOLOVE/</string>
+
+    <!-- Repositório no GitHub onde o APK novo é publicado (para a atualização automática) -->
+    <string name="github_repo" translatable="false">ermitajunior/FRANGOLOVE</string>
 </resources>

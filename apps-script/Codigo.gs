@@ -1,44 +1,50 @@
 /**
- * PONTO EMPRESA — banco de dados no Google Planilhas
+ * PONTO FRANGOLOVE — banco de dados no Google Planilhas
  *
- * Como instalar (detalhes no README):
- *  1. Crie uma planilha nova no Google Planilhas.
- *  2. Menu Extensões > Apps Script. Apague o conteúdo e cole este arquivo inteiro.
- *  3. Em "Configurações do projeto" (engrenagem), ajuste o fuso horário (ex.: America/Manaus).
- *  4. Selecione a função "configurar" e clique em Executar (autorize o acesso).
- *  5. Implantar > Nova implantação > Tipo: App da Web
- *       Executar como: Eu  |  Quem pode acessar: Qualquer pessoa
- *  6. Copie o endereço que termina em /exec e cole no arquivo docs/config.js do site.
+ * Como instalar / atualizar:
+ *  1. Na planilha: Extensões > Apps Script. Apague tudo e cole este arquivo inteiro. Salve.
+ *  2. Implantar > Gerenciar implantações > lápis > Versão: "Nova versão" > Implantar.
+ *     (Na primeira vez: Implantar > Nova implantação > App da Web, Executar como: Eu,
+ *      Quem pode acessar: Qualquer pessoa.)
+ *  3. Se o Google pedir autorização de novo (para salvar as fotos no Drive), autorize.
  *
  * Abas criadas automaticamente:
  *  - Funcionarios: ID, Nome, Matrícula, Cargo, PIN, Ativo, Criado em
- *  - Registros:    ID, Funcionário ID, Funcionário, Tipo, Data, Hora, Ajustado, Momento (ms)
- *  - Config:       PIN do administrador e nome da empresa
+ *  - Registros:    ID, Funcionário ID, Funcionário, Tipo, Data, Hora, Ajustado, Momento (ms),
+ *                  Latitude, Longitude, Precisão (m), Foto
+ *  - Fotos:        miniatura de cada foto (usada no site e nos PDFs) — não edite
+ *  - Config:       PIN do administrador, nome da empresa e opções
  *
- * Importante: não mude a ordem das colunas. Pode ordenar, filtrar e copiar os dados à vontade
- * em OUTRAS abas (ex.: crie uma aba "Relatório" com fórmulas que leem a aba Registros).
+ * As fotos em tamanho normal ficam na pasta "Ponto FRANGOLOVE - Fotos" do seu Google Drive.
+ * Não mude a ordem das colunas nem o nome das abas.
  */
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
+const ABA_FOTOS = 'Fotos';
 const ABA_CFG = 'Config';
 
 const CABECALHOS = {
   Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em'],
-  Registros: ['ID', 'Funcionário ID', 'Funcionário', 'Tipo', 'Data', 'Hora', 'Ajustado', 'Momento (ms)'],
+  Registros: ['ID', 'Funcionário ID', 'Funcionário', 'Tipo', 'Data', 'Hora', 'Ajustado', 'Momento (ms)',
+    'Latitude', 'Longitude', 'Precisão (m)', 'Foto'],
+  Fotos: ['Registro ID', 'Miniatura'],
   Config: ['Chave', 'Valor'],
 };
 
 const ADMIN_PIN_PADRAO = '1234';
+const NOME_PADRAO = 'FRANGOLOVE';
+const NOME_PASTA_FOTOS = 'Ponto FRANGOLOVE - Fotos';
 const JANELA_SAIDA_MS = 16 * 60 * 60 * 1000; // até 16 h depois da entrada, a batida é SAÍDA
 const INTERVALO_MINIMO_MS = 60 * 1000;      // evita batida duplicada
 const MAX_FALHAS_ADMIN = 10;                 // em 10 minutos
 const MAX_FALHAS_PONTO = 30;                 // em 10 minutos
+const MAX_MINIATURA = 45000;                 // caracteres (limite de célula: 50.000)
 
 // ------------------------------------------------------------------ Entrada do App da Web
 
 function doGet() {
-  return responder({ ok: true, app: 'Ponto Empresa', mensagem: 'Backend funcionando. Use este endereço no config.js do site.' });
+  return responder({ ok: true, app: 'Ponto FRANGOLOVE', mensagem: 'Backend funcionando' });
 }
 
 function doPost(e) {
@@ -59,36 +65,49 @@ function doPost(e) {
 }
 
 const ACOES = {
-  info: { fn: () => ({ nomeEmpresa: lerConfig('nome_empresa', 'FRANGOLOVE') }) },
+  info: { fn: info },
   baterPonto: { fn: baterPonto },
   login: { admin: true, fn: () => ({ adminPadrao: lerConfig('admin_pin', ADMIN_PIN_PADRAO) === ADMIN_PIN_PADRAO }) },
   funcionarios: { admin: true, fn: () => ({ funcionarios: listarFuncionarios() }) },
   salvarFuncionario: { admin: true, fn: salvarFuncionario },
   registros: { admin: true, fn: listarRegistros },
+  miniaturas: { admin: true, fn: miniaturas },
   salvarRegistro: { admin: true, fn: salvarRegistro },
   excluirRegistro: { admin: true, fn: excluirRegistro },
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
+  salvarOpcoes: { admin: true, fn: salvarOpcoes },
 };
 
 function responder(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/** Rode uma vez pelo editor para criar as abas e autorizar o script. */
+/** Opcional: rode pelo editor para criar as abas, a pasta de fotos e autorizar o script. */
 function configurar() {
-  [ABA_FUNC, ABA_REG, ABA_CFG].forEach(aba);
+  [ABA_FUNC, ABA_REG, ABA_FOTOS, ABA_CFG].forEach(aba);
   lerConfig('admin_pin', ADMIN_PIN_PADRAO);
+  pastaFotos();
+}
+
+function info() {
+  return {
+    nomeEmpresa: lerConfig('nome_empresa', NOME_PADRAO),
+    exigirFoto: lerConfig('exigir_foto', 'Sim') === 'Sim',
+    exigirGps: lerConfig('exigir_gps', 'Sim') === 'Sim',
+  };
 }
 
 // ------------------------------------------------------------------ Planilha
 
+const abasConferidas = {};
+
 function aba(nome) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const cab = CABECALHOS[nome];
   let sh = ss.getSheetByName(nome);
   if (!sh) {
     sh = ss.insertSheet(nome);
-    const cab = CABECALHOS[nome];
     sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
     sh.setFrozenRows(1);
     // Colunas de texto (PIN com zero à esquerda, data e hora legíveis)
@@ -98,7 +117,14 @@ function aba(nome) {
       sh.getRange('B:B').setNumberFormat('@');
       sh.appendRow(['admin_pin', ADMIN_PIN_PADRAO]);
     }
+  } else if (!abasConferidas[nome]) {
+    // Atualiza o cabeçalho de planilhas criadas por versões anteriores (ex.: novas colunas de GPS)
+    const atual = sh.getRange(1, 1, 1, cab.length).getValues()[0];
+    if (atual.some((v, i) => String(v) !== cab[i])) {
+      sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
+    }
   }
+  abasConferidas[nome] = true;
   return sh;
 }
 
@@ -115,7 +141,7 @@ function proximoId(nome) {
   return max + 1;
 }
 
-/** Número da linha (na planilha) do registro com esse ID, ou -1. */
+/** Número da linha (na planilha) com esse ID na 1ª coluna, ou -1. */
 function linhaDoId(nome, id) {
   const dados = linhas(nome);
   for (let i = 0; i < dados.length; i++) {
@@ -195,6 +221,12 @@ function salvarNomeEmpresa(req) {
   return {};
 }
 
+function salvarOpcoes(req) {
+  gravarConfig('exigir_foto', req.exigirFoto ? 'Sim' : 'Não');
+  gravarConfig('exigir_gps', req.exigirGps ? 'Sim' : 'Não');
+  return info();
+}
+
 // ------------------------------------------------------------------ Funcionários
 
 function lerFuncionario(l) {
@@ -244,7 +276,54 @@ function salvarFuncionario(req) {
   });
 }
 
+// ------------------------------------------------------------------ Fotos (Google Drive)
+
+function pastaFotos() {
+  const id = lerConfig('pasta_fotos', '');
+  if (id) {
+    try {
+      return DriveApp.getFolderById(id);
+    } catch (e) {
+      // pasta apagada: cria outra
+    }
+  }
+  const pasta = DriveApp.createFolder(NOME_PASTA_FOTOS);
+  gravarConfig('pasta_fotos', pasta.getId());
+  return pasta;
+}
+
+function base64DeDataUrl(dataUrl) {
+  const s = String(dataUrl || '');
+  const i = s.indexOf(',');
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+
+function salvarFotoNoDrive(dataUrl, nomeArquivo) {
+  const bytes = Utilities.base64Decode(base64DeDataUrl(dataUrl));
+  const blob = Utilities.newBlob(bytes, 'image/jpeg', nomeArquivo);
+  return pastaFotos().createFile(blob).getUrl();
+}
+
+function idDoArquivo(url) {
+  const m = String(url || '').match(/\/d\/([\w-]+)/) || String(url || '').match(/[?&]id=([\w-]+)/);
+  return m ? m[1] : '';
+}
+
+function miniaturas(req) {
+  const ids = {};
+  (req.ids || []).forEach(id => { ids[Number(id)] = true; });
+  const resultado = {};
+  linhas(ABA_FOTOS).forEach(l => {
+    if (ids[Number(l[0])] && l[1]) resultado[Number(l[0])] = String(l[1]);
+  });
+  return { miniaturas: resultado };
+}
+
 // ------------------------------------------------------------------ Registros de ponto
+
+function numeroOuVazio(v) {
+  return v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+}
 
 function lerRegistro(l) {
   return {
@@ -254,6 +333,10 @@ function lerRegistro(l) {
     tipo: String(l[3]),
     editado: String(l[6]).toLowerCase() === 'sim',
     momento: Number(l[7]),
+    lat: numeroOuVazio(l[8]),
+    lng: numeroOuVazio(l[9]),
+    precisao: numeroOuVazio(l[10]),
+    foto: String(l[11] || ''),
   };
 }
 
@@ -261,12 +344,17 @@ function todosRegistros() {
   return linhas(ABA_REG).filter(l => l[0] !== '' && l[7] !== '').map(lerRegistro);
 }
 
-function inserirRegistro(f, tipo, momento, editado) {
+function inserirRegistro(f, tipo, momento, editado, extra) {
+  const x = extra || {};
   const id = proximoId(ABA_REG);
   aba(ABA_REG).appendRow([
     id, f.id, f.nome, tipo,
     formatar(momento, 'dd/MM/yyyy'), formatar(momento, 'HH:mm:ss'),
     editado ? 'Sim' : 'Não', momento,
+    x.lat == null ? '' : x.lat,
+    x.lng == null ? '' : x.lng,
+    x.precisao == null ? '' : Math.round(x.precisao),
+    x.foto || '',
   ]);
   return id;
 }
@@ -282,6 +370,17 @@ function baterPonto(req) {
     throw new Error('PIN não encontrado');
   }
 
+  const opcoes = info();
+  const lat = numeroOuVazio(req.lat);
+  const lng = numeroOuVazio(req.lng);
+  const temGps = lat !== null && lng !== null;
+  if (opcoes.exigirGps && !temGps) {
+    throw new Error('Localização (GPS) não disponível. Ative a localização do aparelho e tente de novo.');
+  }
+  if (opcoes.exigirFoto && !req.foto) {
+    throw new Error('Foto não capturada. Libere a câmera e tente de novo.');
+  }
+
   return comTrava(() => {
     const agora = Date.now(); // hora do servidor do Google (não depende do relógio do aparelho)
     let ultimo = null;
@@ -293,8 +392,25 @@ function baterPonto(req) {
     }
     const saida = ultimo && ultimo.tipo === 'ENTRADA' && agora - ultimo.momento < JANELA_SAIDA_MS;
     const tipo = saida ? 'SAIDA' : 'ENTRADA';
-    inserirRegistro(f, tipo, agora, false);
-    return { nome: f.nome, tipo: tipo, momento: agora };
+
+    let urlFoto = '';
+    if (req.foto) {
+      try {
+        urlFoto = salvarFotoNoDrive(req.foto,
+          formatar(agora, 'yyyy-MM-dd_HH-mm-ss') + '_' + f.nome + '_' + tipo + '.jpg');
+      } catch (e) {
+        if (opcoes.exigirFoto) throw new Error('Não foi possível salvar a foto: ' + e.message);
+      }
+    }
+
+    const id = inserirRegistro(f, tipo, agora, false, {
+      lat: lat, lng: lng, precisao: numeroOuVazio(req.precisao), foto: urlFoto,
+    });
+    const mini = String(req.miniatura || '');
+    if (mini && mini.length <= MAX_MINIATURA) {
+      aba(ABA_FOTOS).appendRow([id, mini]);
+    }
+    return { nome: f.nome, tipo: tipo, momento: agora, gps: temGps, foto: !!urlFoto };
   });
 }
 
@@ -323,6 +439,7 @@ function salvarRegistro(req) {
     if (r.id) {
       const linha = linhaDoId(ABA_REG, r.id);
       if (linha < 0) throw new Error('Registro não encontrado');
+      // Mantém localização e foto originais
       aba(ABA_REG).getRange(linha, 2, 1, 7).setValues([[
         f.id, f.nome, tipo, formatar(momento, 'dd/MM/yyyy'), formatar(momento, 'HH:mm:ss'), 'Sim', momento,
       ]]);
@@ -336,7 +453,14 @@ function excluirRegistro(req) {
   return comTrava(() => {
     const linha = linhaDoId(ABA_REG, req.id);
     if (linha < 0) throw new Error('Registro não encontrado');
+    const reg = lerRegistro(aba(ABA_REG).getRange(linha, 1, 1, CABECALHOS[ABA_REG].length).getValues()[0]);
     aba(ABA_REG).deleteRow(linha);
+    const linhaFoto = linhaDoId(ABA_FOTOS, req.id);
+    if (linhaFoto > 0) aba(ABA_FOTOS).deleteRow(linhaFoto);
+    const idArquivo = idDoArquivo(reg.foto);
+    if (idArquivo) {
+      try { DriveApp.getFileById(idArquivo).setTrashed(true); } catch (e) { /* já removida */ }
+    }
     return {};
   });
 }

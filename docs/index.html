@@ -112,6 +112,24 @@
   .radios label { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--texto); }
   .radios input { width: 18px; height: 18px; }
 
+  /* Câmera e GPS */
+  .camera { position: relative; width: 220px; height: 165px; margin: 6px auto 4px; border-radius: 14px; overflow: hidden; background: #DDE3DF; display: grid; place-items: center; }
+  .camera video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .camera .sem-camera { color: var(--texto2); font-size: 14px; padding: 10px; text-align: center; }
+  .camera img.flash { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .sensores { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #ECEFED; color: var(--texto2); }
+  .chip.ok { background: #E8F5E9; color: var(--verde); }
+  .chip.ruim { background: #FDECEA; color: var(--vermelho); }
+  .miniatura { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; background: #ECEFED; flex: 0 0 46px; cursor: zoom-in; }
+  .sem-foto { width: 46px; height: 46px; border-radius: 10px; background: #ECEFED; flex: 0 0 46px; display: grid; place-items: center; color: #aaa; font-size: 18px; }
+  .lista .esq { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .lista .dir { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .lista a.mapa { font-size: 13px; color: var(--azul); text-decoration: none; white-space: nowrap; }
+  .foto-grande { width: 100%; border-radius: 12px; background: #ECEFED; min-height: 120px; }
+  .links-modal { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+  .links-modal a { color: var(--azul); text-decoration: none; font-weight: 600; }
+
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #323232; color: #fff;
     padding: 12px 18px; border-radius: 10px; z-index: 30; max-width: 90vw; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
   .carregando { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; overflow: hidden; }
@@ -149,6 +167,8 @@
     <div class="ponto">
       <div id="relogio" class="relogio">--:--:--</div>
       <div id="dataPonto" class="data-extenso"></div>
+      <div id="camera" class="camera"><video id="video" autoplay playsinline muted></video></div>
+      <div class="sensores"><span id="chipCamera" class="chip">📷 Câmera…</span><span id="chipGps" class="chip">📍 Localização…</span></div>
       <div id="statusPonto" class="status neutro">Digite seu PIN e toque em OK</div>
       <div id="pinPonto" class="pin">– – – –</div>
       <div id="teclado" class="teclado"></div>
@@ -199,9 +219,15 @@
         <div><label>Funcionário</label><select id="expFunc"></select></div>
       </div>
     </div>
-    <button class="btn principal largo" id="btnExpRegistros">Baixar todas as batidas (CSV)</button>
+    <h3 style="margin:18px 4px 8px">PDF</h3>
+    <button class="btn principal largo" id="btnPdfEspelho">Espelho de ponto (PDF)</button>
+    <p class="dica">Uma página por funcionário com as batidas de cada dia, total de horas e campos para assinatura.</p>
+    <button class="btn principal largo" id="btnPdfFotos">Batidas com foto e localização (PDF)</button>
+    <p class="dica">Lista de cada batida com a foto tirada na hora e as coordenadas do GPS.</p>
+    <h3 style="margin:18px 4px 8px">Planilha (CSV)</h3>
+    <button class="btn largo" id="btnExpRegistros">Baixar todas as batidas (CSV)</button>
     <p></p>
-    <button class="btn principal largo" id="btnExpHoras">Baixar horas por dia (CSV)</button>
+    <button class="btn largo" id="btnExpHoras">Baixar horas por dia (CSV)</button>
     <p></p>
     <a id="linkPlanilha" class="btn largo oculto" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener">Abrir a planilha no Google</a>
   </section>
@@ -213,6 +239,13 @@
       <button class="btn largo" id="btnCfgPin">Alterar PIN do administrador</button>
       <p></p>
       <button class="btn largo" id="btnCfgNome">Nome da empresa</button>
+    </div>
+    <div class="painel">
+      <strong>Ao bater o ponto</strong>
+      <p class="dica">Quando marcado, o ponto só é registrado se o aparelho conseguir tirar a foto ou pegar a localização.</p>
+      <label class="check" style="font-size:16px;color:var(--texto);margin-bottom:10px"><input type="checkbox" id="cfgExigirFoto"> Exigir foto do funcionário</label>
+      <label class="check" style="font-size:16px;color:var(--texto);margin-bottom:12px"><input type="checkbox" id="cfgExigirGps"> Exigir localização (GPS)</label>
+      <button class="btn largo" id="btnCfgOpcoes">Salvar opções</button>
     </div>
     <div class="painel">
       <label>Endereço do Apps Script usado neste aparelho</label>
@@ -378,7 +411,7 @@ function rota() {
   document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
   $("tela-" + nome).classList.remove("oculto");
   $("barra").classList.toggle("oculto", nome === "inicio");
-  if (telaAtual === "ponto" && nome !== "ponto") pararRelogio();
+  if (telaAtual === "ponto" && nome !== "ponto") sairPonto();
   telaAtual = nome;
   $("toast").classList.add("oculto");
   window.scrollTo(0, 0);
@@ -423,8 +456,11 @@ $("btnSalvarUrl").onclick = () => {
   abrirInicio();
 };
 
-// ================================================================ Bater ponto
+// ================================================================ Bater ponto (com foto e GPS)
 let pin = "", relogioTimer = null, statusTimer = null, enviando = false;
+let opcoes = { exigirFoto: true, exigirGps: true };
+let fluxoCamera = null, observadorGps = null, ultimaPosicao = null;
+
 function montarTeclado() {
   const t = $("teclado");
   ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Limpar", "0", "OK"].forEach(k => {
@@ -436,13 +472,79 @@ function montarTeclado() {
     t.appendChild(b);
   });
 }
-function abrirPonto() {
+function chip(id, texto, estado) { const c = $(id); c.textContent = texto; c.className = "chip" + (estado ? " " + estado : ""); }
+
+async function abrirPonto() {
   pin = ""; mostrarPin(); statusNeutro();
   const tick = () => { const a = Date.now(); $("relogio").textContent = fmtHora(a); $("dataPonto").textContent = dataExtenso(a); };
-  tick(); pararRelogio(); relogioTimer = setInterval(tick, 1000);
-  if (!scriptUrl()) status("O site ainda não está conectado à planilha", "erro");
+  tick(); clearInterval(relogioTimer); relogioTimer = setInterval(tick, 1000);
+  if (!scriptUrl()) { status("O site ainda não está conectado à planilha", "erro"); return; }
+  ligarCamera();
+  ligarGps();
+  try { const r = await api("info"); opcoes = r; } catch (e) { /* usa as opções anteriores */ }
 }
-function pararRelogio() { clearInterval(relogioTimer); relogioTimer = null; }
+function sairPonto() {
+  clearInterval(relogioTimer); relogioTimer = null;
+  if (fluxoCamera) { fluxoCamera.getTracks().forEach(t => t.stop()); fluxoCamera = null; }
+  if (observadorGps !== null && navigator.geolocation) { navigator.geolocation.clearWatch(observadorGps); observadorGps = null; }
+}
+
+async function ligarCamera() {
+  const caixa = $("camera");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    caixa.innerHTML = '<div class="sem-camera">Câmera não disponível neste aparelho</div>';
+    chip("chipCamera", "📷 Sem câmera", "ruim"); return;
+  }
+  try {
+    fluxoCamera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    if (telaAtual !== "ponto") { sairPonto(); return; }
+    if (!$("video")) caixa.innerHTML = '<video id="video" autoplay playsinline muted></video>';
+    $("video").srcObject = fluxoCamera;
+    chip("chipCamera", "📷 Câmera pronta", "ok");
+  } catch (e) {
+    caixa.innerHTML = '<div class="sem-camera">Câmera bloqueada.<br>Permita o acesso à câmera nas configurações.</div>';
+    chip("chipCamera", "📷 Câmera bloqueada", "ruim");
+  }
+}
+
+function ligarGps() {
+  if (!navigator.geolocation) { chip("chipGps", "📍 Sem GPS", "ruim"); return; }
+  chip("chipGps", "📍 Buscando localização…", "");
+  observadorGps = navigator.geolocation.watchPosition(p => {
+    ultimaPosicao = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, quando: Date.now() };
+    chip("chipGps", "📍 Localização OK (±" + Math.round(p.coords.accuracy) + " m)", "ok");
+  }, err => {
+    chip("chipGps", err.code === 1 ? "📍 Localização bloqueada" : "📍 Sem sinal de GPS", "ruim");
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+}
+
+function posicaoAtual() {
+  if (ultimaPosicao && Date.now() - ultimaPosicao.quando < 120000) return Promise.resolve(ultimaPosicao);
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise(ok => {
+    navigator.geolocation.getCurrentPosition(
+      p => { ultimaPosicao = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, quando: Date.now() }; ok(ultimaPosicao); },
+      () => ok(null), { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 });
+  });
+}
+
+/** Tira a foto do vídeo: devolve { foto (480 px), miniatura (160 px) } ou null. */
+function tirarFoto() {
+  const v = $("video");
+  if (!fluxoCamera || !v || !v.videoWidth) return null;
+  const gerar = (largura, qualidade) => {
+    const c = document.createElement("canvas");
+    c.width = largura; c.height = Math.round(largura * v.videoHeight / v.videoWidth);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", qualidade);
+  };
+  const foto = gerar(480, 0.72), miniatura = gerar(160, 0.6);
+  // Efeito de "flash" com a foto congelada
+  const img = document.createElement("img"); img.className = "flash"; img.src = miniatura;
+  $("camera").appendChild(img); setTimeout(() => img.remove(), 1500);
+  return { foto: foto, miniatura: miniatura };
+}
+
 function tecla(k) {
   if (enviando) return;
   if (k === "Limpar") pin = "";
@@ -463,10 +565,18 @@ async function confirmarPonto() {
   clearTimeout(statusTimer);
   const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Registrando…";
   try {
-    const r = await api("baterPonto", { pin: digitado });
+    const imagem = tirarFoto();
+    if (opcoes.exigirFoto && !imagem) throw new Error("Não foi possível tirar a foto. Libere a câmera e tente de novo.");
+    const pos = await posicaoAtual();
+    if (opcoes.exigirGps && !pos) throw new Error("Localização indisponível. Ative o GPS/localização do aparelho e tente de novo.");
+    const dados = { pin: digitado };
+    if (pos) { dados.lat = pos.lat; dados.lng = pos.lng; dados.precisao = pos.precisao; }
+    if (imagem) { dados.foto = imagem.foto; dados.miniatura = imagem.miniatura; }
+    const r = await api("baterPonto", dados);
+    const extra = (r.foto ? "📷 " : "") + (r.gps ? "📍" : "");
     if (r.duplicado) status(r.nome + ", seu ponto já foi registrado às " + fmtHora(r.momento), "atencao");
-    else if (r.tipo === "ENTRADA") status("✔ ENTRADA registrada\n" + r.nome + "\n" + fmtHora(r.momento), "ok-entrada");
-    else status("✔ SAÍDA registrada\n" + r.nome + "\n" + fmtHora(r.momento), "ok-saida");
+    else if (r.tipo === "ENTRADA") status("✔ ENTRADA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-entrada");
+    else status("✔ SAÍDA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-saida");
   } catch (e) {
     status(e.message, "erro");
   } finally { enviando = false; }
@@ -559,22 +669,56 @@ async function carregarRegistros() {
   ul.innerHTML = '<li class="vazio">Carregando…</li>';
   try { registros = (await buscarRegistros("regDe", "regAte", "regFunc")).reverse(); }
   catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
-  $("regTotal").textContent = registros.length + " registro(s). Toque em um registro para corrigir ou excluir.";
+  $("regTotal").textContent = registros.length + " registro(s). Toque em um registro para ver a foto, o mapa, corrigir ou excluir.";
   if (!registros.length) { ul.innerHTML = '<li class="vazio">Nenhum registro neste período.</li>'; return; }
   ul.innerHTML = "";
   registros.forEach(r => {
     const li = document.createElement("li");
     li.className = "clicavel";
     const entrada = r.tipo === "ENTRADA";
-    li.innerHTML = '<div><div class="t1">' + esc(r.nome) + '</div><div class="t2">' + fmtData(r.momento) + " às " + fmtHora(r.momento) +
-      (r.editado ? " • ajustado manualmente" : "") + '</div></div><span class="etiqueta ' + (entrada ? "entrada" : "saida") + '">' + (entrada ? "ENTRADA" : "SAÍDA") + "</span>";
-    li.onclick = () => opcoesRegistro(r);
+    li.innerHTML =
+      '<div class="esq">' + (r.foto ? '<img class="miniatura" data-id="' + r.id + '" alt="">' : '<div class="sem-foto">👤</div>') +
+      '<div style="min-width:0"><div class="t1">' + esc(r.nome) + '</div><div class="t2">' + fmtData(r.momento) + " às " + fmtHora(r.momento) +
+      (r.editado ? " • ajustado manualmente" : "") + "</div></div></div>" +
+      '<div class="dir"><span class="etiqueta ' + (entrada ? "entrada" : "saida") + '">' + (entrada ? "ENTRADA" : "SAÍDA") + "</span>" +
+      (temGps(r) ? '<a class="mapa" target="_blank" rel="noopener" href="' + linkMapa(r) + '">📍 Ver no mapa</a>' : '<span class="t2" style="font-size:12px">sem GPS</span>') + "</div>";
+    li.onclick = e => { if (e.target.closest("a")) return; opcoesRegistro(r); };
     ul.appendChild(li);
   });
+  carregarMiniaturas(registros.filter(r => r.foto).map(r => r.id));
 }
+
+const cacheMiniaturas = {};
+async function carregarMiniaturas(ids) {
+  const faltam = ids.filter(id => !(id in cacheMiniaturas));
+  for (let i = 0; i < faltam.length; i += 100) {
+    try {
+      const r = await api("miniaturas", { ids: faltam.slice(i, i + 100) });
+      faltam.slice(i, i + 100).forEach(id => { cacheMiniaturas[id] = r.miniaturas[id] || ""; });
+    } catch (e) { break; }
+  }
+  document.querySelectorAll("img.miniatura[data-id]").forEach(img => {
+    const m = cacheMiniaturas[img.dataset.id];
+    if (m) img.src = m;
+  });
+}
+const temGps = r => r.lat !== null && r.lat !== undefined && r.lng !== null && r.lng !== undefined;
+const linkMapa = r => "https://www.google.com/maps?q=" + r.lat + "," + r.lng;
+const textoGps = r => temGps(r) ? r.lat.toFixed(6) + ", " + r.lng.toFixed(6) + (r.precisao ? " (±" + Math.round(r.precisao) + " m)" : "") : "sem localização";
+
 $("btnRegManual").onclick = () => formularioRegistro(null);
 function opcoesRegistro(r) {
-  modal(r.nome + " — " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento), '<p class="dica">O que deseja fazer com este registro?</p>',
+  const mini = cacheMiniaturas[r.id];
+  const html =
+    (r.foto ? '<img class="foto-grande" src="' + (mini || "") + '" alt="Foto da batida">' : '<p class="dica">Sem foto nesta batida.</p>') +
+    '<p style="margin:10px 0 4px"><strong>' + (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + "</strong> • " + fmtData(r.momento) + " às " + fmtHora(r.momento) +
+    (r.editado ? " • ajustado manualmente" : "") + "</p>" +
+    '<p class="dica" style="margin:0">📍 ' + esc(textoGps(r)) + "</p>" +
+    '<div class="links-modal">' +
+      (temGps(r) ? '<a target="_blank" rel="noopener" href="' + linkMapa(r) + '">Ver no mapa</a>' : "") +
+      (r.foto ? '<a target="_blank" rel="noopener" href="' + esc(r.foto) + '">Foto original (Drive)</a>' : "") +
+    "</div>";
+  modal(r.nome, html,
     [{ texto: "Excluir", classe: "perigo", acao: () => { setTimeout(() => confirmarExclusao(r), 0); } },
      { texto: "Corrigir", classe: "principal", acao: () => { setTimeout(() => formularioRegistro(r), 0); } },
      { texto: "Fechar" }]);
@@ -704,10 +848,12 @@ $("btnExpRegistros").onclick = async () => {
   try {
     const regs = await buscarRegistros("expDe", "expAte", "expFunc");
     const mat = new Map(funcionarios.map(f => [f.id, f.matricula]));
-    let csv = "Funcionário;Matrícula;Data;Hora;Tipo;Ajustado manualmente\r\n";
+    let csv = "Funcionário;Matrícula;Data;Hora;Tipo;Ajustado manualmente;Latitude;Longitude;Precisão (m);Mapa;Foto\r\n";
     regs.forEach(r => {
       csv += [celula(r.nome), celula(mat.get(r.funcionarioId) || ""), fmtData(r.momento), fmtHora(r.momento),
-        r.tipo === "ENTRADA" ? "Entrada" : "Saída", r.editado ? "Sim" : "Não"].join(";") + "\r\n";
+        r.tipo === "ENTRADA" ? "Entrada" : "Saída", r.editado ? "Sim" : "Não",
+        temGps(r) ? String(r.lat).replace(".", ",") : "", temGps(r) ? String(r.lng).replace(".", ",") : "",
+        r.precisao ? Math.round(r.precisao) : "", temGps(r) ? linkMapa(r) : "", celula(r.foto || "")].join(";") + "\r\n";
     });
     baixar(nomeArquivo("registros"), csv);
   } catch (e) { aviso(e.message); }
@@ -727,6 +873,125 @@ $("btnExpHoras").onclick = async () => {
   } catch (e) { aviso(e.message); }
 };
 
+// ================================================================ PDF
+function carregarScript(src) {
+  return new Promise((ok, falha) => {
+    const s = document.createElement("script"); s.src = src; s.onload = ok;
+    s.onerror = () => falha(new Error("Não foi possível carregar o gerador de PDF. Verifique a internet."));
+    document.head.appendChild(s);
+  });
+}
+async function novoPdf() {
+  if (!window.jspdf) await carregarScript("lib/jspdf.umd.min.js");
+  if (!window.jspdf.jsPDF.API.autoTable) await carregarScript("lib/jspdf.plugin.autotable.min.js");
+  return new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+}
+function salvarPdf(doc, nome) {
+  if (window.AndroidPonto && window.AndroidPonto.salvarArquivoBase64) {
+    const b64 = doc.output("datauristring").split(",")[1];
+    window.AndroidPonto.salvarArquivoBase64(nome, "application/pdf", b64);
+    return;
+  }
+  doc.save(nome);
+  aviso("PDF baixado: " + nome);
+}
+function rodapes(doc) {
+  const n = doc.getNumberOfPages(), gerado = "Gerado em " + fmtData(Date.now()) + " às " + fmtHoraCurta(Date.now());
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120);
+    doc.text(gerado, 14, 290);
+    doc.text("Página " + i + " de " + n, 196, 290, { align: "right" });
+  }
+}
+function cabecalhoPdf(doc, titulo, linhas) {
+  doc.setFillColor(27, 94, 32); doc.rect(0, 0, 210, 22, "F");
+  doc.setTextColor(255); doc.setFontSize(15); doc.setFont("helvetica", "bold");
+  doc.text(titulo, 14, 14);
+  doc.setFontSize(10); doc.setFont("helvetica", "normal");
+  doc.text($("nomeEmpresa").textContent, 196, 14, { align: "right" });
+  doc.setTextColor(30); doc.setFontSize(10);
+  let y = 30;
+  linhas.forEach(l => { doc.text(l, 14, y); y += 5.5; });
+  return y + 2;
+}
+const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const textoPeriodo = () => "Período: " + diaExibir($("expDe").value) + " a " + diaExibir($("expAte").value);
+
+$("btnPdfEspelho").onclick = async () => {
+  const botao = $("btnPdfEspelho"); botao.disabled = true;
+  try {
+    const regs = await buscarRegistros("expDe", "expAte", "expFunc");
+    const resumos = calcularHoras(regs);
+    if (!resumos.length) { aviso("Nenhum registro no período."); return; }
+    const doc = await novoPdf();
+    resumos.forEach((r, i) => {
+      if (i > 0) doc.addPage();
+      const f = funcionarios.find(x => x.id === r.id) || {};
+      const y = cabecalhoPdf(doc, "Espelho de Ponto", [
+        "Funcionário: " + r.nome + (f.matricula ? "    Matrícula: " + f.matricula : "") + (f.cargo ? "    Cargo: " + f.cargo : ""),
+        textoPeriodo()]);
+      doc.autoTable({
+        startY: y,
+        head: [["Data", "Dia", "Batidas", "Horas", "Obs."]],
+        body: r.listaDias.map(d => [diaExibir(d.chave), DIAS_SEMANA[inputParaData(d.chave).getDay()],
+          d.intervalos.join("   "), duracaoHHMM(d.total), d.incompleto ? "Marcação incompleta" : ""]),
+        foot: [["", "", "Total no período (" + r.listaDias.length + " dia(s))", duracaoHHMM(r.total), ""]],
+        theme: "grid", styles: { fontSize: 9, cellPadding: 2 },
+        headStyles: { fillColor: [46, 125, 50] }, footStyles: { fillColor: [232, 245, 233], textColor: 20, fontStyle: "bold" },
+        columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 12 }, 3: { cellWidth: 18, halign: "center" }, 4: { cellWidth: 34 } },
+        margin: { left: 14, right: 14, bottom: 20 },
+      });
+      let yFim = doc.lastAutoTable.finalY + 28;
+      if (yFim > 270) { doc.addPage(); yFim = 40; }
+      doc.setDrawColor(80); doc.setFontSize(9); doc.setTextColor(60);
+      doc.line(14, yFim, 94, yFim); doc.text("Assinatura do funcionário", 54, yFim + 5, { align: "center" });
+      doc.line(116, yFim, 196, yFim); doc.text("Assinatura do responsável", 156, yFim + 5, { align: "center" });
+    });
+    rodapes(doc);
+    salvarPdf(doc, "espelho_ponto_" + $("expDe").value + "_a_" + $("expAte").value + ".pdf");
+  } catch (e) { aviso(e.message); } finally { botao.disabled = false; }
+};
+
+$("btnPdfFotos").onclick = async () => {
+  const botao = $("btnPdfFotos"); botao.disabled = true;
+  try {
+    const regs = await buscarRegistros("expDe", "expAte", "expFunc");
+    if (!regs.length) { aviso("Nenhum registro no período."); return; }
+    await carregarMiniaturas(regs.filter(r => r.foto).map(r => r.id));
+    const doc = await novoPdf();
+    const sel = $("expFunc");
+    const y = cabecalhoPdf(doc, "Batidas com foto e localização", [
+      "Funcionário: " + sel.options[sel.selectedIndex].text, textoPeriodo() + "    •    " + regs.length + " batida(s)"]);
+    doc.autoTable({
+      startY: y,
+      head: [["Foto", "Funcionário", "Data", "Hora", "Tipo", "Localização (GPS)"]],
+      body: regs.map(r => ["", r.nome, fmtData(r.momento), fmtHora(r.momento), (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + (r.editado ? "\n(ajustado)" : ""),
+        temGps(r) ? r.lat.toFixed(6) + ", " + r.lng.toFixed(6) + (r.precisao ? "\n±" + Math.round(r.precisao) + " m" : "") : "Sem localização"]),
+      theme: "grid", styles: { fontSize: 9, cellPadding: 2, valign: "middle", minCellHeight: 22 },
+      headStyles: { fillColor: [46, 125, 50], minCellHeight: 8 },
+      columnStyles: { 0: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 18 }, 4: { cellWidth: 20 }, 5: { cellWidth: 46 } },
+      margin: { left: 14, right: 14, bottom: 20 },
+      didDrawCell: dados => {
+        if (dados.section !== "body") return;
+        const r = regs[dados.row.index];
+        if (dados.column.index === 0) {
+          const m = cacheMiniaturas[r.id];
+          if (m) {
+            try {
+              const pr = doc.getImageProperties(m), maxL = 19, maxA = dados.cell.height - 3;
+              const esc = Math.min(maxL / pr.width, maxA / pr.height), l = pr.width * esc, a = pr.height * esc;
+              doc.addImage(m, "JPEG", dados.cell.x + (dados.cell.width - l) / 2, dados.cell.y + (dados.cell.height - a) / 2, l, a);
+            } catch (e) {}
+          }
+        }
+        if (dados.column.index === 5 && temGps(r)) doc.link(dados.cell.x, dados.cell.y, dados.cell.width, dados.cell.height, { url: linkMapa(r) });
+      },
+    });
+    rodapes(doc);
+    salvarPdf(doc, "batidas_fotos_" + $("expDe").value + "_a_" + $("expAte").value + ".pdf");
+  } catch (e) { aviso(e.message); } finally { botao.disabled = false; }
+};
+
 // ================================================================ Configurações
 function abrirConfig() {
   let local = ""; try { local = localStorage.getItem("ponto_script_url") || ""; } catch (e) {}
@@ -734,6 +999,7 @@ function abrirConfig() {
   const p = $("cfgAvisoPin");
   p.textContent = adminEhPadrao ? "⚠ O PIN do administrador ainda é o padrão (1234). Troque-o agora." : "PIN do administrador personalizado ✔";
   p.style.color = adminEhPadrao ? "var(--vermelho)" : "var(--verde)";
+  carregarOpcoesConfig();
 }
 $("btnCfgPin").onclick = () => modal("PIN do administrador",
   '<div class="campo"><label>Novo PIN (4 a 8 números)</label><input id="mP1" type="password" inputmode="numeric"></div>' +
@@ -763,6 +1029,43 @@ $("btnCfgUrl").onclick = () => {
   aviso(v ? "Endereço salvo neste aparelho" : "Usando o endereço do config.js");
 };
 $("btnSairAdmin").onclick = () => { setAdminPin(""); location.hash = ""; aviso("Você saiu do modo administrador"); };
+
+// Opções de foto e GPS
+async function carregarOpcoesConfig() {
+  try {
+    const r = await api("info"); opcoes = r;
+    $("cfgExigirFoto").checked = !!r.exigirFoto; $("cfgExigirGps").checked = !!r.exigirGps;
+  } catch (e) { aviso(e.message); }
+}
+$("btnCfgOpcoes").onclick = async () => {
+  try {
+    opcoes = await api("salvarOpcoes", { exigirFoto: $("cfgExigirFoto").checked, exigirGps: $("cfgExigirGps").checked });
+    aviso("Opções salvas");
+  } catch (e) { aviso(e.message); }
+};
+
+// ================================================================ Atualização automática do site
+// A cada 10 minutos confere se o site mudou no GitHub; se mudou, recarrega quando ninguém estiver usando.
+let assinaturaSite = null;
+async function assinaturaAtual() {
+  const t = Date.now();
+  const partes = await Promise.all(["index.html", "config.js"].map(a => fetch(a + "?v=" + t, { cache: "no-store" }).then(r => r.ok ? r.text() : "")));
+  let h = 0; const s = partes.join("|");
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}
+async function verificarAtualizacao() {
+  try {
+    const nova = await assinaturaAtual();
+    if (assinaturaSite === null) { assinaturaSite = nova; return; }
+    if (nova !== assinaturaSite) {
+      const livre = (telaAtual === "inicio" || telaAtual === "ponto") && !pin && !enviando && $("fundoModal").classList.contains("oculto");
+      if (livre) location.reload();
+    }
+  } catch (e) { /* sem internet: tenta de novo depois */ }
+}
+verificarAtualizacao();
+setInterval(verificarAtualizacao, 10 * 60 * 1000);
 
 // ================================================================ Início do app
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}

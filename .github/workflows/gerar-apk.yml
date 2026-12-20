@@ -1,9 +1,21 @@
 name: Gerar APK
 
+# Gera e publica um APK novo sempre que o código do app mudar.
+# (Mudanças só no site — pasta docs/ — não precisam de APK novo: o app já abre o site atualizado.)
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/**'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -21,13 +33,37 @@ jobs:
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Preparar a chave de assinatura (segredo do GitHub)
+        env:
+          CHAVE_BASE64: ${{ secrets.ASSINATURA_BASE64 }}
+        run: |
+          if [ -n "$CHAVE_BASE64" ]; then
+            echo "$CHAVE_BASE64" | base64 -d > "$RUNNER_TEMP/ponto.keystore"
+            echo "ASSINATURA_ARQUIVO=$RUNNER_TEMP/ponto.keystore" >> "$GITHUB_ENV"
+            echo "Chave de assinatura fixa encontrada."
+          else
+            echo "::warning::Segredo ASSINATURA_BASE64 não configurado. O APK sai com assinatura temporária e não instala por cima da versão anterior (veja o README)."
+          fi
+
       - name: Compilar o APK
+        env:
+          ASSINATURA_SENHA: ${{ secrets.ASSINATURA_SENHA }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk Ponto-FRANGOLOVE.apk
 
-      - name: Disponibilizar o APK para download
+      - name: Guardar o APK nesta execução
         uses: actions/upload-artifact@v4
         with:
           name: Ponto-FRANGOLOVE-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Ponto-FRANGOLOVE.apk
+
+      - name: Publicar a versão (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}" Ponto-FRANGOLOVE.apk \
+            --title "Ponto FRANGOLOVE — versão ${{ github.run_number }}" \
+            --notes "APK gerado automaticamente. Baixe o arquivo Ponto-FRANGOLOVE.apk abaixo e instale no aparelho." \
+            --latest
