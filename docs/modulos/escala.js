@@ -157,6 +157,190 @@ function textoEscalaWhats(nome, mes, dias, comp) {
   return t;
 }
 
+// ---------------------------------------------------------------- Escala desenhada (JPEG / PDF)
+async function imagemEscala(nome, mes, dias) {
+  const L = 1080, M = 36, fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const porDia = {}; dias.forEach(d => { porDia[d.dia] = d; });
+  const n = diasDoMes(mes), primeiro = inputParaData(mes + "-01").getDay(), linhas = Math.ceil((primeiro + n) / 7);
+  const ALT = 290, INFO = 150, CAB = 46, CEL = 150, cw = (L - 2 * M) / 7;
+  const H = ALT + INFO + CAB + linhas * CEL + 170;
+  const cv = document.createElement("canvas"); cv.width = L; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, L, H);
+  // topo no estilo da fachada (igual ao comprovante)
+  const grad = g.createRadialGradient(L / 2, ALT / 2, 20, L / 2, ALT / 2, L / 1.6);
+  grad.addColorStop(0, "#D32F2F"); grad.addColorStop(0.6, "#B71C1C"); grad.addColorStop(1, "#9E1B22");
+  g.fillStyle = grad; g.fillRect(0, 0, L, ALT);
+  const textura = await carregarImagem("textura_comprovante.png");
+  if (textura) { g.fillStyle = g.createPattern(textura, "repeat"); g.fillRect(0, 0, L, ALT); }
+  const logo = await carregarImagem("logo_contorno.png");
+  if (logo) {
+    const e = Math.min(380 / logo.width, 200 / logo.height), lw = logo.width * e, lh = logo.height * e;
+    g.save(); g.shadowColor = "rgba(60,0,0,.35)"; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    g.drawImage(logo, (L - lw) / 2, 16, lw, lh); g.restore();
+  }
+  g.textAlign = "center"; g.fillStyle = "#fff"; g.font = "bold 34px " + fonte;
+  g.save(); g.shadowColor = "rgba(0,0,0,.3)"; g.shadowBlur = 3; g.fillText("ESCALA DE TRABALHO", L / 2, ALT - 24); g.restore();
+  // funcionário e mês
+  g.fillStyle = "#222"; g.font = "bold 44px " + fonte; g.fillText(nome, L / 2, ALT + 64);
+  g.fillStyle = "#AD1457"; g.font = "bold 34px " + fonte; g.fillText(nomeMesAno(mes).replace("/", " de "), L / 2, ALT + 114);
+  // cabeçalho dos dias da semana
+  let y = ALT + INFO;
+  DIAS_CURTOS.forEach((d, i) => {
+    g.fillStyle = i === 0 ? "#B71C1C" : "#555"; g.font = "bold 26px " + fonte;
+    g.fillText(d, M + cw * i + cw / 2, y + 32);
+  });
+  y += CAB;
+  const caixa = (x, yy, w, h, r) => { g.beginPath(); g.moveTo(x + r, yy); g.arcTo(x + w, yy, x + w, yy + h, r); g.arcTo(x + w, yy + h, x, yy + h, r); g.arcTo(x, yy + h, x, yy, r); g.arcTo(x, yy, x + w, yy, r); g.closePath(); };
+  for (let i = 1; i <= n; i++) {
+    const pos = primeiro + i - 1, col = pos % 7, lin = Math.floor(pos / 7);
+    const x = M + col * cw + 4, yy = y + lin * CEL + 4, w = cw - 8, h = CEL - 8;
+    const d = porDia[mes + "-" + dois(i)];
+    caixa(x, yy, w, h, 14); g.fillStyle = d ? "#FCE4EC" : "#F3F4F3"; g.fill();
+    g.lineWidth = 2; g.strokeStyle = d ? "#AD1457" : "#DADDDA"; g.stroke();
+    g.textAlign = "left"; g.fillStyle = d ? "#880E4F" : "#888"; g.font = "bold 30px " + fonte; g.fillText(String(i), x + 12, yy + 36);
+    g.textAlign = "center";
+    if (d) {
+      const lin2 = [d.e1 + "–" + d.s1]; if (d.e2) lin2.push(d.e2 + "–" + d.s2); if (Number(d.int)) lin2.push("☕ " + textoIntervalo(Number(d.int)));
+      g.fillStyle = "#4A0A2A"; g.font = "bold 21px " + fonte;
+      lin2.forEach((t, k) => { if (k === lin2.length - 1 && Number(d.int)) { g.font = "19px " + fonte; g.fillStyle = "#6D4C41"; } g.fillText(t, x + w / 2, yy + 72 + k * 26); });
+    } else { g.fillStyle = "#999"; g.font = "italic 22px " + fonte; g.fillText("Folga", x + w / 2, yy + 84); }
+  }
+  // rodapé com totais
+  y += linhas * CEL + 30;
+  const totalMin = dias.reduce((t, d) => t + minutosPrevistos(d), 0);
+  g.fillStyle = "#222"; g.font = "bold 30px " + fonte; g.textAlign = "center";
+  g.fillText(dias.length + " dia(s) de trabalho  •  " + (n - dias.length) + " folga(s)  •  " + duracao(totalMin * 60000) + " previstas", L / 2, y + 30);
+  g.fillStyle = "#777"; g.font = "22px " + fonte;
+  g.fillText($("nomeEmpresa").textContent + "  •  emitida em " + fmtData(Date.now()) + " às " + fmtHoraCurta(Date.now()), L / 2, y + 80);
+  return cv;
+}
+function nomeArquivoEscala(nome, mes, ext) {
+  return ("Escala " + nome + " " + nomeMesAno(mes).replace("/", " ")).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "_") + "." + ext;
+}
+async function enviarEscala(nome, celular, mes, dias, comp) {
+  if (!dias.length) { aviso("A escala deste mês está vazia"); return; }
+  modal("Enviar escala", '<p>Como você quer enviar a escala de <strong>' + esc(nome) + "</strong> (" + nomeMesAno(mes) + ")?</p>" +
+    '<p class="dica">Imagem e PDF abrem o compartilhamento do celular: escolha o WhatsApp e o contato.</p>', [
+    { texto: "💬 Texto", acao: () => enviarWhatsApp(textoEscalaWhats(nome, mes, dias, comp), celular) },
+    { texto: "🖼 Imagem (JPEG)", classe: "principal", acao: async () => {
+        const cv = await imagemEscala(nome, mes, dias);
+        await compartilharImagemComTexto(cv.toDataURL("image/jpeg", 0.92), nomeArquivoEscala(nome, mes, "jpg"), "📅 Escala de " + nome + " — " + nomeMesAno(mes));
+    } },
+    { texto: "📄 PDF", classe: "principal", acao: async () => {
+        const cv = await imagemEscala(nome, mes, dias);
+        const doc = await novoPdf();
+        const w = 190, h = Math.min(277, w * cv.height / cv.width), wa = h * cv.width / cv.height;
+        doc.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", (210 - wa) / 2, 10, wa, h);
+        await compartilharArquivo({ blob: doc.output("blob"), nome: nomeArquivoEscala(nome, mes, "pdf"), tipo: "application/pdf" });
+    } },
+  ]);
+}
+
+// ---------------------------------------------------------------- Escala de todos num único arquivo
+function topoFachada(g, L, ALT, logo, textura, titulo, fonte) {
+  const grad = g.createRadialGradient(L / 2, ALT / 2, 20, L / 2, ALT / 2, Math.max(L, 600) / 1.6);
+  grad.addColorStop(0, "#D32F2F"); grad.addColorStop(0.6, "#B71C1C"); grad.addColorStop(1, "#9E1B22");
+  g.fillStyle = grad; g.fillRect(0, 0, L, ALT);
+  if (textura) { g.fillStyle = g.createPattern(textura, "repeat"); g.fillRect(0, 0, L, ALT); }
+  if (logo) {
+    const e = Math.min(380 / logo.width, 200 / logo.height), lw = logo.width * e, lh = logo.height * e;
+    g.save(); g.shadowColor = "rgba(60,0,0,.35)"; g.shadowBlur = 8; g.shadowOffsetY = 3; g.drawImage(logo, (L - lw) / 2, 16, lw, lh); g.restore();
+  }
+  g.textAlign = "center"; g.fillStyle = "#fff"; g.font = "bold 34px " + fonte;
+  g.save(); g.shadowColor = "rgba(0,0,0,.3)"; g.shadowBlur = 3; g.fillText(titulo, L / 2, ALT - 24); g.restore();
+}
+/** Tabela única: uma linha por funcionário, uma coluna por dia do mês. */
+async function imagemEscalaTodos(mes, lista) {
+  const fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const n = diasDoMes(mes), M = 30, NOME = 270, COL = 116, TOT = 150, CABD = 70, LIN = 104, ALT = 290, INFO = 90, ESP = 40;
+  const blocos = [[1, 16], [17, n]], larg = 16;
+  const L = M * 2 + NOME + larg * COL + TOT, alturaBloco = CABD + lista.length * LIN;
+  const H = ALT + INFO + blocos.length * alturaBloco + (blocos.length - 1) * ESP + 120;
+  const cv = document.createElement("canvas"); cv.width = L; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, L, H);
+  topoFachada(g, L, ALT, await carregarImagem("logo_contorno.png"), await carregarImagem("textura_comprovante.png"), "ESCALA DE TRABALHO — TODOS OS FUNCIONÁRIOS", fonte);
+  g.fillStyle = "#AD1457"; g.font = "bold 40px " + fonte; g.fillText(nomeMesAno(mes).replace("/", " de "), L / 2, ALT + 60);
+  let y = ALT + INFO;
+  blocos.forEach(([d1, d2], bi) => {
+    const ultimo = bi === blocos.length - 1;
+    g.fillStyle = "#333"; g.font = "bold 24px " + fonte; g.textAlign = "left"; g.fillText("Funcionário", M + 10, y + 44);
+    for (let i = d1; i <= d2; i++) {
+      const x = M + NOME + (i - d1) * COL, dow = inputParaData(mes + "-" + dois(i)).getDay();
+      g.fillStyle = dow === 0 ? "#FDECEA" : "#F3F4F3"; g.fillRect(x, y, COL, CABD);
+      g.textAlign = "center"; g.fillStyle = dow === 0 ? "#B71C1C" : "#333";
+      g.font = "bold 28px " + fonte; g.fillText(String(i), x + COL / 2, y + 32);
+      g.font = "18px " + fonte; g.fillText(DIAS_CURTOS[dow], x + COL / 2, y + 58);
+    }
+    if (ultimo) { g.fillStyle = "#333"; g.font = "bold 22px " + fonte; g.textAlign = "center"; g.fillText("Total do mês", L - M - TOT / 2, y + 44); }
+    const yb = y + CABD;
+    lista.forEach((f, idx) => {
+      const yy = yb + idx * LIN, porDia = {}; f.dias.forEach(d => { porDia[d.dia] = d; });
+      if (idx % 2) { g.fillStyle = "#FAFAFA"; g.fillRect(M, yy, L - 2 * M, LIN); }
+      g.textAlign = "left"; g.fillStyle = "#222"; g.font = "bold 26px " + fonte;
+      let nm = f.nome; while (g.measureText(nm + "…").width > NOME - 20 && nm.length > 3) nm = nm.slice(0, -1);
+      g.fillText(nm === f.nome ? nm : nm.trim() + "…", M + 10, yy + LIN / 2 + 9);
+      for (let i = d1; i <= d2; i++) {
+        const x = M + NOME + (i - d1) * COL, d = porDia[mes + "-" + dois(i)];
+        g.fillStyle = d ? "#FCE4EC" : "#fff"; g.fillRect(x + 3, yy + 4, COL - 6, LIN - 8);
+        g.textAlign = "center";
+        if (d) {
+          const ls = [d.e1 + "–" + d.s1]; if (d.e2) ls.push(d.e2 + "–" + d.s2); if (Number(d.int)) ls.push("☕" + textoIntervalo(Number(d.int)));
+          const y0 = yy + LIN / 2 - (ls.length - 1) * 12 + 6;
+          ls.forEach((t, k) => { g.fillStyle = t[0] === "☕" ? "#6D4C41" : "#4A0A2A"; g.font = (t[0] === "☕" ? "" : "bold ") + "17px " + fonte; g.fillText(t, x + COL / 2, y0 + k * 24); });
+        } else { g.fillStyle = "#AAA"; g.font = "italic 18px " + fonte; g.fillText("Folga", x + COL / 2, yy + LIN / 2 + 6); }
+      }
+      if (ultimo) {
+        const tot = f.dias.reduce((t, d) => t + minutosPrevistos(d), 0);
+        g.fillStyle = "#222"; g.font = "bold 24px " + fonte; g.fillText(duracao(tot * 60000), L - M - TOT / 2, yy + LIN / 2 - 2);
+        g.fillStyle = "#777"; g.font = "18px " + fonte; g.fillText(f.dias.length + " dias", L - M - TOT / 2, yy + LIN / 2 + 24);
+      }
+      g.strokeStyle = "#E0E0E0"; g.lineWidth = 1; g.beginPath(); g.moveTo(M, yy + LIN); g.lineTo(L - M, yy + LIN); g.stroke();
+    });
+    y += alturaBloco + ESP;
+  });
+  g.fillStyle = "#777"; g.font = "22px " + fonte; g.textAlign = "center";
+  g.fillText($("nomeEmpresa").textContent + "  •  " + lista.length + " funcionário(s)  •  emitida em " + fmtData(Date.now()) + " às " + fmtHoraCurta(Date.now()), L / 2, H - 45);
+  return cv;
+}
+async function enviarEscalaTodos() {
+  const mes = $("escMes").value;
+  if (!mes) return;
+  const b = $("escTodos"); b.disabled = true; aviso("Montando a escala de todos…");
+  let lista = [];
+  try {
+    if (!escFuncs.length) escFuncs = (await api("funcionarios")).funcionarios.filter(f => f.ativo);
+    for (const f of escFuncs) lista.push({ nome: f.nome, dias: (await api("escalaMes", { funcionarioId: f.id, mes: mes })).dias });
+  } catch (e) { aviso(e.message); b.disabled = false; return; }
+  b.disabled = false;
+  lista = lista.filter(f => f.dias.length).sort((a, c) => a.nome.localeCompare(c.nome));
+  if (!lista.length) { aviso("Nenhum funcionário tem escala lançada em " + nomeMesAno(mes)); return; }
+  const nomeArq = ext => ("Escala_todos_" + nomeMesAno(mes).replace("/", "_")).normalize("NFD").replace(/[\u0300-\u036f]/g, "") + "." + ext;
+  modal("Escala de todos — " + nomeMesAno(mes), "<p>" + lista.length + " funcionário(s) com escala: " + esc(lista.map(f => f.nome).join(", ")) + ".</p>" +
+    '<p class="dica">A imagem traz uma tabela com todos. O PDF traz a mesma tabela na 1ª página e o calendário de cada funcionário nas páginas seguintes.</p>', [
+    { texto: "Cancelar" },
+    { texto: "🖼 Imagem (JPEG)", classe: "principal", acao: async () => {
+        const cv = await imagemEscalaTodos(mes, lista);
+        await compartilharImagemComTexto(cv.toDataURL("image/jpeg", 0.9), nomeArq("jpg"), "📅 Escala de todos — " + nomeMesAno(mes));
+    } },
+    { texto: "📄 PDF", classe: "principal", acao: async () => {
+        const doc = await novoPdf();
+        const cv = await imagemEscalaTodos(mes, lista);
+        doc.deletePage(1); doc.addPage("a4", "landscape");
+        let w = 277, h = w * cv.height / cv.width; if (h > 190) { h = 190; w = h * cv.width / cv.height; }
+        doc.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", (297 - w) / 2, 10, w, h);
+        for (const f of lista) {
+          const c2 = await imagemEscala(f.nome, mes, f.dias);
+          doc.addPage("a4", "portrait");
+          const h2 = Math.min(277, 190 * c2.height / c2.width), w2 = h2 * c2.width / c2.height;
+          doc.addImage(c2.toDataURL("image/jpeg", 0.9), "JPEG", (210 - w2) / 2, 10, w2, h2);
+        }
+        await compartilharArquivo({ blob: doc.output("blob"), nome: nomeArq("pdf"), tipo: "application/pdf" });
+    } },
+  ]);
+}
+
 // ---------------------------------------------------------------- Tela do administrador
 let escFuncs = [], escDias = {}, escTol = 10;   // escDias: { "aaaa-mm-dd": {e1,s1,e2,s2} }
 async function abrirEscala() {
@@ -273,8 +457,7 @@ async function carregarComparativoAdmin() {
 function enviarEscalaAdmin() {
   const fid = Number($("escFunc").value), mes = $("escMes").value, f = escFuncs.find(x => x.id === fid);
   const dias = Object.keys(escDias).sort().map(dia => Object.assign({ dia: dia }, escDias[dia]));
-  if (!dias.length) { aviso("A escala deste mês está vazia"); return; }
-  enviarWhatsApp(textoEscalaWhats(f ? f.nome : "", mes, dias, escComp), f && f.celular);
+  enviarEscala(f ? f.nome : "", f && f.celular, mes, dias, escComp);
 }
 
 // ---------------------------------------------------------------- Meu Ponto (funcionário)
@@ -291,10 +474,10 @@ function escalaNoMeuPonto(r) {
   div.innerHTML = '<h3 class="secao-titulo">📅 Minha escala</h3>' +
     '<div class="abas-controle">' + meses.map(m => '<button class="btn' + (m === mpEscMes ? " principal" : "") + '" data-mp-mes="' + m + '">' + NOMES_MES[Number(m.slice(5, 7)) - 1].slice(0, 3) + "/" + m.slice(2, 4) + "</button>").join("") + "</div>" +
     (dias.length ? htmlTotais(comp.totais) + htmlListaComparativo(comp) +
-      '<button class="btn whats largo" id="mpEscWhats" style="margin-top:6px">📲 Enviar minha escala no WhatsApp</button>'
+      '<button class="btn whats largo" id="mpEscWhats" style="margin-top:6px">📲 Enviar minha escala (texto, imagem ou PDF)</button>'
       : '<p class="vazio">A escala de ' + nomeMesAno(mpEscMes) + " ainda não foi lançada.</p>");
   div.querySelectorAll("[data-mp-mes]").forEach(b => b.onclick = () => { mpEscMes = b.dataset.mpMes; escalaNoMeuPonto(r); });
-  const bw = $("mpEscWhats"); if (bw) bw.onclick = () => enviarWhatsApp(textoEscalaWhats(r.nome, mpEscMes, dias, comp), r.celular);
+  const bw = $("mpEscWhats"); if (bw) bw.onclick = () => enviarEscala(r.nome, r.celular, mpEscMes, dias, comp);
 }
 
 // ---------------------------------------------------------------- Registro (dentro de Ponto → Administrador)
@@ -310,7 +493,8 @@ function escalaNoMeuPonto(r) {
     <div class="painel"><div class="linha">
       <div><label>Funcionário</label><select id="escFunc"></select></div>
       <div><label>Mês</label><select id="escMes"></select></div>
-    </div></div>
+    </div>
+    <button class="btn whats largo" id="escTodos" style="margin-top:10px">📤 Enviar escala de TODOS (JPEG ou PDF)</button></div>
     <div id="escConteudo" class="oculto">
       <div class="painel">
         <strong>Horário padrão</strong>
@@ -328,7 +512,7 @@ function escalaNoMeuPonto(r) {
       <div id="escCalendario"></div>
       <div class="barra-acoes">
         <button class="btn principal" id="escSalvar">💾 Salvar escala</button>
-        <button class="btn whats" id="escWhats">📲 Enviar escala no WhatsApp</button>
+        <button class="btn whats" id="escWhats">📲 Enviar escala (texto, imagem ou PDF)</button>
       </div>
       <h3 class="secao-titulo">📊 Escala × batidas (atrasos, faltas e extras)</h3>
       <div id="escComparativo"></div>
@@ -341,6 +525,7 @@ document.addEventListener("click", e => {
   const id = e.target && e.target.id;
   if (id === "escSalvar") salvarEscalaAdmin();
   if (id === "escWhats") enviarEscalaAdmin();
+  if (id === "escTodos") enviarEscalaTodos();
   const m = e.target && e.target.closest ? e.target.closest("[data-esc-marcar]") : null;
   if (m) {
     const tipo = m.dataset.escMarcar;
