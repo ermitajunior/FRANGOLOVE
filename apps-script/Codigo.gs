@@ -11,7 +11,8 @@
  * Abas criadas automaticamente:
  *  - Funcionarios: ID, Nome, Matrícula, Cargo, PIN, Ativo, Criado em
  *  - Registros:    ID, Funcionário ID, Funcionário, Tipo, Data, Hora, Ajustado, Momento (ms),
- *                  Latitude, Longitude, Precisão (m), Foto
+ *                  Latitude, Longitude, Precisão (m), Foto, Observação
+ *  - Historico:    toda inclusão, correção e exclusão feita pelo administrador, com o motivo
  *  - Fotos:        miniatura de cada foto (usada no site e nos PDFs) — não edite
  *  - Config:       PIN do administrador, nome da empresa e opções
  *
@@ -20,17 +21,19 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 4; // 4 = consulta do funcionário (Meu Ponto)
+const VERSAO_CODIGO = 5; // 5 = motivo obrigatório em inclusão/correção/exclusão + aba Historico
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
 const ABA_FOTOS = 'Fotos';
+const ABA_HIST = 'Historico';
 const ABA_CFG = 'Config';
 
 const CABECALHOS = {
   Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em'],
   Registros: ['ID', 'Funcionário ID', 'Funcionário', 'Tipo', 'Data', 'Hora', 'Ajustado', 'Momento (ms)',
-    'Latitude', 'Longitude', 'Precisão (m)', 'Foto'],
+    'Latitude', 'Longitude', 'Precisão (m)', 'Foto', 'Observação'],
+  Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
   Fotos: ['Registro ID', 'Miniatura'],
   Config: ['Chave', 'Valor'],
 };
@@ -89,7 +92,7 @@ function responder(obj) {
 
 /** Opcional: rode pelo editor para criar as abas, a pasta de fotos e autorizar o script. */
 function configurar() {
-  [ABA_FUNC, ABA_REG, ABA_FOTOS, ABA_CFG].forEach(aba);
+  [ABA_FUNC, ABA_REG, ABA_HIST, ABA_FOTOS, ABA_CFG].forEach(aba);
   lerConfig('admin_pin', ADMIN_PIN_PADRAO);
   pastaFotos();
 }
@@ -117,6 +120,7 @@ function aba(nome) {
     // Colunas de texto (PIN com zero à esquerda, data e hora legíveis)
     if (nome === ABA_FUNC) sh.getRange('E:E').setNumberFormat('@');
     if (nome === ABA_REG) sh.getRange('E:F').setNumberFormat('@');
+    if (nome === ABA_HIST) sh.getRange('A:H').setNumberFormat('@');
     if (nome === ABA_CFG) {
       sh.getRange('B:B').setNumberFormat('@');
       sh.appendRow(['admin_pin', ADMIN_PIN_PADRAO]);
@@ -341,6 +345,7 @@ function lerRegistro(l) {
     lng: numeroOuVazio(l[9]),
     precisao: numeroOuVazio(l[10]),
     foto: String(l[11] || ''),
+    obs: String(l[12] || ''),
   };
 }
 
@@ -359,6 +364,7 @@ function inserirRegistro(f, tipo, momento, editado, extra) {
     x.lng == null ? '' : x.lng,
     x.precisao == null ? '' : Math.round(x.precisao),
     x.foto || '',
+    x.obs || '',
   ]);
   return id;
 }
@@ -434,9 +440,32 @@ function meuPonto(req) {
   }
   const registros = todosRegistros()
     .filter(r => r.funcionarioId === f.id)
-    .map(r => ({ tipo: r.tipo, momento: r.momento, editado: r.editado }))
+    .map(r => ({ tipo: r.tipo, momento: r.momento, editado: r.editado, obs: r.obs }))
     .sort((a, b) => a.momento - b.momento);
   return { nome: f.nome, matricula: f.matricula, cargo: f.cargo, registros: registros };
+}
+
+// ------------------------------------------------------------------ Histórico de alterações
+
+function validarMotivo(motivo) {
+  const m = String(motivo || '').trim();
+  if (m.length < 5) throw new Error('Informe o motivo (observação) da alteração');
+  return m.slice(0, 500);
+}
+
+function descreverBatida(r) {
+  if (!r) return '';
+  return (r.tipo === 'SAIDA' ? 'Saída' : 'Entrada') + ' em ' + formatar(r.momento, 'dd/MM/yyyy HH:mm:ss') +
+    (r.obs ? ' (obs.: ' + r.obs + ')' : '') +
+    (r.lat !== null && r.lng !== null ? ' GPS ' + r.lat + ',' + r.lng : '') +
+    (r.foto ? ' Foto: ' + r.foto : '');
+}
+
+function registrarHistorico(acao, id, nome, momento, tipo, motivo, antes) {
+  aba(ABA_HIST).appendRow([
+    formatar(Date.now(), 'dd/MM/yyyy HH:mm:ss'), acao, String(id), nome,
+    formatar(momento, 'dd/MM/yyyy HH:mm:ss'), tipo === 'SAIDA' ? 'Saída' : 'Entrada', motivo, antes || '',
+  ]);
 }
 
 function listarRegistros(req) {
@@ -459,26 +488,34 @@ function salvarRegistro(req) {
   if (!momento) throw new Error('Data/hora inválida');
   const f = listarFuncionarios().find(x => x.id === Number(r.funcionarioId));
   if (!f) throw new Error('Funcionário não encontrado');
+  const motivo = validarMotivo(r.motivo);
 
   return comTrava(() => {
     if (r.id) {
       const linha = linhaDoId(ABA_REG, r.id);
       if (linha < 0) throw new Error('Registro não encontrado');
+      const antes = lerRegistro(aba(ABA_REG).getRange(linha, 1, 1, CABECALHOS[ABA_REG].length).getValues()[0]);
       // Mantém localização e foto originais
       aba(ABA_REG).getRange(linha, 2, 1, 7).setValues([[
         f.id, f.nome, tipo, formatar(momento, 'dd/MM/yyyy'), formatar(momento, 'HH:mm:ss'), 'Sim', momento,
       ]]);
+      aba(ABA_REG).getRange(linha, 13).setValue(motivo);
+      registrarHistorico('Correção', Number(r.id), f.nome, momento, tipo, motivo, descreverBatida(antes));
       return { id: Number(r.id) };
     }
-    return { id: inserirRegistro(f, tipo, momento, true) };
+    const id = inserirRegistro(f, tipo, momento, true, { obs: motivo });
+    registrarHistorico('Inclusão manual', id, f.nome, momento, tipo, motivo, '');
+    return { id: id };
   });
 }
 
 function excluirRegistro(req) {
+  const motivo = validarMotivo(req.motivo);
   return comTrava(() => {
     const linha = linhaDoId(ABA_REG, req.id);
     if (linha < 0) throw new Error('Registro não encontrado');
     const reg = lerRegistro(aba(ABA_REG).getRange(linha, 1, 1, CABECALHOS[ABA_REG].length).getValues()[0]);
+    registrarHistorico('Exclusão', reg.id, reg.nome, reg.momento, reg.tipo, motivo, descreverBatida(reg));
     aba(ABA_REG).deleteRow(linha);
     const linhaFoto = linhaDoId(ABA_FOTOS, req.id);
     if (linhaFoto > 0) aba(ABA_FOTOS).deleteRow(linhaFoto);

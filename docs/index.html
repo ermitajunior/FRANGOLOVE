@@ -60,6 +60,9 @@
   .linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .linha > * { flex: 1 1 160px; }
   label { display: block; font-size: 13px; color: var(--texto2); margin-bottom: 4px; }
+  textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 10px; font: inherit; resize: vertical; }
+  textarea:focus { outline: 2px solid var(--verde); border-color: transparent; }
+  .obs { font-size: 13px; color: #8A4B00; margin-top: 3px; }
   input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; color: var(--texto); }
   input:focus, select:focus { outline: 2px solid var(--verde); border-color: transparent; }
   .btn { border: 0; border-radius: 10px; padding: 12px 16px; font-weight: 600; cursor: pointer; background: #E8F0E9; color: var(--primaria); }
@@ -435,7 +438,7 @@ function modal(titulo, html, botoes) {
 function fecharModal() { $("fundoModal").classList.add("oculto"); }
 $("fundoModal").addEventListener("click", e => { if (e.target === $("fundoModal")) fecharModal(); });
 $("modalCorpo").addEventListener("keydown", e => {
-  if (e.key === "Enter") { const b = $("modalBotoes").querySelector(".principal"); if (b) b.click(); }
+  if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") { const b = $("modalBotoes").querySelector(".principal"); if (b) b.click(); }
 });
 
 function pedirAdmin(depois) {
@@ -745,7 +748,7 @@ async function carregarRegistros() {
     li.innerHTML =
       '<div class="esq">' + (r.foto ? '<img class="miniatura" data-id="' + r.id + '" alt="">' : '<div class="sem-foto">👤</div>') +
       '<div style="min-width:0"><div class="t1">' + esc(r.nome) + '</div><div class="t2">' + fmtData(r.momento) + " às " + fmtHora(r.momento) +
-      (r.editado ? " • ajustado manualmente" : "") + "</div></div></div>" +
+      (r.editado ? " • ajustado manualmente" : "") + "</div>" + (r.obs ? '<div class="obs">✎ ' + esc(r.obs) + "</div>" : "") + "</div></div>" +
       '<div class="dir"><span class="etiqueta ' + (entrada ? "entrada" : "saida") + '">' + (entrada ? "ENTRADA" : "SAÍDA") + "</span>" +
       (temGps(r) ? '<a class="mapa" target="_blank" rel="noopener" href="' + linkMapa(r) + '">📍 Ver no mapa</a>' : '<span class="t2" style="font-size:12px">sem GPS</span>') + "</div>";
     li.onclick = e => { if (e.target.closest("a")) return; opcoesRegistro(r); };
@@ -779,6 +782,7 @@ function opcoesRegistro(r) {
     (r.foto ? '<img class="foto-grande" src="' + (mini || "") + '" alt="Foto da batida">' : '<p class="dica">Sem foto nesta batida.</p>') +
     '<p style="margin:10px 0 4px"><strong>' + (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + "</strong> • " + fmtData(r.momento) + " às " + fmtHora(r.momento) +
     (r.editado ? " • ajustado manualmente" : "") + "</p>" +
+    (r.obs ? '<p class="obs" style="font-size:14px;margin:0 0 4px">✎ Observação: ' + esc(r.obs) + "</p>" : "") +
     '<p class="dica" style="margin:0">📍 ' + esc(textoGps(r)) + "</p>" +
     '<div class="links-modal">' +
       (temGps(r) ? '<a target="_blank" rel="noopener" href="' + linkMapa(r) + '">Ver no mapa</a>' : "") +
@@ -789,11 +793,20 @@ function opcoesRegistro(r) {
      { texto: "Corrigir", classe: "principal", acao: () => { setTimeout(() => formularioRegistro(r), 0); } },
      { texto: "Fechar" }]);
 }
+const CAMPO_MOTIVO = '<div class="campo" style="margin-top:12px"><label>Motivo / observação (obrigatório)</label><textarea id="mMotivo" rows="3" maxlength="500" placeholder="Ex.: funcionário esqueceu de bater a saída; batida duplicada; ajuste autorizado pela gerência"></textarea></div>';
+function lerMotivo() {
+  const m = ($("mMotivo") ? $("mMotivo").value : "").trim();
+  if (m.length < 5) { if ($("mMotivo")) $("mMotivo").focus(); throw new Error("Escreva o motivo da alteração (mínimo 5 letras)"); }
+  return m;
+}
 function confirmarExclusao(r) {
   modal("Excluir registro?", "<p>O registro de <strong>" + esc(r.nome) + "</strong> em " + fmtData(r.momento) + " às " + fmtHora(r.momento) +
-    " será apagado da planilha definitivamente.</p>",
+    " será apagado da planilha. O motivo fica guardado na aba Historico.</p>" + CAMPO_MOTIVO,
     [{ texto: "Cancelar" },
-     { texto: "Excluir", classe: "perigo", acao: async () => { await api("excluirRegistro", { id: r.id }); aviso("Registro excluído"); carregarRegistros(); } }]);
+     { texto: "Excluir", classe: "perigo", acao: async () => {
+        const motivo = lerMotivo();
+        await api("excluirRegistro", { id: r.id, motivo: motivo }); aviso("Registro excluído"); carregarRegistros();
+     } }]);
 }
 function formularioRegistro(r) {
   if (!funcionarios.length) { aviso("Cadastre um funcionário primeiro"); return; }
@@ -804,14 +817,16 @@ function formularioRegistro(r) {
     '<div class="campo radios"><label><input type="radio" name="mTipo" value="ENTRADA"' + (!r || r.tipo === "ENTRADA" ? " checked" : "") + "> Entrada</label>" +
       '<label><input type="radio" name="mTipo" value="SAIDA"' + (r && r.tipo === "SAIDA" ? " checked" : "") + "> Saída</label></div>" +
     '<div class="linha"><div><label>Data</label><input type="date" id="mData" value="' + valorInput(m) + '"></div>' +
-      '<div><label>Hora</label><input type="time" id="mHora" value="' + dois(m.getHours()) + ":" + dois(m.getMinutes()) + '"></div></div>',
+      '<div><label>Hora</label><input type="time" id="mHora" value="' + dois(m.getHours()) + ":" + dois(m.getMinutes()) + '"></div></div>' +
+    (r && r.obs ? '<p class="dica" style="margin:10px 2px 0">Observação anterior: ' + esc(r.obs) + "</p>" : "") + CAMPO_MOTIVO,
     [{ texto: "Cancelar" },
      { texto: "Salvar", classe: "principal", acao: async () => {
         if (!$("mData").value || !$("mHora").value) throw new Error("Informe data e hora");
+        const motivo = lerMotivo();
         const d = inputParaData($("mData").value), [h, mi] = $("mHora").value.split(":").map(Number);
         d.setHours(h, mi, 0, 0);
         await api("salvarRegistro", { registro: { id: r ? r.id : 0, funcionarioId: Number($("mFunc").value),
-          tipo: document.querySelector('input[name="mTipo"]:checked').value, momento: d.getTime() } });
+          tipo: document.querySelector('input[name="mTipo"]:checked').value, momento: d.getTime(), motivo: motivo } });
         aviso("Registro salvo");
         carregarRegistros();
      } }]);
@@ -914,10 +929,10 @@ $("btnExpRegistros").onclick = async () => {
   try {
     const regs = await buscarRegistros("expDe", "expAte", "expFunc");
     const mat = new Map(funcionarios.map(f => [f.id, f.matricula]));
-    let csv = "Funcionário;Matrícula;Data;Hora;Tipo;Ajustado manualmente;Latitude;Longitude;Precisão (m);Mapa;Foto\r\n";
+    let csv = "Funcionário;Matrícula;Data;Hora;Tipo;Ajustado manualmente;Observação;Latitude;Longitude;Precisão (m);Mapa;Foto\r\n";
     regs.forEach(r => {
       csv += [celula(r.nome), celula(mat.get(r.funcionarioId) || ""), fmtData(r.momento), fmtHora(r.momento),
-        r.tipo === "ENTRADA" ? "Entrada" : "Saída", r.editado ? "Sim" : "Não",
+        r.tipo === "ENTRADA" ? "Entrada" : "Saída", r.editado ? "Sim" : "Não", celula(r.obs || ""),
         temGps(r) ? String(r.lat).replace(".", ",") : "", temGps(r) ? String(r.lng).replace(".", ",") : "",
         r.precisao ? Math.round(r.precisao) : "", temGps(r) ? linkMapa(r) : "", celula(r.foto || "")].join(";") + "\r\n";
     });
@@ -980,6 +995,17 @@ function cabecalhoPdf(doc, titulo, linhas) {
   linhas.forEach(l => { doc.text(l, 14, y); y += 5.5; });
   return y + 2;
 }
+/** Observações dos ajustes agrupadas por funcionário e dia: "id|aaaa-mm-dd" -> [textos] */
+function observacoesPorDia(regs) {
+  const m = new Map();
+  regs.forEach(r => {
+    if (!r.obs) return;
+    const k = (r.funcionarioId || 1) + "|" + diaChave(r.momento);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(fmtHoraCurta(r.momento) + " " + r.obs);
+  });
+  return m;
+}
 const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const textoPeriodo = () => "Período: " + diaExibir($("expDe").value) + " a " + diaExibir($("expAte").value);
 
@@ -989,6 +1015,7 @@ $("btnPdfEspelho").onclick = async () => {
     const regs = await buscarRegistros("expDe", "expAte", "expFunc");
     const resumos = calcularHoras(regs);
     if (!resumos.length) { aviso("Nenhum registro no período."); return; }
+    const obsDia = observacoesPorDia(regs);
     const doc = await novoPdf();
     resumos.forEach((r, i) => {
       if (i > 0) doc.addPage();
@@ -1000,11 +1027,12 @@ $("btnPdfEspelho").onclick = async () => {
         startY: y,
         head: [["Data", "Dia", "Batidas", "Horas", "Obs."]],
         body: r.listaDias.map(d => [diaExibir(d.chave), DIAS_SEMANA[inputParaData(d.chave).getDay()],
-          d.intervalos.join("   "), duracaoHHMM(d.total), d.incompleto ? "Marcação incompleta" : ""]),
+          d.intervalos.join("   "), duracaoHHMM(d.total),
+          [d.incompleto ? "Marcação incompleta" : "", ...(obsDia.get(r.id + "|" + d.chave) || []).map(o => "Ajuste: " + o)].filter(Boolean).join("\n")]),
         foot: [["", "", "Total no período (" + r.listaDias.length + " dia(s))", duracaoHHMM(r.total), ""]],
         theme: "grid", styles: { fontSize: 9, cellPadding: 2 },
         headStyles: { fillColor: [46, 125, 50] }, footStyles: { fillColor: [232, 245, 233], textColor: 20, fontStyle: "bold" },
-        columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 12 }, 3: { cellWidth: 18, halign: "center" }, 4: { cellWidth: 34 } },
+        columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 12 }, 3: { cellWidth: 18, halign: "center" }, 4: { cellWidth: 56 } },
         margin: { left: 14, right: 14, bottom: 20 },
       });
       let yFim = doc.lastAutoTable.finalY + 28;
@@ -1031,11 +1059,11 @@ $("btnPdfFotos").onclick = async () => {
     doc.autoTable({
       startY: y,
       head: [["Foto", "Funcionário", "Data", "Hora", "Tipo", "Localização (GPS)"]],
-      body: regs.map(r => ["", r.nome, fmtData(r.momento), fmtHora(r.momento), (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + (r.editado ? "\n(ajustado)" : ""),
+      body: regs.map(r => ["", r.nome, fmtData(r.momento), fmtHora(r.momento), (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + (r.editado ? "\n(ajustado)" : "") + (r.obs ? "\nObs.: " + r.obs : ""),
         temGps(r) ? r.lat.toFixed(6) + ", " + r.lng.toFixed(6) + (r.precisao ? "\n±" + Math.round(r.precisao) + " m" : "") : "Sem localização"]),
       theme: "grid", styles: { fontSize: 9, cellPadding: 2, valign: "middle", minCellHeight: 22 },
       headStyles: { fillColor: [46, 125, 50], minCellHeight: 8 },
-      columnStyles: { 0: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 18 }, 4: { cellWidth: 20 }, 5: { cellWidth: 46 } },
+      columnStyles: { 0: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 18 }, 4: { cellWidth: 34 }, 5: { cellWidth: 40 } },
       margin: { left: 14, right: 14, bottom: 20 },
       didDrawCell: dados => {
         if (dados.section !== "body") return;
@@ -1121,14 +1149,16 @@ function mostrarMeuPonto() {
     ul.appendChild(li);
   });
   // Dias do mês selecionado
+  const obsDia = observacoesPorDia(r.registros);
   const g = meses.get(mpMesSelecionado);
   $("mpTituloDias").textContent = "Dias trabalhados — " + nomeMes(g.chave);
   const ud = $("mpDias"); ud.innerHTML = "";
   g.dias.slice().reverse().forEach(d => {
     const li = document.createElement("li");
     li.innerHTML = '<div><div class="t1">' + diaExibir(d.chave) + " (" + DIAS_SEMANA[inputParaData(d.chave).getDay()] + ")" +
-      (d.incompleto ? ' <span class="alerta">⚠ marcação incompleta</span>' : "") + '</div><div class="t2">' + esc(d.intervalos.join("   ")) +
-      '</div></div><div class="t1">' + duracao(d.total) + "</div>";
+      (d.incompleto ? ' <span class="alerta">⚠ marcação incompleta</span>' : "") + '</div><div class="t2">' + esc(d.intervalos.join("   ")) + "</div>" +
+      (obsDia.get("1|" + d.chave) || []).map(o => '<div class="obs">✎ Ajuste ' + esc(o) + "</div>").join("") +
+      '</div><div class="t1">' + duracao(d.total) + "</div>";
     ud.appendChild(li);
   });
 }

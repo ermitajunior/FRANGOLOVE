@@ -16,6 +16,12 @@ Sistema de registro de ponto com **foto**, **localização (GPS)**, **relatório
 
 Em **Configurações** dá para escolher se a foto e o GPS são **obrigatórios**. Os dois vêm ligados. Com a opção ligada, o ponto não é registrado se a câmera ou a localização falhar.
 
+## Correções com motivo
+Toda **inclusão manual, correção ou exclusão** de batida pede um **motivo (observação)** obrigatório.
+- Na inclusão e na correção, o motivo fica na coluna **Observação** da batida e aparece em Registros, nos PDFs, no CSV e no **Meu Ponto** do funcionário.
+- Na exclusão, a batida sai da aba Registros, mas o motivo e os dados dela ficam guardados na aba **Historico**.
+- A aba **Historico** registra todas as alterações feitas pelo administrador: quando, qual ação, de quem era a batida, como estava antes e o motivo.
+
 ## Relatórios
 - **Registros:** lista de batidas com a miniatura da foto e o link **"Ver no mapa"**. Toque numa batida para ver a foto maior, abrir a original no Drive, corrigir ou excluir.
 - **Exportar → PDF:**
