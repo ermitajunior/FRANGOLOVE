@@ -65,8 +65,10 @@ Tela inicial
 ├── Ponto
 │   ├── Bater Ponto · Meu Ponto
 │   └── Administrador 🔒 (Funcionários, Registros, Horas, Exportar, Configurações)
-├── Rotinas de Afazeres            tarefas do dia (Abertura / Durante o dia / Fechamento)
-│   └── Gerenciar tarefas 🔒
+├── Rotinas de Afazeres
+│   ├── Afazer Diário              tarefas do dia (Abertura / Durante o dia / Fechamento) — Gerenciar tarefas 🔒
+│   ├── Afazer Semanal             formulário ✅ Conferido / ❌ Não conferido por item e parte → WhatsApp
+│   └── Afazer Mensal              idem (listas em docs/modulos/rotinas.js, constante AFAZERES)
 ├── Lista de Compras               itens, marcar comprado, WhatsApp, trazer risco/falta do estoque
 ├── Estoque
 │   ├── Check List                 quantidade ou "Falta" de cada item → WhatsApp com emojis

@@ -65,3 +65,14 @@
 .contatos-delivery { background: #1F1F1F; color: #FFB300; border-radius: 14px; padding: 14px; text-align: center; margin-top: 14px; line-height: 1.8; }
 .contatos-delivery a { color: #FFD54F; font-weight: 700; text-decoration: none; }
 .contatos-delivery small { color: #ddd; display: block; margin-top: 6px; }
+
+/* Afazer Semanal / Mensal */
+.afz-item { background: var(--cartao); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.afz-nome { font-weight: 700; margin-bottom: 6px; }
+.afz-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+.afz-linha + .afz-linha { border-top: 1px dashed var(--borda); }
+.afz-parte { color: var(--texto2); font-size: 15px; }
+.afz-botoes { display: flex; gap: 6px; margin-left: auto; }
+.afz-botoes button { border: 1px solid var(--borda); background: #fff; border-radius: 10px; padding: 9px 10px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--texto2); }
+.afz-botoes .afz-sim.ativo { background: #2E7D32; color: #fff; border-color: #2E7D32; }
+.afz-botoes .afz-nao.ativo { background: #C62828; color: #fff; border-color: #C62828; }

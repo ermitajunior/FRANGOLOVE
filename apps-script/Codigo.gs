@@ -16,6 +16,7 @@
  *  - Fotos:        miniatura de cada foto (usada no site e nos PDFs) — não edite
  *  - Config:       PIN do administrador, nome da empresa e opções
  *  - Rotinas / RotinasFeitas:          tarefas do dia e quem fez
+ *  - AfazeresPeriodicos:               formulários de Afazer Semanal e Mensal (uma linha por item/parte)
  *  - Compras:                          lista de compras
  *  - EstoqueItens / EstoqueChecklists: itens com política (máximo, normal, risco) e cada check list
  *  - Caixa:                            abertura e fechamento de caixa por funcionário
@@ -26,7 +27,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 9; // 9 = caixa: correção, conferência (check) e fechamento pelo administrador
+const VERSAO_CODIGO = 10; // 10 = Afazer Semanal e Afazer Mensal
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -43,6 +44,7 @@ const CABECALHOS = {
   Config: ['Chave', 'Valor'],
   Rotinas: ['ID', 'Tarefa', 'Período', 'Ativa', 'Criada em'],
   RotinasFeitas: ['ID', 'Dia', 'Rotina ID', 'Tarefa', 'Funcionário', 'Hora', 'Momento (ms)'],
+  AfazeresPeriodicos: ['Formulário ID', 'Tipo', 'Data e hora', 'Funcionário', 'Item', 'Parte', 'Situação', 'Momento (ms)'],
   Compras: ['ID', 'Item', 'Quantidade', 'Observação', 'Status', 'Incluído por', 'Criado em', 'Comprado em'],
   EstoqueItens: ['ID', 'Item', 'Unidade', 'Categoria', 'Máximo', 'Normal', 'Risco', 'Ativo'],
   EstoqueChecklists: ['Check List ID', 'Data e hora', 'Funcionário', 'Item ID', 'Item', 'Quantidade', 'Situação', 'Momento (ms)'],
@@ -107,6 +109,8 @@ const ACOES = {
   marcarRotina: { fn: marcarRotina },
   rotinasTodas: { admin: true, fn: () => ({ rotinas: listarRotinas(false) }) },
   salvarRotina: { admin: true, fn: salvarRotina },
+  salvarAfazer: { fn: salvarAfazer },
+  ultimoAfazer: { fn: ultimoAfazer },
   // Lista de compras
   compras: { fn: listarCompras },
   salvarCompras: { fn: salvarCompras },
@@ -690,6 +694,39 @@ function salvarRotina(req) {
     aba('Rotinas').appendRow([id, tarefa, periodo, 'Sim', formatar(Date.now(), 'dd/MM/yyyy HH:mm')]);
     return { id: id };
   });
+}
+
+// ------------------------------------------------------------------ Afazer Semanal / Mensal
+
+function salvarAfazer(req) {
+  const f = funcionarioPorPin(req.pin);
+  const tipo = req.tipo === 'Mensal' ? 'Mensal' : 'Semanal';
+  const respostas = (req.respostas || []).slice(0, 200);
+  if (!respostas.length) throw new Error('Formulário vazio');
+  const situacoes = ['Conferido', 'Não conferido', 'Não marcado'];
+  const agora = Date.now();
+  return comTrava(() => {
+    let id = 0;
+    linhas('AfazeresPeriodicos').forEach(l => { id = Math.max(id, Number(l[0]) || 0); });
+    id++;
+    const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
+    const novas = respostas.map(r => [id, tipo, quando, f.nome, texto_(r.item, 200), texto_(r.parte, 100),
+      situacoes.indexOf(r.situacao) >= 0 ? r.situacao : 'Não marcado', agora]);
+    const sh = aba('AfazeresPeriodicos');
+    sh.getRange(sh.getLastRow() + 1, 1, novas.length, novas[0].length).setValues(novas);
+    return { id: id, tipo: tipo, funcionario: f.nome, momento: agora };
+  });
+}
+
+function ultimoAfazer(req) {
+  const tipo = req.tipo === 'Mensal' ? 'Mensal' : 'Semanal';
+  let ultimo = null;
+  linhas('AfazeresPeriodicos').forEach(l => {
+    if (String(l[1]) === tipo && (!ultimo || Number(l[7]) > ultimo.momento)) {
+      ultimo = { id: Number(l[0]), quando: String(l[2]), funcionario: String(l[3]), momento: Number(l[7]) };
+    }
+  });
+  return { ultimo: ultimo };
 }
 
 // ------------------------------------------------------------------ Lista de compras
