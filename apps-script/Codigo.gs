@@ -33,7 +33,7 @@ const CABECALHOS = {
 };
 
 const ADMIN_PIN_PADRAO = '1234';
-const NOME_PADRAO = 'FRANGOLOVE';
+const NOME_PADRAO = 'Frango Love';
 const NOME_PASTA_FOTOS = 'Ponto FRANGOLOVE - Fotos';
 const JANELA_SAIDA_MS = 16 * 60 * 60 * 1000; // até 16 h depois da entrada, a batida é SAÍDA
 const INTERVALO_MINIMO_MS = 60 * 1000;      // evita batida duplicada

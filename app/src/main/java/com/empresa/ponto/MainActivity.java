@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Nova versão do app")
-                .setMessage("A versão " + versao + " do Ponto FRANGOLOVE está disponível (instalada: "
+                .setMessage("A versão " + versao + " do Frango Love está disponível (instalada: "
                         + versaoInstalada() + ").\n\nToque em Atualizar, aguarde o download e abra o arquivo para instalar.")
                 .setPositiveButton("Atualizar", (d, w) -> abrirNoNavegador(link))
                 .setNegativeButton("Depois", null)

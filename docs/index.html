@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1B5E20">
-<title>Ponto FRANGOLOVE</title>
+<title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icone.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icone.svg">
+<link rel="icon" href="icone-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icone-192.png">
 <style>
   :root {
     --primaria: #1B5E20;
@@ -38,7 +38,9 @@
   main { max-width: 900px; margin: 0 auto; padding: 16px; }
 
   /* Início */
-  .cabecalho h2 { font-size: 26px; margin: 8px 8px 2px; }
+  .cabecalho { text-align: center; }
+  .cabecalho .logo { width: min(240px, 60vw); height: auto; margin: 4px auto 0; display: block; }
+  .cabecalho h2 { font-size: 22px; margin: 6px 8px 2px; }
   .cabecalho p { margin: 0 8px 18px; color: var(--texto2); }
   .grade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   @media (min-width: 640px) { .grade { grid-template-columns: repeat(3, 1fr); } }
@@ -150,7 +152,8 @@
   <!-- INÍCIO -->
   <section id="tela-inicio">
     <div class="cabecalho">
-      <h2 id="nomeEmpresa">FRANGOLOVE</h2>
+      <img src="logo.png" alt="Frango Love" class="logo">
+      <h2 id="nomeEmpresa">Frango Love</h2>
       <p id="dataHoje"></p>
     </div>
     <div id="avisoConfig" class="aviso oculto">
@@ -417,10 +420,10 @@ function rota() {
   window.scrollTo(0, 0);
   if (item) {
     $("tituloTela").textContent = item.titulo;
-    document.title = item.titulo + " — Ponto FRANGOLOVE";
+    document.title = item.titulo + " — Frango Love";
     item.abrir();
   } else {
-    document.title = "Ponto FRANGOLOVE";
+    document.title = "Frango Love — Ponto";
     abrirInicio();
   }
 }
