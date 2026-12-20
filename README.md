@@ -72,6 +72,14 @@ Tela inicial
 
 No `docs/index.html`, as listas `MODULOS` (tela inicial), `MENU` (dentro do Ponto) e `ADMIN_MENU` (dentro do Administrador) definem os ícones. Para criar um ícone novo, acrescente uma linha na lista certa e crie a `<section id="tela-...">` dele.
 
+## iPhone e iPad
+O sistema funciona no iPhone e no iPad pelo **Safari**, como um app, sem App Store:
+1. Abra **https://ermitajunior.github.io/FRANGOLOVE/** no Safari.
+2. Toque em **Compartilhar** (quadrado com seta para cima) → **Adicionar à Tela de Início** → **Adicionar**.
+3. Abra pelo ícone da Frango Love. Ele roda em tela cheia e, no primeiro ponto, pede **câmera** e **localização** (permita).
+
+O site mostra essas instruções sozinho quando é aberto num iPhone/iPad. Usa a mesma planilha dos aparelhos Android e se atualiza automaticamente.
+
 ## Primeiro uso
 1. Abra o site, entre em **Ponto → Administrador** com o PIN **1234**, abra **Configurações** e troque o PIN do administrador.
 2. Cadastre os funcionários em **Administrador → Funcionários**. Cada um precisa de um código de entrada (PIN) de 4 a 11 números — pode ser o CPF, por exemplo.
