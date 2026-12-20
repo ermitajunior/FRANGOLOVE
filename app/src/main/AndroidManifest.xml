@@ -28,5 +28,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Entrega os arquivos compartilhados (PDF/JPEG) para WhatsApp, e-mail etc. -->
+        <provider
+            android:name=".ArquivoProvider"
+            android:authorities="com.empresa.ponto.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>

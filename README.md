@@ -24,10 +24,11 @@ Toda **inclusão manual, correção ou exclusão** de batida pede um **motivo (o
 
 ## Relatórios
 - **Registros:** lista de batidas com a miniatura da foto e o link **"Ver no mapa"**. Toque numa batida para ver a foto maior, abrir a original no Drive, corrigir ou excluir.
-- **Exportar → PDF:**
-  - **Espelho de ponto:** uma página por funcionário, com as batidas de cada dia, o total de horas e campos de assinatura.
-  - **Batidas com foto e localização:** cada batida com a foto e as coordenadas. Clique na coordenada para abrir o mapa.
-- **Exportar → CSV:** planilhas para o Excel, incluindo latitude, longitude, link do mapa e link da foto.
+- **Exportar → Relatórios:** escolha o relatório, o formato (**PDF** ou **JPEG**) e toque em **Baixar** ou **Compartilhar** (abre a lista do aparelho: WhatsApp, e-mail, Google Drive...).
+  - **Espelho de ponto:** uma página por funcionário com as batidas de cada dia, total de horas, observações e campos de assinatura.
+  - **Batidas com foto e localização:** cada batida com a foto e as coordenadas (no PDF, clique na coordenada para abrir o mapa).
+  - Em JPEG, todas as páginas saem numa única imagem, uma embaixo da outra.
+- **Exportar → CSV:** planilhas para o Excel, incluindo observação, latitude, longitude, link do mapa e link da foto.
 
 ## Atualização automática
 - **Site:** qualquer alteração na pasta `docs/` entra no ar sozinha em poucos minutos. O site confere a cada 10 minutos se mudou e recarrega quando ninguém está usando. O app sempre abre a versão mais nova.

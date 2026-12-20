@@ -3,6 +3,7 @@ package com.empresa.ponto;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -24,6 +25,8 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -35,7 +38,7 @@ import java.util.List;
 /**
  * O app abre o site do ponto (GitHub Pages) em tela cheia.
  *  - Libera câmera e GPS para o site (foto e localização em cada batida).
- *  - Salva os arquivos CSV e PDF gerados pelo site.
+ *  - Salva e compartilha os arquivos CSV, PDF e JPEG gerados pelo site.
  *  - Ao abrir, confere no GitHub se existe uma versão mais nova do APK e oferece a atualização.
  *
  * O endereço do site e o repositório ficam em res/values/strings.xml.
@@ -225,9 +228,45 @@ public class MainActivity extends Activity {
             pedirLocalParaSalvar(nome, tipo, Base64.decode(base64, Base64.DEFAULT));
         }
 
+        /** Chamado pelo site para compartilhar um PDF ou JPEG (WhatsApp, e-mail, Drive...). */
+        @JavascriptInterface
+        public void compartilharArquivo(final String nome, final String tipo, final String base64) {
+            final byte[] dados = Base64.decode(base64, Base64.DEFAULT);
+            runOnUiThread(() -> compartilhar(nome, tipo, dados));
+        }
+
         @JavascriptInterface
         public int versaoApp() {
             return versaoInstalada();
+        }
+    }
+
+    private void compartilhar(String nome, String tipo, byte[] dados) {
+        try {
+            File pasta = ArquivoProvider.pasta(this);
+            File[] antigos = pasta.listFiles();
+            if (antigos != null) {
+                for (File f : antigos) {
+                    if (System.currentTimeMillis() - f.lastModified() > 24L * 60 * 60 * 1000) {
+                        f.delete(); // limpa arquivos compartilhados há mais de 1 dia
+                    }
+                }
+            }
+            String seguro = nome.replaceAll("[^A-Za-z0-9._-]", "_");
+            File arquivo = new File(pasta, seguro);
+            try (FileOutputStream saida = new FileOutputStream(arquivo)) {
+                saida.write(dados);
+            }
+            Uri uri = ArquivoProvider.uriPara(arquivo);
+            Intent envio = new Intent(Intent.ACTION_SEND);
+            envio.setType(tipo);
+            envio.putExtra(Intent.EXTRA_STREAM, uri);
+            envio.putExtra(Intent.EXTRA_SUBJECT, nome);
+            envio.setClipData(ClipData.newRawUri(nome, uri));
+            envio.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(envio, "Compartilhar " + nome));
+        } catch (Exception e) {
+            web.evaluateJavascript("aviso('Não foi possível compartilhar o arquivo')", null);
         }
     }
 

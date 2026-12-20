@@ -268,7 +268,7 @@
 
   <!-- EXPORTAR -->
   <section id="tela-exportar" class="oculto">
-    <p class="dica">Os dados já ficam todos na sua planilha do Google. Aqui você baixa um recorte em CSV, que abre no Excel ou no Google Planilhas.</p>
+    <p class="dica">Escolha o período e o funcionário. Os relatórios saem em PDF ou JPEG (imagem) e podem ser baixados ou compartilhados pelo WhatsApp, e-mail e outros apps.</p>
     <div class="painel">
       <div class="linha">
         <div><label>De</label><input type="date" id="expDe"></div>
@@ -276,11 +276,25 @@
         <div><label>Funcionário</label><select id="expFunc"></select></div>
       </div>
     </div>
-    <h3 style="margin:18px 4px 8px">PDF</h3>
-    <button class="btn principal largo" id="btnPdfEspelho">Espelho de ponto (PDF)</button>
-    <p class="dica">Uma página por funcionário com as batidas de cada dia, total de horas e campos para assinatura.</p>
-    <button class="btn principal largo" id="btnPdfFotos">Batidas com foto e localização (PDF)</button>
-    <p class="dica">Lista de cada batida com a foto tirada na hora e as coordenadas do GPS.</p>
+    <h3 style="margin:18px 4px 8px">Relatórios (PDF ou imagem)</h3>
+    <div class="painel">
+      <label>Relatório</label>
+      <select id="expRelatorio">
+        <option value="espelho">Espelho de ponto</option>
+        <option value="fotos">Batidas com foto e localização</option>
+      </select>
+      <p class="dica" id="expDescricao"></p>
+      <label>Formato</label>
+      <div class="radios" style="margin:6px 0 14px">
+        <label><input type="radio" name="expFormato" value="pdf" checked> PDF</label>
+        <label><input type="radio" name="expFormato" value="jpeg"> JPEG (imagem)</label>
+      </div>
+      <div class="linha">
+        <button class="btn principal" id="btnExpBaixar">⬇ Baixar</button>
+        <button class="btn principal" id="btnExpCompartilhar" style="background:#1565C0">↗ Compartilhar</button>
+      </div>
+      <p class="dica" style="margin-bottom:0">Compartilhar abre a lista do aparelho: WhatsApp, e-mail, Google Drive e outros.</p>
+    </div>
     <h3 style="margin:18px 4px 8px">Planilha (CSV)</h3>
     <button class="btn largo" id="btnExpRegistros">Baixar todas as batidas (CSV)</button>
     <p></p>
@@ -1026,12 +1040,11 @@ function observacoesPorDia(regs) {
 const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const textoPeriodo = () => "Período: " + diaExibir($("expDe").value) + " a " + diaExibir($("expAte").value);
 
-$("btnPdfEspelho").onclick = async () => {
-  const botao = $("btnPdfEspelho"); botao.disabled = true;
-  try {
+async function gerarEspelho() {
+  {
     const regs = await buscarRegistros("expDe", "expAte", "expFunc");
     const resumos = calcularHoras(regs);
-    if (!resumos.length) { aviso("Nenhum registro no período."); return; }
+    if (!resumos.length) throw new Error("Nenhum registro no período.");
     const obsDia = observacoesPorDia(regs);
     const doc = await novoPdf();
     resumos.forEach((r, i) => {
@@ -1059,32 +1072,34 @@ $("btnPdfEspelho").onclick = async () => {
       doc.line(116, yFim, 196, yFim); doc.text("Assinatura do responsável", 156, yFim + 5, { align: "center" });
     });
     rodapes(doc);
-    salvarPdf(doc, "espelho_ponto_" + $("expDe").value + "_a_" + $("expAte").value + ".pdf");
-  } catch (e) { aviso(e.message); } finally { botao.disabled = false; }
-};
+    return { doc: doc, nome: "espelho_ponto_" + $("expDe").value + "_a_" + $("expAte").value };
+  }
+}
 
-$("btnPdfFotos").onclick = async () => {
-  const botao = $("btnPdfFotos"); botao.disabled = true;
-  try {
+async function gerarFotos() {
+  {
     const regs = await buscarRegistros("expDe", "expAte", "expFunc");
-    if (!regs.length) { aviso("Nenhum registro no período."); return; }
+    if (!regs.length) throw new Error("Nenhum registro no período.");
     await carregarMiniaturas(regs.filter(r => r.foto).map(r => r.id));
     const doc = await novoPdf();
     const sel = $("expFunc");
+    const regPorLinha = new Map(); // liga cada linha da tabela à batida (funciona com várias páginas)
     const y = cabecalhoPdf(doc, "Batidas com foto e localização", [
       "Funcionário: " + sel.options[sel.selectedIndex].text, textoPeriodo() + "    •    " + regs.length + " batida(s)"]);
     doc.autoTable({
       startY: y,
       head: [["Foto", "Funcionário", "Data", "Hora", "Tipo", "Localização (GPS)"]],
-      body: regs.map(r => ["", r.nome, fmtData(r.momento), fmtHora(r.momento), (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + (r.editado ? "\n(ajustado)" : "") + (r.obs ? "\nObs.: " + r.obs : ""),
-        temGps(r) ? r.lat.toFixed(6) + ", " + r.lng.toFixed(6) + (r.precisao ? "\n±" + Math.round(r.precisao) + " m" : "") : "Sem localização"]),
+      body: regs.map(r => { const linha = ["", r.nome, fmtData(r.momento), fmtHora(r.momento), (r.tipo === "ENTRADA" ? "Entrada" : "Saída") + (r.editado ? "\n(ajustado)" : "") + (r.obs ? "\nObs.: " + r.obs : ""),
+        temGps(r) ? r.lat.toFixed(6) + ", " + r.lng.toFixed(6) + (r.precisao ? "\n±" + Math.round(r.precisao) + " m" : "") : "Sem localização"];
+        regPorLinha.set(linha, r); return linha; }),
       theme: "grid", styles: { fontSize: 9, cellPadding: 2, valign: "middle", minCellHeight: 22 },
       headStyles: { fillColor: [46, 125, 50], minCellHeight: 8 },
       columnStyles: { 0: { cellWidth: 22 }, 2: { cellWidth: 22 }, 3: { cellWidth: 18 }, 4: { cellWidth: 34 }, 5: { cellWidth: 40 } },
       margin: { left: 14, right: 14, bottom: 20 },
       didDrawCell: dados => {
         if (dados.section !== "body") return;
-        const r = regs[dados.row.index];
+        const r = regPorLinha.get(dados.row.raw);
+        if (!r) return;
         if (dados.column.index === 0) {
           const m = cacheMiniaturas[r.id];
           if (m) {
@@ -1099,9 +1114,120 @@ $("btnPdfFotos").onclick = async () => {
       },
     });
     rodapes(doc);
-    salvarPdf(doc, "batidas_fotos_" + $("expDe").value + "_a_" + $("expAte").value + ".pdf");
-  } catch (e) { aviso(e.message); } finally { botao.disabled = false; }
+    return { doc: doc, nome: "batidas_fotos_" + $("expDe").value + "_a_" + $("expAte").value };
+  }
+}
+
+// ================================================================ Baixar / compartilhar (PDF ou JPEG)
+const DESCRICOES = {
+  espelho: "Uma página por funcionário com as batidas de cada dia, total de horas, observações e campos para assinatura.",
+  fotos: "Cada batida com a foto tirada na hora, as coordenadas do GPS e as observações.",
 };
+function atualizarDescricao() { $("expDescricao").textContent = DESCRICOES[$("expRelatorio").value]; }
+$("expRelatorio").addEventListener("change", atualizarDescricao);
+atualizarDescricao();
+
+const formatoEscolhido = () => document.querySelector('input[name="expFormato"]:checked').value;
+
+/** Gera o relatório escolhido no formato escolhido: { blob, nome, tipo } */
+async function prepararArquivo() {
+  const gerado = $("expRelatorio").value === "fotos" ? await gerarFotos() : await gerarEspelho();
+  if (formatoEscolhido() === "pdf") return { blob: gerado.doc.output("blob"), nome: gerado.nome + ".pdf", tipo: "application/pdf" };
+  return { blob: await pdfParaJpeg(gerado.doc.output("arraybuffer")), nome: gerado.nome + ".jpg", tipo: "image/jpeg" };
+}
+
+/** Converte todas as páginas do PDF numa única imagem JPEG (páginas uma embaixo da outra). */
+async function pdfParaJpeg(buffer) {
+  if (!window.pdfjsLib) await carregarScript("lib/pdf.min.js");
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdf.worker.min.js";
+  const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+  const n = pdf.numPages, espaco = 16;
+  const base = (await pdf.getPage(1)).getViewport({ scale: 1 });
+  let escala = 2;
+  while ((base.height * escala + espaco) * n > 16000 && escala > 0.8) escala -= 0.1; // limite de tamanho da imagem
+  const paginas = [];
+  for (let i = 1; i <= n; i++) {
+    const pagina = await pdf.getPage(i), vp = pagina.getViewport({ scale: escala });
+    const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+    await pagina.render({ canvasContext: ctx, viewport: vp }).promise;
+    paginas.push(c);
+  }
+  const final = document.createElement("canvas");
+  final.width = Math.max(...paginas.map(c => c.width));
+  final.height = paginas.reduce((t, c) => t + c.height, 0) + espaco * (n - 1);
+  const fctx = final.getContext("2d"); fctx.fillStyle = "#D9DEDB"; fctx.fillRect(0, 0, final.width, final.height);
+  let y = 0;
+  paginas.forEach(c => { fctx.drawImage(c, 0, y); y += c.height + espaco; });
+  return await new Promise(ok => final.toBlob(ok, "image/jpeg", 0.9));
+}
+
+function blobParaBase64(blob) {
+  return new Promise((ok, falha) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1]);
+    r.onerror = () => falha(new Error("Não foi possível preparar o arquivo"));
+    r.readAsDataURL(blob);
+  });
+}
+
+async function baixarArquivo(arq) {
+  if (window.AndroidPonto && window.AndroidPonto.salvarArquivoBase64) {
+    window.AndroidPonto.salvarArquivoBase64(arq.nome, arq.tipo, await blobParaBase64(arq.blob));
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(arq.blob); a.download = arq.nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  aviso("Arquivo baixado: " + arq.nome);
+}
+
+async function compartilharArquivo(arq) {
+  // Dentro do APK
+  if (window.AndroidPonto) {
+    if (window.AndroidPonto.compartilharArquivo) {
+      window.AndroidPonto.compartilharArquivo(arq.nome, arq.tipo, await blobParaBase64(arq.blob));
+    } else {
+      aviso("Atualize o app para usar o compartilhamento. O arquivo será salvo.");
+      await baixarArquivo(arq);
+    }
+    return;
+  }
+  // No navegador (Chrome do Android, Safari, Edge...)
+  const arquivo = new File([arq.blob], arq.nome, { type: arq.tipo });
+  if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+    try {
+      await navigator.share({ files: [arquivo], title: arq.nome });
+    } catch (e) {
+      if (e.name === "NotAllowedError") {
+        // O navegador exige um toque recente: oferece um botão para compartilhar o arquivo já pronto
+        modal("Arquivo pronto", "<p>" + esc(arq.nome) + "</p>", [{ texto: "Fechar" },
+          { texto: "Compartilhar agora", classe: "principal", acao: () => navigator.share({ files: [arquivo], title: arq.nome }).catch(() => {}) }]);
+      } else if (e.name !== "AbortError") {
+        aviso("Não foi possível compartilhar: " + e.message);
+      }
+    }
+    return;
+  }
+  aviso("Este navegador não permite compartilhar arquivos. O arquivo foi baixado.");
+  await baixarArquivo(arq);
+}
+
+async function exportar(acao, botao) {
+  const texto = botao.textContent;
+  botao.disabled = true; botao.textContent = "Gerando…";
+  try {
+    const arq = await prepararArquivo();
+    if (acao === "compartilhar") await compartilharArquivo(arq); else await baixarArquivo(arq);
+  } catch (e) {
+    aviso(e.message);
+  } finally {
+    botao.disabled = false; botao.textContent = texto;
+  }
+}
+$("btnExpBaixar").onclick = () => exportar("baixar", $("btnExpBaixar"));
+$("btnExpCompartilhar").onclick = () => exportar("compartilhar", $("btnExpCompartilhar"));
 
 // ================================================================ Meu Ponto (consulta do funcionário, somente leitura)
 let mpDados = null, mpMesSelecionado = null;
