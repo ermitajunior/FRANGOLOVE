@@ -209,7 +209,7 @@ function verificarAdmin(pin) {
 
 function alterarAdmin(req) {
   const novo = String(req.novo || '');
-  if (!/^\d{4,8}$/.test(novo)) throw new Error('O PIN deve ter de 4 a 8 números');
+  if (!/^\d{4,11}$/.test(novo)) throw new Error('O PIN deve ter de 4 a 11 números');
   gravarConfig('admin_pin', novo);
   return {};
 }
@@ -252,7 +252,7 @@ function salvarFuncionario(req) {
   const nome = String(f.nome || '').trim();
   const pin = String(f.pin || '').trim();
   if (!nome) throw new Error('Informe o nome');
-  if (!/^\d{4,6}$/.test(pin)) throw new Error('O PIN deve ter de 4 a 6 números');
+  if (!/^\d{4,11}$/.test(pin)) throw new Error('O PIN deve ter de 4 a 11 números');
 
   return comTrava(() => {
     const todos = listarFuncionarios();

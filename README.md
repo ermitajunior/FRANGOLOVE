@@ -49,7 +49,7 @@ Para colocar outro ícone na tela inicial, acrescente uma linha na lista `MODULO
 
 ## Primeiro uso
 1. Abra o site, entre em **Configurações** com o PIN **1234** e troque o PIN do administrador.
-2. Cadastre os funcionários em **Funcionários**. Cada um precisa de um PIN de 4 a 6 números.
+2. Cadastre os funcionários em **Funcionários**. Cada um precisa de um código de entrada (PIN) de 4 a 11 números — pode ser o CPF, por exemplo.
 3. No tablet ou celular do ponto, instale o APK e **permita câmera e localização** quando o Android pedir. Deixe a localização do aparelho ligada.
 
 ## Estrutura

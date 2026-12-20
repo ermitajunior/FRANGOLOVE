@@ -94,7 +94,7 @@
   .status.erro { background: #FDECEA; color: var(--vermelho); }
   .status.atencao { background: #FFF3E0; color: var(--laranja); }
   .status.neutro { color: var(--texto2); font-weight: 500; font-size: 19px; }
-  .pin { font-size: 34px; letter-spacing: 10px; height: 52px; margin: 6px 0 10px; }
+  .pin { font-size: clamp(20px, 6.5vw, 30px); letter-spacing: clamp(2px, 1vw, 6px); height: 48px; margin: 6px 0 10px; white-space: nowrap; overflow: hidden; }
   .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .teclado button { height: 72px; border: 0; border-radius: 14px; background: var(--cartao); font-size: 28px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.1); color: var(--texto); }
   .teclado button:active { transform: scale(.96); background: #EEF1EF; }
@@ -574,7 +574,7 @@ function tecla(k) {
   if (enviando) return;
   if (k === "Limpar") pin = "";
   else if (k === "OK") { confirmarPonto(); return; }
-  else if (pin.length < 6) pin += k;
+  else if (pin.length < 11) pin += k;
   mostrarPin();
 }
 function mostrarPin() { $("pinPonto").textContent = pin ? "●".repeat(pin.length) : "– – – –"; }
@@ -585,7 +585,7 @@ function status(msg, tipo) {
 }
 async function confirmarPonto() {
   const digitado = pin; pin = ""; mostrarPin();
-  if (digitado.length < 4) { status("Digite seu PIN (4 a 6 números)", "erro"); return; }
+  if (digitado.length < 4) { status("Digite seu PIN (4 a 11 números)", "erro"); return; }
   enviando = true;
   clearTimeout(statusTimer);
   const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Registrando…";
@@ -642,14 +642,14 @@ function editarFuncionario(f) {
     '<div class="campo"><label>Nome completo</label><input id="mNome" value="' + esc(v.nome) + '"></div>' +
     '<div class="campo"><label>Matrícula (opcional)</label><input id="mMat" value="' + esc(v.matricula) + '"></div>' +
     '<div class="campo"><label>Cargo (opcional)</label><input id="mCargo" value="' + esc(v.cargo) + '"></div>' +
-    '<div class="campo"><label>PIN para bater ponto (4 a 6 números)</label><input id="mPin" inputmode="numeric" maxlength="6" value="' + esc(v.pin) + '"></div>' +
+    '<div class="campo"><label>Código de entrada / PIN (4 a 11 números)</label><input id="mPin" inputmode="numeric" maxlength="11" value="' + esc(v.pin) + '"></div>' +
     '<label class="check"><input type="checkbox" id="mAtivo"' + (v.ativo ? " checked" : "") + '> Ativo (desmarque para desligados)</label>',
     [{ texto: "Cancelar" },
      { texto: "Salvar", classe: "principal", acao: async () => {
         const dados = { id: f ? f.id : 0, nome: $("mNome").value.trim(), matricula: $("mMat").value.trim(),
           cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked };
         if (!dados.nome) throw new Error("Informe o nome");
-        if (!/^\d{4,6}$/.test(dados.pin)) throw new Error("O PIN deve ter de 4 a 6 números");
+        if (!/^\d{4,11}$/.test(dados.pin)) throw new Error("O PIN deve ter de 4 a 11 números");
         await api("salvarFuncionario", { funcionario: dados });
         aviso("Funcionário salvo");
         carregarFuncionarios();
@@ -1027,12 +1027,12 @@ function abrirConfig() {
   carregarOpcoesConfig();
 }
 $("btnCfgPin").onclick = () => modal("PIN do administrador",
-  '<div class="campo"><label>Novo PIN (4 a 8 números)</label><input id="mP1" type="password" inputmode="numeric"></div>' +
+  '<div class="campo"><label>Novo PIN (4 a 11 números)</label><input id="mP1" type="password" inputmode="numeric"></div>' +
   '<div class="campo"><label>Repita o novo PIN</label><input id="mP2" type="password" inputmode="numeric"></div>',
   [{ texto: "Cancelar" },
    { texto: "Salvar", classe: "principal", acao: async () => {
       const a = $("mP1").value, b = $("mP2").value;
-      if (!/^\d{4,8}$/.test(a)) throw new Error("O PIN deve ter de 4 a 8 números");
+      if (!/^\d{4,11}$/.test(a)) throw new Error("O PIN deve ter de 4 a 11 números");
       if (a !== b) throw new Error("Os PINs não conferem");
       await api("alterarAdmin", { novo: a });
       setAdminPin(a); adminEhPadrao = false; abrirConfig();
