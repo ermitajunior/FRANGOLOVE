@@ -499,7 +499,14 @@ async function abrirPonto() {
   if (!scriptUrl()) { status("O site ainda não está conectado à planilha", "erro"); return; }
   ligarCamera();
   ligarGps();
-  try { const r = await api("info"); opcoes = r; } catch (e) { /* usa as opções anteriores */ }
+  try {
+    const r = await api("info"); opcoes = r;
+    if (r.exigirFoto === undefined) {
+      // A planilha ainda está com o código antigo, que não grava foto nem GPS
+      status("⚠ A planilha está com o código antigo: foto e GPS NÃO serão gravados.\nAtualize o Apps Script (Nova versão).", "atencao");
+      clearTimeout(statusTimer);
+    }
+  } catch (e) { /* usa as opções anteriores */ }
 }
 function sairPonto() {
   clearInterval(relogioTimer); relogioTimer = null;
