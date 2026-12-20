@@ -20,6 +20,7 @@
  *  - Compras:                          lista de compras
  *  - EstoqueItens / EstoqueChecklists: itens com política (máximo, normal, risco) e cada check list
  *  - Caixa:                            abertura e fechamento de caixa por funcionário
+ *  - CaixaGastos:                      gastos informados no fechamento (com foto do comprovante no Drive)
  *  - Equipamentos / Manutencoes:       equipamentos e problemas informados (fotos no Drive)
  *
  * As fotos em tamanho normal ficam na pasta "Ponto FRANGOLOVE - Fotos" do seu Google Drive.
@@ -27,7 +28,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 10; // 10 = Afazer Semanal e Afazer Mensal
+const VERSAO_CODIGO = 11; // 11 = fechamento de caixa com gastos (comprovantes) e recebimentos de vendas
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -50,7 +51,9 @@ const CABECALHOS = {
   EstoqueChecklists: ['Check List ID', 'Data e hora', 'Funcionário', 'Item ID', 'Item', 'Quantidade', 'Situação', 'Momento (ms)'],
   Caixa: ['ID', 'Funcionário ID', 'Funcionário', 'Abertura', 'Valor abertura', 'Obs. abertura', 'Fechamento',
     'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)',
-    'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções'],
+    'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções',
+    'Vendas maquininha', 'Vendas dinheiro', 'Total gastos'],
+  CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -909,6 +912,7 @@ function lerCaixa_(l) {
     status: String(l[9]), aberturaMs: Number(l[10]) || 0, fechamentoMs: Number(l[11]) || 0,
     conferido: simNao(l[12]), valorConferido: numeroOuVazio(l[13]), conferidoEm: String(l[14] || ''),
     obsConferencia: String(l[15] || ''), correcoes: String(l[16] || ''),
+    vendasMaquininha: numeroOuVazio(l[17]), vendasDinheiro: numeroOuVazio(l[18]), totalGastos: numeroOuVazio(l[19]),
   };
 }
 
@@ -940,19 +944,78 @@ function caixaAberto(req) {
   return { funcionario: x.f.nome, caixa: x.aberto };
 }
 
+const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
+  'Compras refrigerantes', 'Taxa de motoboy'];
+
+function pastaComprovantes_() {
+  const id = lerConfig('pasta_comprovantes', '');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* recria */ } }
+  const pasta = DriveApp.createFolder('FRANGOLOVE - Comprovantes do caixa');
+  gravarConfig('pasta_comprovantes', pasta.getId());
+  return pasta;
+}
+
+/** Valida os gastos do fechamento: cada categoria precisa de "gasto" ou "não gasto"; gasto exige valor. */
+function validarGastos_(lista) {
+  const porCat = {};
+  (lista || []).forEach(g => { porCat[String(g.categoria)] = g; });
+  const saida = [];
+  CATEGORIAS_GASTO.forEach(cat => {
+    const g = porCat[cat];
+    if (!g || (g.gasto !== true && g.gasto !== false)) throw new Error('Marque "Gasto" ou "Não gasto" em: ' + cat);
+    if (g.gasto) {
+      const v = Number(g.valor);
+      if (!(v > 0)) throw new Error('Informe o valor gasto em: ' + cat);
+      saida.push({ categoria: cat, gasto: true, valor: Math.round(v * 100) / 100, descricao: '', foto: g.foto || '' });
+    } else {
+      saida.push({ categoria: cat, gasto: false, valor: 0, descricao: '', foto: '' });
+    }
+  });
+  const outro = porCat['Outro'];
+  if (outro && (outro.descricao || outro.valor || outro.foto)) {
+    const v = Number(outro.valor);
+    if (!texto_(outro.descricao, 200)) throw new Error('Descreva o outro gasto');
+    if (!(v > 0)) throw new Error('Informe o valor do outro gasto');
+    saida.push({ categoria: 'Outro', gasto: true, valor: Math.round(v * 100) / 100, descricao: texto_(outro.descricao, 200), foto: outro.foto || '' });
+  }
+  return saida;
+}
+
 function caixaFechar(req) {
   const valor = valorDinheiro_(req.valor);
+  const gastos = validarGastos_(req.gastos);
+  if (req.vendasMaquininha === undefined || req.vendasMaquininha === null || req.vendasMaquininha === '') throw new Error('Informe o valor recebido na maquininha');
+  if (req.vendasDinheiro === undefined || req.vendasDinheiro === null || req.vendasDinheiro === '') throw new Error('Informe o valor recebido em dinheiro');
+  const maquininha = valorDinheiro_(req.vendasMaquininha), dinheiro = valorDinheiro_(req.vendasDinheiro);
+  const x0 = caixaDoFuncionario_(req.funcionarioId, req.pin);
+  if (!x0.aberto) throw new Error('Não há caixa aberto para este funcionário');
+  const obs = texto_(req.obs, 500);
+  if (valor < x0.aberto.valorAbertura && obs.length < 5) {
+    throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
+  }
+  // Fotos dos comprovantes vão para o Drive antes de travar a planilha
+  const agora = Date.now();
+  gastos.forEach(g => {
+    if (g.foto) {
+      const bytes = Utilities.base64Decode(base64DeDataUrl(g.foto));
+      g.url = pastaComprovantes_().createFile(Utilities.newBlob(bytes, 'image/jpeg',
+        formatar(agora, 'yyyy-MM-dd_HH-mm') + '_' + x0.f.nome + '_' + g.categoria + '.jpg')).getUrl();
+    }
+  });
+  const total = Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100;
   return comTrava(() => {
     const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
     if (!x.aberto) throw new Error('Não há caixa aberto para este funcionário');
-    const obs = texto_(req.obs, 500);
-    if (valor < x.aberto.valorAbertura && obs.length < 5) {
-      throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
-    }
-    const agora = Date.now();
-    atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora });
+    atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora,
+      18: maquininha, 19: dinheiro, 20: total });
+    const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
+    const linhasGastos = gastos.map(g => [x.aberto.id, quando, x.f.nome, g.categoria, g.gasto ? 'Gasto' : 'Não gasto',
+      g.gasto ? g.valor : '', g.descricao, g.url || '']);
+    const sh = aba('CaixaGastos');
+    sh.getRange(sh.getLastRow() + 1, 1, linhasGastos.length, linhasGastos[0].length).setValues(linhasGastos);
     return { id: x.aberto.id, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
-      diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora };
+      diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
+      totalGastos: total, vendasMaquininha: maquininha, vendasDinheiro: dinheiro };
   });
 }
 
@@ -1027,8 +1090,16 @@ function moedaTxt_(v) { return 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', 
 
 function caixaHistorico(req) {
   const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now(), fid = Number(req.funcionarioId) || 0;
+  const gastosPorCaixa = {};
+  linhas('CaixaGastos').forEach(l => {
+    const id = Number(l[0]);
+    if (!id) return;
+    (gastosPorCaixa[id] = gastosPorCaixa[id] || []).push({ categoria: String(l[3]), gasto: String(l[4]) === 'Gasto',
+      valor: numeroOuVazio(l[5]), descricao: String(l[6] || ''), comprovante: String(l[7] || '') });
+  });
   return { caixas: linhas('Caixa').filter(l => l[0] !== '').map(lerCaixa_)
     .filter(c => c.aberturaMs >= inicio && c.aberturaMs <= fim && (!fid || c.funcionarioId === fid))
+    .map(c => { c.gastos = gastosPorCaixa[c.id] || []; return c; })
     .sort((a, b) => b.aberturaMs - a.aberturaMs) };
 }
 

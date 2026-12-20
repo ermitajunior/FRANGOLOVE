@@ -76,7 +76,7 @@ Tela inicial
 │   └── Histórico de Check Lists 🔒
 ├── Caixa
 │   ├── Abertura de Caixa          funcionário + senha do Ponto + valor
-│   ├── Fechamento de Caixa        valor menor que a abertura exige justificativa
+│   ├── Fechamento de Caixa        gastos (Gasto/Não gasto + valor + foto do comprovante), vendas (maquininha e dinheiro), valor final
 │   └── Administração 🔒           histórico, fechar caixa aberto, correção de valores (com motivo) e conferência (check)
 ├── Equipamento p/ Manutenção
 │   ├── Informar Problema          equipamento + problema + foto → WhatsApp
