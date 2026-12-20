@@ -1,4 +1,4 @@
-# Ponto FRANGOLOVE
+# FRANGOLOVE
 
 Sistema de registro de ponto com **foto**, **localização (GPS)**, **relatórios em PDF** e dados no **Google Planilhas**.
 
@@ -33,7 +33,7 @@ Toda **inclusão manual, correção ou exclusão** de batida pede um **motivo (o
 ## Atualização automática
 - **Site:** qualquer alteração na pasta `docs/` entra no ar sozinha em poucos minutos. O site confere a cada 10 minutos se mudou e recarrega quando ninguém está usando. O app sempre abre a versão mais nova.
 - **APK:** qualquer alteração na pasta `app/` faz o GitHub gerar e publicar uma versão nova em **Releases**. Ao abrir, o app confere se existe versão mais nova e mostra **"Nova versão do app → Atualizar"**. O Android pede um toque para instalar.
-- Link fixo da última versão do APK: https://github.com/ermitajunior/FRANGOLOVE/releases/latest/download/Ponto-FRANGOLOVE.apk
+- Link fixo da última versão do APK: https://github.com/ermitajunior/FRANGOLOVE/releases/latest/download/FRANGOLOVE.apk
 
 ### Chave de assinatura (necessária para atualizar sem desinstalar)
 O Android só instala uma versão nova **por cima** da antiga se as duas tiverem a mesma assinatura. Por segurança, a chave **não fica no repositório**: ela fica guardada como *segredo* do GitHub, em **Settings → Secrets and variables → Actions**:

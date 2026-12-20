@@ -341,7 +341,19 @@ public class MainActivity extends Activity {
                 }
                 final int ultima = Integer.parseInt(numero);
                 if (ultima > versaoInstalada()) {
-                    final String link = "https://github.com/" + repo + "/releases/latest/download/Ponto-FRANGOLOVE.apk";
+                    // Usa o primeiro arquivo .apk publicado na versão (não depende do nome do arquivo)
+                    String encontrado = "https://github.com/" + repo + "/releases/latest";
+                    org.json.JSONArray arquivos = json.optJSONArray("assets");
+                    if (arquivos != null) {
+                        for (int i = 0; i < arquivos.length(); i++) {
+                            JSONObject a = arquivos.getJSONObject(i);
+                            if (a.optString("name", "").toLowerCase().endsWith(".apk")) {
+                                encontrado = a.optString("browser_download_url", encontrado);
+                                break;
+                            }
+                        }
+                    }
+                    final String link = encontrado;
                     runOnUiThread(() -> oferecerAtualizacao(ultima, link));
                 }
             } catch (Exception ignorado) {

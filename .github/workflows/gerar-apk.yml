@@ -51,19 +51,19 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk Ponto-FRANGOLOVE.apk
+          cp app/build/outputs/apk/release/app-release.apk FRANGOLOVE.apk
 
       - name: Guardar o APK nesta execução
         uses: actions/upload-artifact@v4
         with:
-          name: Ponto-FRANGOLOVE-apk
-          path: Ponto-FRANGOLOVE.apk
+          name: FRANGOLOVE-apk
+          path: FRANGOLOVE.apk
 
       - name: Publicar a versão (Releases)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ github.run_number }}" Ponto-FRANGOLOVE.apk \
-            --title "Ponto FRANGOLOVE — versão ${{ github.run_number }}" \
-            --notes "APK gerado automaticamente. Baixe o arquivo Ponto-FRANGOLOVE.apk abaixo e instale no aparelho." \
+          gh release create "v${{ github.run_number }}" FRANGOLOVE.apk \
+            --title "FRANGOLOVE — versão ${{ github.run_number }}" \
+            --notes "APK gerado automaticamente. Baixe o arquivo FRANGOLOVE.apk abaixo e instale no aparelho." \
             --latest
