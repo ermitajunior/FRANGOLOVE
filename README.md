@@ -43,6 +43,10 @@ Sempre que o arquivo `apps-script/Codigo.gs` mudar:
 
 Planilhas criadas com a versão anterior são atualizadas sozinhas: as colunas novas são adicionadas ao cabeçalho e os registros antigos continuam valendo.
 
+## Tela inicial e novos ícones
+A tela inicial mostra o logo e o ícone **Ponto**. Ao tocar nele, abrem os ícones do ponto: Bater Ponto, Funcionários, Registros, Horas Trabalhadas, Exportar e Configurações.
+Para colocar outro ícone na tela inicial, acrescente uma linha na lista `MODULOS` do `docs/index.html` e crie a `<section id="tela-...">` dele. Os ícones de dentro do Ponto ficam na lista `MENU`.
+
 ## Primeiro uso
 1. Abra o site, entre em **Configurações** com o PIN **1234** e troque o PIN do administrador.
 2. Cadastre os funcionários em **Funcionários**. Cada um precisa de um PIN de 4 a 6 números.
@@ -51,7 +55,7 @@ Planilhas criadas com a versão anterior são atualizadas sozinhas: as colunas n
 ## Estrutura
 ```
 apps-script/Codigo.gs                  Banco de dados (cole no Apps Script da planilha)
-docs/index.html                        Site com os 6 ícones
+docs/index.html                        Site (tela inicial com o ícone Ponto, que abre os 6 ícones)
 docs/config.js                         Endereço do Apps Script e da planilha
 docs/lib/                              Gerador de PDF (jsPDF, licença MIT)
 app/                                   APK Android

@@ -165,6 +165,11 @@
     <div id="grade" class="grade"></div>
   </section>
 
+  <!-- MENU DO PONTO (aberto pelo ícone "Ponto" da tela inicial) -->
+  <section id="tela-pontomenu" class="oculto">
+    <div id="gradePonto" class="grade"></div>
+  </section>
+
   <!-- BATER PONTO -->
   <section id="tela-ponto" class="oculto">
     <div class="ponto">
@@ -284,7 +289,13 @@ const ICONES = {
   config: "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
 };
 
-// Para adicionar um ícone novo: acrescente uma linha aqui e crie a <section id="tela-...">.
+// Ícones da TELA INICIAL. Para um ícone novo na tela inicial, acrescente uma linha aqui
+// e crie a <section id="tela-..."> correspondente.
+const MODULOS = [
+  { tela: "pontomenu", titulo: "Ponto", cor: "#E53935", icone: "ponto", admin: false, abrir: () => {} },
+];
+
+// Ícones que aparecem DENTRO do "Ponto".
 const MENU = [
   { tela: "ponto",        titulo: "Bater Ponto",       cor: "#2E7D32", icone: "ponto",        admin: false, abrir: abrirPonto },
   { tela: "funcionarios", titulo: "Funcionários",      cor: "#1565C0", icone: "funcionarios", admin: true,  abrir: carregarFuncionarios },
@@ -293,6 +304,7 @@ const MENU = [
   { tela: "exportar",     titulo: "Exportar",          cor: "#00838F", icone: "exportar",     admin: true,  abrir: abrirExportar },
   { tela: "config",       titulo: "Configurações",     cor: "#546E7A", icone: "config",       admin: true,  abrir: abrirConfig },
 ];
+const TELAS = MODULOS.concat(MENU);
 
 const $ = id => document.getElementById(id);
 const CFG = window.PONTO_CONFIG || {};
@@ -409,7 +421,7 @@ function irPara(item) {
 let telaAtual = "inicio";
 function rota() {
   const nome = location.hash.slice(1) || "inicio";
-  const item = MENU.find(m => m.tela === nome);
+  const item = TELAS.find(m => m.tela === nome);
   if (nome !== "inicio" && (!item || (item.admin && !adminPin()))) { location.hash = ""; return; }
   document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
   $("tela-" + nome).classList.remove("oculto");
@@ -428,12 +440,15 @@ function rota() {
   }
 }
 window.addEventListener("hashchange", rota);
-$("btnVoltar").onclick = () => { if (history.length > 1) history.back(); else location.hash = ""; };
+$("btnVoltar").onclick = () => {
+  if (history.length > 1) history.back();
+  else location.hash = MENU.some(m => m.tela === telaAtual) ? "pontomenu" : "";
+};
 
 // ================================================================ Início
-function montarGrade() {
-  const g = $("grade");
-  MENU.forEach(item => {
+function montarGrade(idGrade, lista) {
+  const g = $(idGrade);
+  lista.forEach(item => {
     const b = document.createElement("button");
     b.className = "card-icone";
     b.innerHTML = '<div class="bola" style="background:' + item.cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[item.icone] + '"/></svg></div><span>' + esc(item.titulo) + "</span>";
@@ -1062,7 +1077,7 @@ async function verificarAtualizacao() {
     const nova = await assinaturaAtual();
     if (assinaturaSite === null) { assinaturaSite = nova; return; }
     if (nova !== assinaturaSite) {
-      const livre = (telaAtual === "inicio" || telaAtual === "ponto") && !pin && !enviando && $("fundoModal").classList.contains("oculto");
+      const livre = (telaAtual === "inicio" || telaAtual === "pontomenu" || telaAtual === "ponto") && !pin && !enviando && $("fundoModal").classList.contains("oculto");
       if (livre) location.reload();
     }
   } catch (e) { /* sem internet: tenta de novo depois */ }
@@ -1072,7 +1087,8 @@ setInterval(verificarAtualizacao, 10 * 60 * 1000);
 
 // ================================================================ Início do app
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
-montarGrade();
+montarGrade("grade", MODULOS);
+montarGrade("gradePonto", MENU);
 montarTeclado();
 rota();
 </script>
