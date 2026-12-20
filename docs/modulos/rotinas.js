@@ -235,6 +235,99 @@ function textoAfazer(tipo, salvo) {
     "\nLegenda: ✅ Conferido | ❌ Não conferido" + (c.vazio ? " | ⬜ Não marcado" : "");
 }
 
+// ---------------------------------------------------------------- Controle (histórico dos afazeres) — administrador
+let afcForms = [], afcAba = "form";
+async function abrirControleAfazer() {
+  iniciarPeriodoModulo("afcDe", "afcAte", 60);
+  carregarControleAfazer();
+}
+async function carregarControleAfazer() {
+  const div = $("afcLista"); div.innerHTML = '<p class="vazio">Carregando…</p>';
+  const a = inputParaData($("afcDe").value), b = inputParaData($("afcAte").value);
+  try { afcForms = (await api("afazeresHistorico", { inicio: a.getTime(), fim: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - 1 })).formularios; }
+  catch (e) { div.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
+  // Funcionários que aparecem no histórico
+  const sel = $("afcFunc"), atual = sel.value;
+  const nomes = [...new Set(afcForms.map(f => f.funcionario))].sort((x, y) => x.localeCompare(y, "pt-BR"));
+  sel.innerHTML = '<option value="">Todos</option>' + nomes.map(n => "<option" + (n === atual ? " selected" : "") + ">" + esc(n) + "</option>").join("");
+  mostrarControleAfazer();
+}
+function formsFiltrados() {
+  const tipo = $("afcTipo").value, func = $("afcFunc").value;
+  return afcForms.filter(f => (!tipo || f.tipo === tipo) && (!func || f.funcionario === func));
+}
+const contaSit = itens => itens.reduce((c, i) => { if (i.situacao === "Conferido") c.ok++; else if (i.situacao === "Não conferido") c.nao++; else c.vazio++; return c; }, { ok: 0, nao: 0, vazio: 0 });
+function mostrarControleAfazer() {
+  const forms = formsFiltrados(), div = $("afcLista");
+  const pessoas = new Set(forms.map(f => f.funcionario));
+  $("afcResumo").textContent = forms.length + " formulário(s) • " + forms.filter(f => f.tipo === "Semanal").length + " semanal(is) • " +
+    forms.filter(f => f.tipo === "Mensal").length + " mensal(is) • " + pessoas.size + " funcionário(s)";
+  div.innerHTML = "";
+  if (!forms.length) { div.innerHTML = '<p class="vazio">Nenhum formulário no período.</p>'; return; }
+  if (afcAba === "form") {
+    const ul = document.createElement("ul"); ul.className = "lista";
+    forms.forEach(f => {
+      const c = contaSit(f.itens);
+      const li = document.createElement("li"); li.className = "clicavel";
+      li.innerHTML = '<div><div class="t1">' + (f.tipo === "Mensal" ? "📅 Afazer Mensal" : "🗓 Afazer Semanal") + " nº " + f.id + '</div><div class="t2">' +
+        esc(f.quando) + " • <strong>" + esc(f.funcionario) + "</strong></div></div>" +
+        '<div style="text-align:right;white-space:nowrap">✅ ' + c.ok + "<br>❌ " + c.nao + (c.vazio ? " ⬜ " + c.vazio : "") + "</div>";
+      li.onclick = () => detalheFormAfazer(f);
+      ul.appendChild(li);
+    });
+    div.appendChild(ul);
+  } else {
+    // Por tarefa: junta as linhas (item + parte) de todos os formulários filtrados
+    const mapa = new Map();
+    forms.slice().sort((x, y) => x.momento - y.momento).forEach(f => f.itens.forEach(i => {
+      const chave = f.tipo + "|" + i.item + "|" + i.parte;
+      if (!mapa.has(chave)) mapa.set(chave, { tipo: f.tipo, item: i.item, parte: i.parte, ok: 0, nao: 0, vazio: 0, ultimoOk: null, ultimoNao: null });
+      const t = mapa.get(chave);
+      if (i.situacao === "Conferido") { t.ok++; t.ultimoOk = f; } else if (i.situacao === "Não conferido") { t.nao++; t.ultimoNao = f; } else t.vazio++;
+    }));
+    ["Semanal", "Mensal"].forEach(tipo => {
+      const tarefas = [...mapa.values()].filter(t => t.tipo === tipo);
+      if (!tarefas.length) return;
+      const h = document.createElement("h3"); h.className = "secao-titulo"; h.textContent = "Afazer " + tipo; div.appendChild(h);
+      const ul = document.createElement("ul"); ul.className = "lista";
+      tarefas.forEach(t => {
+        const li = document.createElement("li");
+        li.innerHTML = '<div><div class="t1">' + esc(t.item + (t.parte ? " — " + t.parte : "")) + '</div><div class="t2">' +
+          (t.ultimoOk ? "Última vez feita: " + esc(t.ultimoOk.quando) + " por <strong>" + esc(t.ultimoOk.funcionario) + "</strong>" : '<span style="color:var(--vermelho)">Nunca conferida no período</span>') +
+          (t.ultimoNao ? "<br>Último “não conferido”: " + esc(t.ultimoNao.quando) + " (" + esc(t.ultimoNao.funcionario) + ")" : "") + "</div></div>" +
+          '<div style="text-align:right;white-space:nowrap">✅ ' + t.ok + "<br>❌ " + t.nao + (t.vazio ? " ⬜ " + t.vazio : "") + "</div>";
+        ul.appendChild(li);
+      });
+      div.appendChild(ul);
+    });
+  }
+}
+function detalheFormAfazer(f) {
+  const em = s => s === "Conferido" ? "✅" : s === "Não conferido" ? "❌" : "⬜";
+  const c = contaSit(f.itens);
+  let html = '<p class="dica">' + esc(f.quando + " • " + f.funcionario) + "</p><ul class=\"lista\">";
+  let atual = null;
+  f.itens.forEach(i => {
+    if (i.parte) {
+      if (i.item !== atual) { html += '<li style="display:block"><div class="t1">' + esc(i.item) + "</div>"; atual = i.item; }
+      html += '<div class="t2" style="margin-left:10px">' + em(i.situacao) + " " + esc(i.parte) + "</div>";
+      const prox = f.itens[f.itens.indexOf(i) + 1];
+      if (!prox || prox.item !== i.item) html += "</li>";
+    } else {
+      atual = null;
+      html += '<li><div class="t1">' + em(i.situacao) + " " + esc(i.item) + "</div></li>";
+    }
+  });
+  html += "</ul><p><strong>Resumo:</strong> ✅ " + c.ok + " | ❌ " + c.nao + (c.vazio ? " | ⬜ " + c.vazio : "") + "</p>";
+  modal("Afazer " + f.tipo + " nº " + f.id, html, [
+    { texto: "Fechar" },
+    { texto: "Enviar no WhatsApp", classe: "principal whats", acao: () => {
+        enviarWhatsApp(textoAfazer(f.tipo, { r: { momento: f.momento, funcionario: f.funcionario }, respostas: f.itens }));
+        return false;
+    } },
+  ]);
+}
+
 registrarModulo({
   icones: {
     semanal: "M19,4h-1V2h-2v2H8V2H6v2H5C3.89,4 3.01,4.9 3.01,6L3,20c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V6C21,4.9 20.1,4 19,4zM19,20H5V10h14V20zM9,14H7v-2h2V14zM13,14h-2v-2h2V14zM17,14h-2v-2h2V14zM9,18H7v-2h2V18zM13,18h-2v-2h2V18zM17,18h-2v-2h2V18z",
@@ -243,12 +336,11 @@ registrarModulo({
   },
   inicio: { tela: "rotinas", titulo: "Rotinas de Afazeres", cor: "#7B1FA2", icone: "rotinas", admin: false, abrir: () => {} },
   telas: [
-    { tela: "rotinasdia", titulo: "Afazer Diário", cor: "#7B1FA2", icone: "rotinas", admin: false, abrir: abrirRotinas, sair: sairRotinas, pai: "rotinas" },
     { tela: "afazersemanal", titulo: "Afazer Semanal", cor: "#00897B", icone: "semanal", admin: false, abrir: () => abrirAfazer("Semanal"), pai: "rotinas" },
     { tela: "afazermensal", titulo: "Afazer Mensal", cor: "#3949AB", icone: "mensal", admin: false, abrir: () => abrirAfazer("Mensal"), pai: "rotinas" },
-    { tela: "rotinasadmin", titulo: "Gerenciar Tarefas", cor: "#546E7A", icone: "config", admin: true, abrir: abrirRotinasAdmin, pai: "rotinasdia" },
+    { tela: "afazercontrole", titulo: "Controle", cor: "#37474F", icone: "historico", admin: true, abrir: abrirControleAfazer, pai: "rotinas" },
   ],
-  telasAdmin: ["rotinasadmin"],
+  telasAdmin: ["afazercontrole"],
   grades: [["gradeRotinas", null]],
   html: `
   <section id="tela-rotinas" class="oculto">
@@ -256,28 +348,23 @@ registrarModulo({
   </section>
   <section id="tela-afazersemanal" class="oculto"></section>
   <section id="tela-afazermensal" class="oculto"></section>
-  <section id="tela-rotinasdia" class="oculto">
-    <div class="linha" style="margin-bottom:8px"><div><label>Dia</label><input type="date" id="rotDia"></div></div>
-    <div id="rotQuem" class="identificado nao"></div>
-    <p class="dica" id="rotResumo" style="margin-bottom:0"></p>
-    <div class="progresso"><div id="rotBarra" style="width:0"></div></div>
-    <div id="rotLista"></div>
-    <div class="barra-acoes">
-      <button class="btn whats" id="rotWhats">Enviar resumo no WhatsApp</button>
-      <button class="btn" id="rotGerenciar">⚙ Gerenciar tarefas</button>
-    </div>
-  </section>
-  <section id="tela-rotinasadmin" class="oculto">
-    <button class="btn principal largo" id="rotNova">+ Nova tarefa</button>
-    <p class="dica">Toque numa tarefa para editar ou desativar.</p>
-    <ul id="rotAdmLista" class="lista"></ul>
+  <section id="tela-afazercontrole" class="oculto">
+    <div class="painel"><div class="linha">
+      <div><label>De</label><input type="date" id="afcDe"></div><div><label>Até</label><input type="date" id="afcAte"></div>
+      <div><label>Tipo</label><select id="afcTipo"><option value="">Semanal e Mensal</option><option>Semanal</option><option>Mensal</option></select></div>
+      <div><label>Funcionário</label><select id="afcFunc"><option value="">Todos</option></select></div>
+    </div></div>
+    <div class="abas-controle"><button class="btn principal" data-afc-aba="form">📋 Por formulário</button><button class="btn" data-afc-aba="tarefa">🧹 Por tarefa</button></div>
+    <p class="dica" id="afcResumo"></p>
+    <div id="afcLista"></div>
   </section>`,
 });
 GRADES_EXTRAS[GRADES_EXTRAS.length - 1][1] = TELAS.filter(t => t.pai === "rotinas");
-document.addEventListener("change", e => { if (e.target && e.target.id === "rotDia") carregarRotinas(); });
+document.addEventListener("change", e => { if (e.target && ["afcDe", "afcAte", "afcTipo", "afcFunc"].includes(e.target.id)) carregarControleAfazer(); });
 document.addEventListener("click", e => {
-  const id = e.target && e.target.id;
-  if (id === "rotWhats") { if (rotDados && rotDados.tarefas.length) enviarWhatsApp(textoRotinas()); else aviso("Nenhuma tarefa para enviar"); }
-  if (id === "rotGerenciar") pedirAdmin(() => { location.hash = "rotinasadmin"; });
-  if (id === "rotNova") editarRotina(null);
+  const t = e.target && e.target.closest ? e.target.closest("[data-afc-aba]") : null;
+  if (!t) return;
+  afcAba = t.dataset.afcAba;
+  document.querySelectorAll("[data-afc-aba]").forEach(b => b.classList.toggle("principal", b.dataset.afcAba === afcAba));
+  mostrarControleAfazer();
 });

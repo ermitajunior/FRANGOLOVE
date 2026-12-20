@@ -28,7 +28,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 11; // 11 = fechamento de caixa com gastos (comprovantes) e recebimentos de vendas
+const VERSAO_CODIGO = 12; // 12 = Controle (histórico) dos afazeres semanais e mensais
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -114,6 +114,7 @@ const ACOES = {
   salvarRotina: { admin: true, fn: salvarRotina },
   salvarAfazer: { fn: salvarAfazer },
   ultimoAfazer: { fn: ultimoAfazer },
+  afazeresHistorico: { admin: true, fn: afazeresHistorico },
   // Lista de compras
   compras: { fn: listarCompras },
   salvarCompras: { fn: salvarCompras },
@@ -719,6 +720,19 @@ function salvarAfazer(req) {
     sh.getRange(sh.getLastRow() + 1, 1, novas.length, novas[0].length).setValues(novas);
     return { id: id, tipo: tipo, funcionario: f.nome, momento: agora };
   });
+}
+
+/** Histórico dos formulários (agrupados), para o Controle. */
+function afazeresHistorico(req) {
+  const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();
+  const grupos = {};
+  linhas('AfazeresPeriodicos').forEach(l => {
+    const id = Number(l[0]), momento = Number(l[7]);
+    if (!id || momento < inicio || momento > fim) return;
+    if (!grupos[id]) grupos[id] = { id: id, tipo: String(l[1]), quando: String(l[2]), funcionario: String(l[3]), momento: momento, itens: [] };
+    grupos[id].itens.push({ item: String(l[4]), parte: String(l[5] || ''), situacao: String(l[6]) });
+  });
+  return { formularios: Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.momento - a.momento) };
 }
 
 function ultimoAfazer(req) {
