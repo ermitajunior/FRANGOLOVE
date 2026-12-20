@@ -168,10 +168,11 @@
 
   /* Comprovante */
   .comprovante { border: 1px solid var(--borda); border-radius: 14px; overflow: hidden; }
-  .comp-topo { display: flex; gap: 12px; align-items: center; background: var(--primaria); color: #fff; padding: 10px 12px; }
-  .comp-topo img { width: 64px; height: 42px; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; }
-  .comp-topo strong { display: block; font-size: 16px; }
-  .comp-topo span { font-size: 13px; opacity: .9; }
+  /* Topo no estilo da fachada da loja: vermelho com desenhos sutis e logo com contorno branco */
+  .comp-topo { text-align: center; color: #fff; padding: 14px 12px 10px;
+    background: url("textura_comprovante.png") repeat, radial-gradient(ellipse at center, #D32F2F 0%, #B71C1C 60%, #9E1B22 100%); }
+  .comp-topo img { width: min(220px, 70%); height: auto; display: block; margin: 0 auto 6px; filter: drop-shadow(0 2px 3px rgba(60,0,0,.35)); }
+  .comp-topo span { font-size: clamp(10px, 3.1vw, 13px); font-weight: 700; letter-spacing: .8px; white-space: nowrap; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
   .comp-tipo { text-align: center; font-size: 26px; font-weight: 800; padding: 10px; letter-spacing: 1px; }
   .comp-tipo.entrada { background: #E8F5E9; color: var(--verde); }
   .comp-tipo.saida { background: #E3F2FD; color: var(--azul); }
@@ -428,7 +429,7 @@ const TELAS_ADMIN = ["adminmenu"].concat(ADMIN_MENU.map(m => m.tela));
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-19 21:45 (comprovante)";
+const VERSAO_SITE = "2026-12-19 22:00 (comprovante estilo fachada)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -771,7 +772,7 @@ function textoComprovante(c) {
 function htmlComprovante(c, miniatura) {
   const entrada = c.tipo !== "SAIDA";
   return '<div class="comprovante">' +
-    '<div class="comp-topo"><img src="logo.png" alt=""><div><strong>' + esc(c.empresa || $("nomeEmpresa").textContent) + '</strong><span>Comprovante de registro de ponto</span></div></div>' +
+    '<div class="comp-topo"><img src="logo_contorno.png" alt="' + esc(c.empresa || $("nomeEmpresa").textContent) + '"><span>Comprovante de registro de ponto</span></div>' +
     '<div class="comp-tipo ' + (entrada ? "entrada" : "saida") + '">' + tipoTexto(c.tipo) + "</div>" +
     '<div class="comp-corpo">' + (miniatura ? '<img class="comp-foto" src="' + miniatura + '" alt="Foto">' : "") +
       '<dl><dt>Funcionário</dt><dd>' + esc(c.nome) + (c.matricula ? " • mat. " + esc(c.matricula) : "") + "</dd>" +
@@ -819,16 +820,27 @@ async function imagemComprovante(c, miniatura) {
   const L = 720, cv = document.createElement("canvas"); cv.width = L; cv.height = 1400;
   const g = cv.getContext("2d"), fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   g.fillStyle = "#fff"; g.fillRect(0, 0, L, cv.height);
-  g.fillStyle = "#1B5E20"; g.fillRect(0, 0, L, 110);
-  const logo = await carregarImagem("logo.png");
-  if (logo) { g.fillStyle = "#fff"; g.fillRect(24, 15, 140, 80); const e = Math.min(130 / logo.width, 72 / logo.height); g.drawImage(logo, 24 + (140 - logo.width * e) / 2, 15 + (80 - logo.height * e) / 2, logo.width * e, logo.height * e); }
-  g.fillStyle = "#fff"; g.font = "bold 30px " + fonte; g.fillText(c.empresa || $("nomeEmpresa").textContent, 186, 52);
-  g.font = "20px " + fonte; g.fillText("Comprovante de registro de ponto", 186, 84);
+  // Topo no estilo da fachada: vermelho em degradê, desenhos sutis e logo com contorno branco
+  const ALT = 250;
+  const grad = g.createRadialGradient(L / 2, ALT / 2, 20, L / 2, ALT / 2, L / 1.6);
+  grad.addColorStop(0, "#D32F2F"); grad.addColorStop(0.6, "#B71C1C"); grad.addColorStop(1, "#9E1B22");
+  g.fillStyle = grad; g.fillRect(0, 0, L, ALT);
+  const textura = await carregarImagem("textura_comprovante.png");
+  if (textura) { g.fillStyle = g.createPattern(textura, "repeat"); g.fillRect(0, 0, L, ALT); }
+  const logo = await carregarImagem("logo_contorno.png");
+  if (logo) {
+    const e = Math.min(320 / logo.width, 175 / logo.height), lw = logo.width * e, lh = logo.height * e;
+    g.save(); g.shadowColor = "rgba(60,0,0,.35)"; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    g.drawImage(logo, (L - lw) / 2, 18, lw, lh); g.restore();
+  }
+  g.fillStyle = "#fff"; g.font = "bold 22px " + fonte; g.textAlign = "center";
+  g.save(); g.shadowColor = "rgba(0,0,0,.3)"; g.shadowBlur = 3;
+  g.fillText("COMPROVANTE DE REGISTRO DE PONTO", L / 2, ALT - 22); g.restore();
   const entrada = c.tipo !== "SAIDA";
-  g.fillStyle = entrada ? "#E8F5E9" : "#E3F2FD"; g.fillRect(24, 134, L - 48, 90);
-  g.fillStyle = entrada ? "#2E7D32" : "#1565C0"; g.font = "bold 52px " + fonte; g.textAlign = "center";
-  g.fillText(tipoTexto(c.tipo), L / 2, 198); g.textAlign = "left";
-  let y = 260;
+  g.fillStyle = entrada ? "#E8F5E9" : "#E3F2FD"; g.fillRect(24, ALT + 20, L - 48, 90);
+  g.fillStyle = entrada ? "#2E7D32" : "#1565C0"; g.font = "bold 52px " + fonte;
+  g.fillText(tipoTexto(c.tipo), L / 2, ALT + 84); g.textAlign = "left";
+  let y = ALT + 146;
   if (miniatura) {
     const foto = await carregarImagem(miniatura);
     if (foto) { const a = 150, l = a * foto.width / foto.height; g.save(); g.translate((L + l) / 2, y); g.scale(-1, 1); g.drawImage(foto, 0, 0, l, a); g.restore(); y += a + 30; }
