@@ -185,6 +185,8 @@
   .comp-codigo strong { font-family: monospace; font-size: 15px; color: var(--texto); }
   .btn.whats { background: #25D366; color: #fff; }
 
+  .versao-site { text-align: center; color: #9AA19C; font-size: 12px; margin-top: 22px; }
+
   .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #323232; color: #fff;
     padding: 12px 18px; border-radius: 10px; z-index: 30; max-width: 90vw; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
   .carregando { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; overflow: hidden; }
@@ -221,6 +223,7 @@
       <button class="btn principal" id="btnSalvarUrl">Conectar</button>
     </div>
     <div id="grade" class="grade"></div>
+    <p class="versao-site" id="versaoSite"></p>
   </section>
 
   <!-- MEU PONTO (consulta do funcionário — somente leitura) -->
@@ -424,6 +427,8 @@ const TELAS = MODULOS.concat(MENU, ADMIN_MENU);
 const TELAS_ADMIN = ["adminmenu"].concat(ADMIN_MENU.map(m => m.tela));
 
 const $ = id => document.getElementById(id);
+// Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
+const VERSAO_SITE = "2026-12-19 21:45 (comprovante)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -722,7 +727,11 @@ async function confirmarPonto() {
     if (r.duplicado) status(r.nome + ", seu ponto já foi registrado às " + fmtHora(r.momento), "atencao");
     else if (r.tipo === "ENTRADA") status("✔ ENTRADA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-entrada");
     else status("✔ SAÍDA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-saida");
-    mostrarComprovante(r, r.duplicado ? null : (imagem && imagem.miniatura), true);
+    try {
+      mostrarComprovante(r, r.duplicado ? null : (imagem && imagem.miniatura), true);
+    } catch (erroComp) {
+      status("Ponto registrado, mas o comprovante não abriu: " + erroComp.message, "atencao");
+    }
   } catch (e) {
     status(e.message, "erro");
   } finally { enviando = false; }
@@ -1536,26 +1545,27 @@ $("btnCfgOpcoes").onclick = async () => {
 
 // ================================================================ Atualização automática do site
 // A cada 10 minutos confere se o site mudou no GitHub; se mudou, recarrega quando ninguém estiver usando.
-let assinaturaSite = null;
-async function assinaturaAtual() {
-  const t = Date.now();
-  const partes = await Promise.all(["index.html", "config.js"].map(a => fetch(a + "?v=" + t, { cache: "no-store" }).then(r => r.ok ? r.text() : "")));
-  let h = 0; const s = partes.join("|");
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return h;
-}
+let assinaturaConfig = null;
 async function verificarAtualizacao() {
   try {
-    const nova = await assinaturaAtual();
-    if (assinaturaSite === null) { assinaturaSite = nova; return; }
-    if (nova !== assinaturaSite) {
+    const [html, config] = await Promise.all(["index.html", "config.js"].map(a => fetch(a, { cache: "no-cache" }).then(r => r.ok ? r.text() : "")));
+    const m = html.match(/const VERSAO_SITE = "([^"]+)"/);
+    const siteMudou = m && m[1] !== VERSAO_SITE; // compara com a versão que está aberta agora
+    let configMudou = false;
+    if (config) {
+      if (assinaturaConfig === null) assinaturaConfig = config;
+      else configMudou = config !== assinaturaConfig;
+    }
+    if (siteMudou || configMudou) {
       const livre = (telaAtual === "inicio" || telaAtual === "pontomenu" || telaAtual === "ponto") && !pin && !enviando && $("fundoModal").classList.contains("oculto");
       if (livre) location.reload();
     }
   } catch (e) { /* sem internet: tenta de novo depois */ }
 }
 verificarAtualizacao();
-setInterval(verificarAtualizacao, 10 * 60 * 1000);
+setInterval(verificarAtualizacao, 2 * 60 * 1000);
+// Ao voltar para o app/aba, confere na hora
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verificarAtualizacao(); });
 
 // ================================================================ iPhone / iPad
 const ehIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1579,6 +1589,7 @@ $("fecharInstalarIos").onclick = () => {
 // ================================================================ Início do app
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
 mostrarAvisoIOS();
+$("versaoSite").textContent = "Versão do sistema: " + VERSAO_SITE;
 montarGrade("grade", MODULOS);
 montarGrade("gradePonto", MENU);
 montarGrade("gradeAdmin", ADMIN_MENU);
