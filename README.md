@@ -59,24 +59,37 @@ Sempre que o arquivo `apps-script/Codigo.gs` mudar:
 
 Planilhas criadas com a versão anterior são atualizadas sozinhas: as colunas novas são adicionadas ao cabeçalho e os registros antigos continuam valendo.
 
-## Tela inicial e novos ícones
+## Tela inicial e ícones
 ```
 Tela inicial
-└── Ponto
-    ├── Bater Ponto
-    ├── Meu Ponto            (funcionário consulta os próprios pontos — somente leitura)
-    └── Administrador        (pede a senha do administrador)
-        ├── Funcionários
-        ├── Registros
-        ├── Horas Trabalhadas
-        ├── Exportar
-        └── Configurações
+├── Ponto
+│   ├── Bater Ponto · Meu Ponto
+│   └── Administrador 🔒 (Funcionários, Registros, Horas, Exportar, Configurações)
+├── Rotinas de Afazeres            tarefas do dia (Abertura / Durante o dia / Fechamento)
+│   └── Gerenciar tarefas 🔒
+├── Lista de Compras               itens, marcar comprado, WhatsApp, trazer risco/falta do estoque
+├── Estoque
+│   ├── Check List                 quantidade ou "Falta" de cada item → WhatsApp com emojis
+│   ├── Itens do Estoque 🔒        cadastro com política Máximo / Normal / Risco
+│   └── Histórico de Check Lists 🔒
+├── Caixa
+│   ├── Abertura de Caixa          funcionário + senha do Ponto + valor
+│   ├── Fechamento de Caixa        valor menor que a abertura exige justificativa
+│   └── Administração 🔒           histórico por funcionário, dias, valores e observações
+├── Equipamento p/ Manutenção
+│   ├── Informar Problema          equipamento + problema + foto → WhatsApp
+│   └── Controle 🔒                Equipamentos e Histórico (quantas vezes e em quais dias)
+└── Delivery                       taxa de entrega por localidade (Cacoal Shopping)
 ```
-**Meu Ponto:** o funcionário entra com o próprio código de entrada e vê, **sem poder alterar nada**, as horas do mês, do mês passado, o total acumulado, os meses e os dias trabalhados com cada batida e os motivos de ajustes. Ao sair, os dados somem e o código é pedido de novo.
+🔒 = pede a senha do administrador (a mesma do Ponto). Ao sair da área, a senha é pedida de novo.
 
-**Administrador:** ao sair da área do administrador (voltar até o menu do Ponto ou tocar em "Sair da área do administrador"), a senha é pedida de novo. Assim ninguém fica logado no tablet compartilhado.
+**Estoque — política de cores:** quantidade **≥ Máximo = verde**, **≤ Risco = vermelho forte**, entre os dois **= branco**. No WhatsApp (que não aceita cores) vão emojis: 🟢 Máximo · ⚪ Normal · 🔴 Risco · ⛔ Falta · ❓ Não verificado (item sem quantidade).
 
-No `docs/index.html`, as listas `MODULOS` (tela inicial), `MENU` (dentro do Ponto) e `ADMIN_MENU` (dentro do Administrador) definem os ícones. Para criar um ícone novo, acrescente uma linha na lista certa e crie a `<section id="tela-...">` dele.
+**Rotinas, Check List e Caixa** usam a lista de funcionários do Ponto: a pessoa se identifica com o próprio código de entrada.
+
+**Meu Ponto:** o funcionário entra com o código de entrada e vê, sem poder alterar nada, horas do mês, total acumulado, meses, dias e comprovantes.
+
+Os módulos ficam em `docs/modulos/` (um arquivo por ícone). Para criar outro ícone, siga o modelo de qualquer arquivo dessa pasta (`registrarModulo`) e inclua o `<script>` no fim do `docs/index.html`.
 
 ## iPhone e iPad
 O sistema funciona no iPhone e no iPad pelo **Safari**, como um app, sem App Store:

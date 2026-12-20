@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#1B5E20">
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="modulos/modulos.css?v=7">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -424,12 +425,27 @@ const ADMIN_MENU = [
   { tela: "exportar",     titulo: "Exportar",          cor: "#00838F", icone: "exportar",     admin: true,  abrir: abrirExportar },
   { tela: "config",       titulo: "Configurações",     cor: "#546E7A", icone: "config",       admin: true,  abrir: abrirConfig },
 ];
-const TELAS = MODULOS.concat(MENU, ADMIN_MENU);
-const TELAS_ADMIN = ["adminmenu"].concat(ADMIN_MENU.map(m => m.tela));
+let TELAS = MODULOS.concat(MENU, ADMIN_MENU);
+let TELAS_ADMIN = ["adminmenu"].concat(ADMIN_MENU.map(m => m.tela));
+
+/**
+ * Registro dos módulos (arquivos da pasta modulos/).
+ * m = { icones, html, inicio (ícone da tela inicial), telas (telas internas), telasAdmin (nomes), grades ([idGrade, lista]) }
+ * Cada tela pode ter "pai": a tela para onde o botão voltar leva.
+ */
+const GRADES_EXTRAS = [];
+function registrarModulo(m) {
+  if (m.icones) Object.assign(ICONES, m.icones);
+  if (m.html) document.querySelector("main").insertAdjacentHTML("beforeend", m.html);
+  if (m.inicio) { MODULOS.push(m.inicio); TELAS.push(m.inicio); }
+  (m.telas || []).forEach(t => TELAS.push(t));
+  (m.telasAdmin || []).forEach(t => TELAS_ADMIN.push(t));
+  (m.grades || []).forEach(g => GRADES_EXTRAS.push(g));
+}
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-19 22:00 (comprovante estilo fachada)";
+const VERSAO_SITE = "2026-12-20 v7 (rotinas, compras, estoque, caixa, manutenção, delivery)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -515,7 +531,11 @@ function modal(titulo, html, botoes) {
   const primeiro = $("modalCorpo").querySelector("input");
   if (primeiro) setTimeout(() => primeiro.focus(), 50);
 }
-function fecharModal() { $("fundoModal").classList.add("oculto"); }
+let aoFecharModal = null;
+function fecharModal() {
+  $("fundoModal").classList.add("oculto");
+  if (aoFecharModal) { const f = aoFecharModal; aoFecharModal = null; f(); }
+}
 $("fundoModal").addEventListener("click", e => { if (e.target === $("fundoModal")) fecharModal(); });
 $("modalCorpo").addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") { const b = $("modalBotoes").querySelector(".principal"); if (b) b.click(); }
@@ -551,6 +571,8 @@ function rota() {
   $("barra").classList.toggle("oculto", nome === "inicio");
   if (telaAtual === "ponto" && nome !== "ponto") sairPonto();
   if (telaAtual === "meuponto" && nome !== "meuponto") sairMeuPonto();
+  const telaAnterior = TELAS.find(m => m.tela === telaAtual);
+  if (telaAnterior && telaAnterior.sair && nome !== telaAtual) telaAnterior.sair();
   // Saiu da área do administrador: encerra a sessão (no tablet compartilhado, ninguém fica logado)
   if (TELAS_ADMIN.includes(telaAtual) && !TELAS_ADMIN.includes(nome) && adminPin()) setAdminPin("");
   telaAtual = nome;
@@ -568,7 +590,10 @@ function rota() {
 window.addEventListener("hashchange", rota);
 $("btnVoltar").onclick = () => {
   if (history.length > 1) history.back();
-  else location.hash = ADMIN_MENU.some(m => m.tela === telaAtual) ? "adminmenu" : MENU.some(m => m.tela === telaAtual) ? "pontomenu" : "";
+  else {
+    const atual = TELAS.find(m => m.tela === telaAtual);
+    location.hash = atual && atual.pai ? atual.pai : ADMIN_MENU.some(m => m.tela === telaAtual) ? "adminmenu" : MENU.some(m => m.tela === telaAtual) ? "pontomenu" : "";
+  }
 };
 
 // ================================================================ Início
@@ -1600,13 +1625,25 @@ $("fecharInstalarIos").onclick = () => {
 
 // ================================================================ Início do app
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
-mostrarAvisoIOS();
-$("versaoSite").textContent = "Versão do sistema: " + VERSAO_SITE;
-montarGrade("grade", MODULOS);
-montarGrade("gradePonto", MENU);
-montarGrade("gradeAdmin", ADMIN_MENU);
-montarTeclado();
-rota();
+function iniciarApp() {
+  mostrarAvisoIOS();
+  $("versaoSite").textContent = "Versão do sistema: " + VERSAO_SITE;
+  montarGrade("grade", MODULOS);
+  montarGrade("gradePonto", MENU);
+  montarGrade("gradeAdmin", ADMIN_MENU);
+  GRADES_EXTRAS.forEach(g => montarGrade(g[0], g[1]));
+  montarTeclado();
+  rota();
+}
 </script>
+<!-- Módulos (cada um num arquivo da pasta modulos/) -->
+<script src="modulos/comum.js?v=7"></script>
+<script src="modulos/rotinas.js?v=7"></script>
+<script src="modulos/compras.js?v=7"></script>
+<script src="modulos/estoque.js?v=7"></script>
+<script src="modulos/caixa.js?v=7"></script>
+<script src="modulos/manutencao.js?v=7"></script>
+<script src="modulos/delivery.js?v=7"></script>
+<script>iniciarApp();</script>
 </body>
 </html>

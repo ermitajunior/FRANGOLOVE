@@ -1,0 +1,67 @@
+/* Estilos compartilhados pelos módulos (Rotinas, Compras, Estoque, Caixa, Manutenção, Delivery) */
+
+.barra-acoes { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.barra-acoes > .btn { flex: 1 1 160px; }
+.btn.whats { background: #25D366; color: #fff; }
+.secao-titulo { margin: 18px 4px 8px; font-size: 16px; }
+.identificado { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #E8F5E9; color: var(--primaria);
+  border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 600; }
+.identificado.nao { background: #FFF3E0; color: #8A4B00; }
+.progresso { height: 8px; background: #E0E3E1; border-radius: 99px; overflow: hidden; margin: 6px 0 12px; }
+.progresso > div { height: 100%; background: var(--verde); transition: width .3s; }
+.chip-mini { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #ECEFED; color: var(--texto2); margin-right: 4px; }
+
+/* Rotinas */
+.tarefa { cursor: pointer; }
+.tarefa .marca { width: 30px; height: 30px; border-radius: 8px; border: 2px solid #B0B7B2; display: grid; place-items: center; font-size: 18px; flex: 0 0 30px; color: #fff; }
+.tarefa.feita .marca { background: var(--verde); border-color: var(--verde); }
+.tarefa.feita .t1 { text-decoration: line-through; color: var(--texto2); }
+.tarefa .esq { display: flex; gap: 12px; align-items: center; }
+
+/* Compras */
+.compra.comprado .t1 { text-decoration: line-through; color: var(--texto2); }
+.btn-x { background: none; border: 0; font-size: 20px; color: #9AA19C; cursor: pointer; padding: 4px 8px; }
+
+/* Estoque: política (máximo verde, normal branco, risco vermelho forte) */
+.legenda { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; margin: 6px 0 12px; }
+.legenda span { padding: 4px 10px; border-radius: 99px; border: 1px solid var(--borda); }
+.sit-maximo { background: #2E7D32 !important; color: #fff !important; border-color: #2E7D32 !important; }
+.sit-normal { background: #FFFFFF !important; color: var(--texto) !important; }
+.sit-risco { background: #C62828 !important; color: #fff !important; border-color: #C62828 !important; }
+.sit-falta { background: #7F0000 !important; color: #fff !important; border-color: #7F0000 !important; }
+.sit-nao { background: #F4F5F4 !important; color: var(--texto2) !important; border: 1px dashed #B0B7B2 !important; }
+.sit-maximo .t2, .sit-risco .t2, .sit-falta .t2 { color: rgba(255,255,255,.85) !important; }
+.item-check { display: grid; grid-template-columns: 1fr 96px 74px; gap: 8px; align-items: center; border-radius: 12px; padding: 10px 12px;
+  margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: background .2s; }
+.item-check input { text-align: center; padding: 10px 6px; font-size: 18px; font-weight: 700; }
+.item-check .btn-falta { border: 0; border-radius: 10px; padding: 11px 4px; font-weight: 700; font-size: 13px; cursor: pointer; background: #FDECEA; color: #B71C1C; }
+.item-check.sit-falta .btn-falta, .item-check.sit-risco .btn-falta { background: rgba(255,255,255,.2); color: #fff; }
+.item-check .nome { font-weight: 700; }
+.item-check .pol { font-size: 12px; color: var(--texto2); margin-top: 2px; }
+.item-check.sit-maximo .pol, .item-check.sit-risco .pol, .item-check.sit-falta .pol { color: rgba(255,255,255,.85); }
+.resumo-sit { display: flex; gap: 8px; flex-wrap: wrap; }
+.resumo-sit span { padding: 8px 12px; border-radius: 10px; font-weight: 700; border: 1px solid var(--borda); }
+
+/* Caixa */
+.valor-grande { font-size: 28px; font-weight: 800; }
+.dif-pos { color: var(--verde); font-weight: 700; }
+.dif-neg { color: var(--vermelho); font-weight: 700; }
+.alerta-caixa { background: #FDECEA; color: #B71C1C; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-weight: 600; }
+.cartao-caixa { background: var(--cartao); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.cartao-caixa .linha-cx { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-top: 4px; }
+
+/* Manutenção */
+.foto-previa { width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; margin-top: 8px; }
+.camera-traseira { width: 100%; border-radius: 12px; background: #000; max-height: 60vh; }
+
+/* Delivery */
+.taxa-destaque { background: linear-gradient(135deg, #2B2B2B, #1A1A1A); color: #FFB300; border-radius: 16px; padding: 18px; text-align: center; margin-bottom: 12px; }
+.taxa-destaque .local { color: #fff; font-size: 18px; font-weight: 700; }
+.taxa-destaque .valor { font-size: 42px; font-weight: 900; margin-top: 4px; }
+.taxa-destaque .dica-taxa { color: #ccc; font-size: 13px; }
+.lista-taxas li { cursor: pointer; }
+.lista-taxas li.sel { outline: 2px solid #FFB300; }
+.lista-taxas .preco { font-weight: 800; color: #E65100; white-space: nowrap; }
+.contatos-delivery { background: #1F1F1F; color: #FFB300; border-radius: 14px; padding: 14px; text-align: center; margin-top: 14px; line-height: 1.8; }
+.contatos-delivery a { color: #FFD54F; font-weight: 700; text-decoration: none; }
+.contatos-delivery small { color: #ddd; display: block; margin-top: 6px; }

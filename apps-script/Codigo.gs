@@ -15,13 +15,18 @@
  *  - Historico:    toda inclusão, correção e exclusão feita pelo administrador, com o motivo
  *  - Fotos:        miniatura de cada foto (usada no site e nos PDFs) — não edite
  *  - Config:       PIN do administrador, nome da empresa e opções
+ *  - Rotinas / RotinasFeitas:          tarefas do dia e quem fez
+ *  - Compras:                          lista de compras
+ *  - EstoqueItens / EstoqueChecklists: itens com política (máximo, normal, risco) e cada check list
+ *  - Caixa:                            abertura e fechamento de caixa por funcionário
+ *  - Equipamentos / Manutencoes:       equipamentos e problemas informados (fotos no Drive)
  *
  * As fotos em tamanho normal ficam na pasta "Ponto FRANGOLOVE - Fotos" do seu Google Drive.
  * Não mude a ordem das colunas nem o nome das abas.
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 6; // 6 = comprovante de ponto (código de autenticação) + celular do funcionário
+const VERSAO_CODIGO = 7; // 7 = Rotinas, Lista de compra, Estoque/Check List, Caixa e Manutenção
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -36,6 +41,15 @@ const CABECALHOS = {
   Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
   Fotos: ['Registro ID', 'Miniatura'],
   Config: ['Chave', 'Valor'],
+  Rotinas: ['ID', 'Tarefa', 'Período', 'Ativa', 'Criada em'],
+  RotinasFeitas: ['ID', 'Dia', 'Rotina ID', 'Tarefa', 'Funcionário', 'Hora', 'Momento (ms)'],
+  Compras: ['ID', 'Item', 'Quantidade', 'Observação', 'Status', 'Incluído por', 'Criado em', 'Comprado em'],
+  EstoqueItens: ['ID', 'Item', 'Unidade', 'Categoria', 'Máximo', 'Normal', 'Risco', 'Ativo'],
+  EstoqueChecklists: ['Check List ID', 'Data e hora', 'Funcionário', 'Item ID', 'Item', 'Quantidade', 'Situação', 'Momento (ms)'],
+  Caixa: ['ID', 'Funcionário ID', 'Funcionário', 'Abertura', 'Valor abertura', 'Obs. abertura', 'Fechamento',
+    'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)'],
+  Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
+  Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
 
 const ADMIN_PIN_PADRAO = '1234';
@@ -84,6 +98,39 @@ const ACOES = {
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
   salvarOpcoes: { admin: true, fn: salvarOpcoes },
+  // Funcionários (sem dados sensíveis) e identificação pelo PIN
+  funcionariosPublico: { fn: () => ({ funcionarios: listarFuncionarios().filter(f => f.ativo).map(f => ({ id: f.id, nome: f.nome })) }) },
+  identificar: { fn: req => { const f = funcionarioPorPin(req.pin); return { id: f.id, nome: f.nome }; } },
+  // Rotinas de afazeres
+  rotinasDia: { fn: rotinasDia },
+  marcarRotina: { fn: marcarRotina },
+  rotinasTodas: { admin: true, fn: () => ({ rotinas: listarRotinas(false) }) },
+  salvarRotina: { admin: true, fn: salvarRotina },
+  // Lista de compras
+  compras: { fn: listarCompras },
+  salvarCompras: { fn: salvarCompras },
+  marcarCompra: { fn: marcarCompra },
+  excluirCompra: { fn: excluirCompra },
+  limparComprados: { fn: limparComprados },
+  // Estoque
+  estoqueItens: { fn: () => ({ itens: listarEstoqueItens(true) }) },
+  estoqueItensTodos: { admin: true, fn: () => ({ itens: listarEstoqueItens(false) }) },
+  salvarEstoqueItem: { admin: true, fn: salvarEstoqueItem },
+  salvarChecklist: { fn: salvarChecklist },
+  ultimoChecklist: { fn: ultimoChecklist },
+  checklists: { admin: true, fn: listarChecklists },
+  checklistDetalhe: { admin: true, fn: checklistDetalhe },
+  // Caixa
+  caixaAbrir: { fn: caixaAbrir },
+  caixaAberto: { fn: caixaAberto },
+  caixaFechar: { fn: caixaFechar },
+  caixaHistorico: { admin: true, fn: caixaHistorico },
+  // Manutenção
+  equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
+  equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
+  salvarEquipamento: { admin: true, fn: salvarEquipamento },
+  informarProblema: { fn: informarProblema },
+  manutencaoHistorico: { admin: true, fn: manutencaoHistorico },
 };
 
 function responder(obj) {
@@ -564,4 +611,371 @@ function excluirRegistro(req) {
     }
     return {};
   });
+}
+
+// ================================================================== MÓDULOS (v7)
+
+const dia_ = ms => formatar(ms, 'yyyy-MM-dd');
+const simNao = v => v === true || String(v).toLowerCase() === 'sim' || String(v).toUpperCase() === 'TRUE';
+const texto_ = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 300);
+
+/** Funcionário ativo pelo PIN (com limite de tentativas). */
+function funcionarioPorPin(pin) {
+  if (bloqueado('falhas_ponto', MAX_FALHAS_PONTO)) throw new Error('Muitas tentativas erradas. Aguarde alguns minutos.');
+  const f = listarFuncionarios().find(x => x.ativo && x.pin === String(pin || ''));
+  if (!f) {
+    contarFalha('falhas_ponto', MAX_FALHAS_PONTO);
+    throw new Error('Código de entrada (PIN) não encontrado');
+  }
+  return f;
+}
+
+/** Atualiza colunas de uma linha pelo ID (1ª coluna). valores: { númeroDaColuna: valor } */
+function atualizarLinha(nome, id, valores) {
+  const linha = linhaDoId(nome, id);
+  if (linha < 0) throw new Error('Registro não encontrado');
+  const sh = aba(nome);
+  Object.keys(valores).forEach(c => sh.getRange(linha, Number(c)).setValue(valores[c]));
+}
+
+// ------------------------------------------------------------------ Rotinas de afazeres
+
+function listarRotinas(apenasAtivas) {
+  return linhas('Rotinas').filter(l => l[0] !== '' && l[1] !== '')
+    .map(l => ({ id: Number(l[0]), tarefa: String(l[1]), periodo: String(l[2] || 'Durante o dia'), ativa: simNao(l[3]) }))
+    .filter(r => !apenasAtivas || r.ativa);
+}
+
+function rotinasDia(req) {
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
+  const feitas = linhas('RotinasFeitas').filter(l => String(l[1]) === dia)
+    .map(l => ({ id: Number(l[0]), rotinaId: Number(l[2]), tarefa: String(l[3]), funcionario: String(l[4]), hora: String(l[5]) }));
+  return { dia: dia, hoje: dia_(Date.now()), tarefas: listarRotinas(true), feitas: feitas };
+}
+
+function marcarRotina(req) {
+  const f = funcionarioPorPin(req.pin);
+  const rotina = listarRotinas(true).find(r => r.id === Number(req.rotinaId));
+  if (!rotina) throw new Error('Tarefa não encontrada');
+  const agora = Date.now(), dia = dia_(agora);
+  return comTrava(() => {
+    const dados = linhas('RotinasFeitas');
+    for (let i = 0; i < dados.length; i++) {
+      if (String(dados[i][1]) === dia && Number(dados[i][2]) === rotina.id) {
+        if (req.desfazer) { aba('RotinasFeitas').deleteRow(i + 2); return { desfeita: true }; }
+        return { jaFeita: true };
+      }
+    }
+    if (req.desfazer) return { desfeita: true };
+    aba('RotinasFeitas').appendRow([proximoId('RotinasFeitas'), dia, rotina.id, rotina.tarefa, f.nome, formatar(agora, 'HH:mm'), agora]);
+    return { feita: true, funcionario: f.nome };
+  });
+}
+
+function salvarRotina(req) {
+  const r = req.rotina || {};
+  const tarefa = texto_(r.tarefa, 200);
+  if (!tarefa) throw new Error('Informe a tarefa');
+  const periodo = ['Abertura', 'Durante o dia', 'Fechamento'].indexOf(r.periodo) >= 0 ? r.periodo : 'Durante o dia';
+  return comTrava(() => {
+    if (r.id) {
+      atualizarLinha('Rotinas', r.id, { 2: tarefa, 3: periodo, 4: r.ativa === false ? 'Não' : 'Sim' });
+      return { id: Number(r.id) };
+    }
+    const id = proximoId('Rotinas');
+    aba('Rotinas').appendRow([id, tarefa, periodo, 'Sim', formatar(Date.now(), 'dd/MM/yyyy HH:mm')]);
+    return { id: id };
+  });
+}
+
+// ------------------------------------------------------------------ Lista de compras
+
+function listarCompras() {
+  const limite = Date.now() - 7 * 24 * 3600 * 1000;
+  const itens = linhas('Compras').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
+    id: Number(l[0]), item: String(l[1]), quantidade: String(l[2]), observacao: String(l[3]),
+    comprado: String(l[4]) === 'Comprado', quem: String(l[5]), criado: String(l[6]), compradoEm: String(l[7]),
+  }));
+  return { itens: itens.filter(i => !i.comprado || !i.compradoEm || parseData_(i.compradoEm) >= limite) };
+}
+
+function parseData_(s) {
+  const m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime() : 0;
+}
+
+function salvarCompras(req) {
+  const lista = (req.itens || []).slice(0, 200);
+  const quem = texto_(req.quem, 80);
+  return comTrava(() => {
+    const ids = [];
+    lista.forEach(c => {
+      const item = texto_(c.item, 120);
+      if (!item) return;
+      if (c.id) {
+        atualizarLinha('Compras', c.id, { 2: item, 3: texto_(c.quantidade, 40), 4: texto_(c.observacao, 200) });
+        ids.push(Number(c.id));
+      } else {
+        const id = proximoId('Compras');
+        aba('Compras').appendRow([id, item, texto_(c.quantidade, 40), texto_(c.observacao, 200), 'Pendente', quem,
+          formatar(Date.now(), 'dd/MM/yyyy HH:mm'), '']);
+        ids.push(id);
+      }
+    });
+    if (!ids.length) throw new Error('Informe o item');
+    return { ids: ids };
+  });
+}
+
+function marcarCompra(req) {
+  return comTrava(() => {
+    atualizarLinha('Compras', req.id, req.comprado
+      ? { 5: 'Comprado', 8: formatar(Date.now(), 'dd/MM/yyyy HH:mm') } : { 5: 'Pendente', 8: '' });
+    return {};
+  });
+}
+
+function excluirCompra(req) {
+  return comTrava(() => {
+    const linha = linhaDoId('Compras', req.id);
+    if (linha > 0) aba('Compras').deleteRow(linha);
+    return {};
+  });
+}
+
+function limparComprados() {
+  return comTrava(() => {
+    const dados = linhas('Compras');
+    let n = 0;
+    for (let i = dados.length - 1; i >= 0; i--) {
+      if (String(dados[i][4]) === 'Comprado') { aba('Compras').deleteRow(i + 2); n++; }
+    }
+    return { removidos: n };
+  });
+}
+
+// ------------------------------------------------------------------ Estoque e Check List
+
+function listarEstoqueItens(apenasAtivos) {
+  return linhas('EstoqueItens').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
+    id: Number(l[0]), item: String(l[1]), unidade: String(l[2] || 'un'), categoria: String(l[3] || ''),
+    maximo: numeroOuVazio(l[4]), normal: numeroOuVazio(l[5]), risco: numeroOuVazio(l[6]), ativo: simNao(l[7]),
+  })).filter(i => !apenasAtivos || i.ativo)
+    .sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.item.localeCompare(b.item, 'pt-BR'));
+}
+
+function salvarEstoqueItem(req) {
+  const i = req.item || {};
+  const nome = texto_(i.item, 120);
+  if (!nome) throw new Error('Informe o nome do item');
+  const maximo = numeroOuVazio(i.maximo), normal = numeroOuVazio(i.normal), risco = numeroOuVazio(i.risco);
+  if (maximo === null || normal === null || risco === null) throw new Error('Informe máximo, normal e risco');
+  if (!(risco <= normal && normal <= maximo)) throw new Error('A política deve seguir: risco ≤ normal ≤ máximo');
+  const linha = [nome, texto_(i.unidade, 20) || 'un', texto_(i.categoria, 60), maximo, normal, risco, i.ativo === false ? 'Não' : 'Sim'];
+  return comTrava(() => {
+    if (i.id) {
+      const n = linhaDoId('EstoqueItens', i.id);
+      if (n < 0) throw new Error('Item não encontrado');
+      aba('EstoqueItens').getRange(n, 2, 1, 7).setValues([linha]);
+      return { id: Number(i.id) };
+    }
+    const id = proximoId('EstoqueItens');
+    aba('EstoqueItens').appendRow([id].concat(linha));
+    return { id: id };
+  });
+}
+
+/** Máximo (verde) | Normal (branco) | Risco (vermelho) | Falta | Não verificado */
+function situacaoEstoque(item, quantidade, falta) {
+  if (falta) return 'Falta';
+  if (quantidade === null) return 'Não verificado';
+  if (item.maximo !== null && quantidade >= item.maximo) return 'Máximo';
+  if (item.risco !== null && quantidade <= item.risco) return 'Risco';
+  return 'Normal';
+}
+
+function salvarChecklist(req) {
+  const f = funcionarioPorPin(req.pin);
+  const respostas = {};
+  (req.itens || []).forEach(r => { respostas[Number(r.id)] = r; });
+  const itens = listarEstoqueItens(true);
+  if (!itens.length) throw new Error('Nenhum item cadastrado no estoque');
+  const agora = Date.now();
+  return comTrava(() => {
+    let cid = 0;
+    linhas('EstoqueChecklists').forEach(l => { cid = Math.max(cid, Number(l[0]) || 0); });
+    cid++;
+    const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
+    const resultado = itens.map(item => {
+      const r = respostas[item.id] || {};
+      const falta = !!r.falta;
+      const qtd = falta ? 0 : numeroOuVazio(r.quantidade);
+      return { id: item.id, item: item.item, unidade: item.unidade, categoria: item.categoria,
+        maximo: item.maximo, normal: item.normal, risco: item.risco,
+        quantidade: falta ? 0 : qtd, situacao: situacaoEstoque(item, qtd, falta) };
+    });
+    const sh = aba('EstoqueChecklists');
+    const novas = resultado.map(x => [cid, quando, f.nome, x.id, x.item, x.quantidade === null ? '' : x.quantidade, x.situacao, agora]);
+    sh.getRange(sh.getLastRow() + 1, 1, novas.length, novas[0].length).setValues(novas);
+    return { checklistId: cid, funcionario: f.nome, momento: agora, resultado: resultado };
+  });
+}
+
+function checklistsAgrupados_() {
+  const grupos = {};
+  linhas('EstoqueChecklists').forEach(l => {
+    const id = Number(l[0]);
+    if (!id) return;
+    if (!grupos[id]) grupos[id] = { id: id, quando: String(l[1]), funcionario: String(l[2]), momento: Number(l[7]), itens: [] };
+    grupos[id].itens.push({ itemId: Number(l[3]), item: String(l[4]), quantidade: numeroOuVazio(l[5]), situacao: String(l[6]) });
+  });
+  return Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.momento - a.momento);
+}
+
+function ultimoChecklist() {
+  const lista = checklistsAgrupados_();
+  return { checklist: lista.length ? lista[0] : null };
+}
+
+function listarChecklists(req) {
+  const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();
+  return { checklists: checklistsAgrupados_().filter(c => c.momento >= inicio && c.momento <= fim).map(c => {
+    const cont = {};
+    c.itens.forEach(i => { cont[i.situacao] = (cont[i.situacao] || 0) + 1; });
+    return { id: c.id, quando: c.quando, funcionario: c.funcionario, momento: c.momento, contagem: cont };
+  }) };
+}
+
+function checklistDetalhe(req) {
+  const c = checklistsAgrupados_().find(x => x.id === Number(req.id));
+  if (!c) throw new Error('Check list não encontrado');
+  return { checklist: c };
+}
+
+// ------------------------------------------------------------------ Caixa
+
+function valorDinheiro_(v) {
+  const n = Number(v);
+  if (isNaN(n) || n < 0) throw new Error('Valor inválido');
+  return Math.round(n * 100) / 100;
+}
+
+function lerCaixa_(l) {
+  return {
+    id: Number(l[0]), funcionarioId: Number(l[1]), funcionario: String(l[2]),
+    abertura: String(l[3]), valorAbertura: numeroOuVazio(l[4]), obsAbertura: String(l[5] || ''),
+    fechamento: String(l[6] || ''), valorFechamento: numeroOuVazio(l[7]), obsFechamento: String(l[8] || ''),
+    status: String(l[9]), aberturaMs: Number(l[10]) || 0, fechamentoMs: Number(l[11]) || 0,
+  };
+}
+
+function caixaDoFuncionario_(funcionarioId, pin) {
+  const f = funcionarioPorPin(pin);
+  if (f.id !== Number(funcionarioId)) {
+    contarFalha('falhas_ponto', MAX_FALHAS_PONTO);
+    throw new Error('A senha não confere com o funcionário escolhido');
+  }
+  const aberto = linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === f.id && c.status === 'Aberto')
+    .sort((a, b) => b.aberturaMs - a.aberturaMs)[0] || null;
+  return { f: f, aberto: aberto };
+}
+
+function caixaAbrir(req) {
+  const valor = valorDinheiro_(req.valor);
+  return comTrava(() => {
+    const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
+    if (x.aberto) throw new Error('Este funcionário já tem um caixa aberto desde ' + x.aberto.abertura + '. Feche-o antes.');
+    const agora = Date.now(), id = proximoId('Caixa');
+    aba('Caixa').appendRow([id, x.f.id, x.f.nome, formatar(agora, 'dd/MM/yyyy HH:mm'), valor, texto_(req.obs, 300),
+      '', '', '', 'Aberto', agora, '']);
+    return { id: id, funcionario: x.f.nome, valor: valor, momento: agora };
+  });
+}
+
+function caixaAberto(req) {
+  const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
+  return { funcionario: x.f.nome, caixa: x.aberto };
+}
+
+function caixaFechar(req) {
+  const valor = valorDinheiro_(req.valor);
+  return comTrava(() => {
+    const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
+    if (!x.aberto) throw new Error('Não há caixa aberto para este funcionário');
+    const obs = texto_(req.obs, 500);
+    if (valor < x.aberto.valorAbertura && obs.length < 5) {
+      throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
+    }
+    const agora = Date.now();
+    atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora });
+    return { id: x.aberto.id, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
+      diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora };
+  });
+}
+
+function caixaHistorico(req) {
+  const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now(), fid = Number(req.funcionarioId) || 0;
+  return { caixas: linhas('Caixa').filter(l => l[0] !== '').map(lerCaixa_)
+    .filter(c => c.aberturaMs >= inicio && c.aberturaMs <= fim && (!fid || c.funcionarioId === fid))
+    .sort((a, b) => b.aberturaMs - a.aberturaMs) };
+}
+
+// ------------------------------------------------------------------ Equipamentos e manutenção
+
+function listarEquipamentos(apenasAtivos) {
+  return linhas('Equipamentos').filter(l => l[0] !== '' && l[1] !== '')
+    .map(l => ({ id: Number(l[0]), equipamento: String(l[1]), setor: String(l[2] || ''), ativo: simNao(l[3]) }))
+    .filter(e => !apenasAtivos || e.ativo)
+    .sort((a, b) => a.equipamento.localeCompare(b.equipamento, 'pt-BR'));
+}
+
+function salvarEquipamento(req) {
+  const e = req.equipamento || {};
+  const nome = texto_(e.equipamento, 120);
+  if (!nome) throw new Error('Informe o nome do equipamento');
+  return comTrava(() => {
+    if (e.id) {
+      atualizarLinha('Equipamentos', e.id, { 2: nome, 3: texto_(e.setor, 60), 4: e.ativo === false ? 'Não' : 'Sim' });
+      return { id: Number(e.id) };
+    }
+    const id = proximoId('Equipamentos');
+    aba('Equipamentos').appendRow([id, nome, texto_(e.setor, 60), 'Sim', formatar(Date.now(), 'dd/MM/yyyy HH:mm')]);
+    return { id: id };
+  });
+}
+
+function pastaManutencao_() {
+  const id = lerConfig('pasta_manutencao', '');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* recria */ } }
+  const pasta = DriveApp.createFolder('FRANGOLOVE - Manutenção');
+  gravarConfig('pasta_manutencao', pasta.getId());
+  return pasta;
+}
+
+function informarProblema(req) {
+  const eq = listarEquipamentos(true).find(e => e.id === Number(req.equipamentoId));
+  if (!eq) throw new Error('Escolha o equipamento');
+  const problema = texto_(req.problema, 1000);
+  if (problema.length < 3) throw new Error('Descreva o problema');
+  const agora = Date.now();
+  let url = '';
+  if (req.foto) {
+    const bytes = Utilities.base64Decode(base64DeDataUrl(req.foto));
+    url = pastaManutencao_().createFile(Utilities.newBlob(bytes, 'image/jpeg',
+      formatar(agora, 'yyyy-MM-dd_HH-mm') + '_' + eq.equipamento + '.jpg')).getUrl();
+  }
+  return comTrava(() => {
+    const id = proximoId('Manutencoes');
+    aba('Manutencoes').appendRow([id, formatar(agora, 'dd/MM/yyyy HH:mm'), eq.id, eq.equipamento, problema, url,
+      texto_(req.informadoPor, 80), agora]);
+    return { id: id, equipamento: eq.equipamento, setor: eq.setor, problema: problema, foto: url, momento: agora };
+  });
+}
+
+function manutencaoHistorico(req) {
+  const eid = Number(req.equipamentoId) || 0;
+  return { ocorrencias: linhas('Manutencoes').filter(l => l[0] !== '').map(l => ({
+    id: Number(l[0]), quando: String(l[1]), equipamentoId: Number(l[2]), equipamento: String(l[3]),
+    problema: String(l[4]), foto: String(l[5] || ''), informadoPor: String(l[6] || ''), momento: Number(l[7]) || 0,
+  })).filter(o => !eid || o.equipamentoId === eid).sort((a, b) => b.momento - a.momento) };
 }
