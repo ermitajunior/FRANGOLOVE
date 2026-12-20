@@ -9,7 +9,7 @@
  *  3. Se o Google pedir autorização de novo (para salvar as fotos no Drive), autorize.
  *
  * Abas criadas automaticamente:
- *  - Funcionarios: ID, Nome, Matrícula, Cargo, PIN, Ativo, Criado em
+ *  - Funcionarios: ID, Nome, Matrícula, Cargo, PIN, Ativo, Criado em, Celular
  *  - Registros:    ID, Funcionário ID, Funcionário, Tipo, Data, Hora, Ajustado, Momento (ms),
  *                  Latitude, Longitude, Precisão (m), Foto, Observação
  *  - Historico:    toda inclusão, correção e exclusão feita pelo administrador, com o motivo
@@ -21,7 +21,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 5; // 5 = motivo obrigatório em inclusão/correção/exclusão + aba Historico
+const VERSAO_CODIGO = 6; // 6 = comprovante de ponto (código de autenticação) + celular do funcionário
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -30,7 +30,7 @@ const ABA_HIST = 'Historico';
 const ABA_CFG = 'Config';
 
 const CABECALHOS = {
-  Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em'],
+  Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em', 'Celular'],
   Registros: ['ID', 'Funcionário ID', 'Funcionário', 'Tipo', 'Data', 'Hora', 'Ajustado', 'Momento (ms)',
     'Latitude', 'Longitude', 'Precisão (m)', 'Foto', 'Observação'],
   Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
@@ -245,6 +245,7 @@ function lerFuncionario(l) {
     cargo: String(l[3]),
     pin: String(l[4]),
     ativo: l[5] === true || String(l[5]).toLowerCase() === 'sim' || String(l[5]).toUpperCase() === 'TRUE',
+    celular: String(l[7] || '').replace(/\D/g, ''),
   };
 }
 
@@ -272,14 +273,19 @@ function salvarFuncionario(req) {
     const ativo = f.ativo === false ? 'Não' : 'Sim';
     const matricula = String(f.matricula || '').trim();
     const cargo = String(f.cargo || '').trim();
+    const celular = String(f.celular || '').replace(/\D/g, '');
+    if (celular && (celular.length < 10 || celular.length > 13)) {
+      throw new Error('Celular inválido. Use DDD + número, ex.: 92991234567');
+    }
     if (id) {
       const linha = linhaDoId(ABA_FUNC, id);
       if (linha < 0) throw new Error('Funcionário não encontrado');
       sh.getRange(linha, 2, 1, 5).setValues([[nome, matricula, cargo, pin, ativo]]);
+      sh.getRange(linha, 8).setValue(celular);
       return { id: id };
     }
     const novoId = proximoId(ABA_FUNC);
-    sh.appendRow([novoId, nome, matricula, cargo, pin, ativo, formatar(Date.now(), 'dd/MM/yyyy HH:mm')]);
+    sh.appendRow([novoId, nome, matricula, cargo, pin, ativo, formatar(Date.now(), 'dd/MM/yyyy HH:mm'), celular]);
     return { id: novoId };
   });
 }
@@ -398,7 +404,7 @@ function baterPonto(req) {
       if (r.funcionarioId === f.id && (!ultimo || r.momento > ultimo.momento)) ultimo = r;
     });
     if (ultimo && agora - ultimo.momento < INTERVALO_MINIMO_MS) {
-      return { duplicado: true, nome: f.nome, tipo: ultimo.tipo, momento: ultimo.momento };
+      return Object.assign({ duplicado: true }, dadosComprovante(ultimo, f, opcoes));
     }
     const saida = ultimo && ultimo.tipo === 'ENTRADA' && agora - ultimo.momento < JANELA_SAIDA_MS;
     const tipo = saida ? 'SAIDA' : 'ENTRADA';
@@ -420,7 +426,9 @@ function baterPonto(req) {
     if (mini && mini.length <= MAX_MINIATURA) {
       aba(ABA_FOTOS).appendRow([id, mini]);
     }
-    return { nome: f.nome, tipo: tipo, momento: agora, gps: temGps, foto: !!urlFoto };
+    const reg = { id: id, funcionarioId: f.id, tipo: tipo, momento: agora, lat: lat, lng: lng,
+      precisao: numeroOuVazio(req.precisao), foto: urlFoto };
+    return Object.assign({ gps: temGps }, dadosComprovante(reg, f, opcoes));
   });
 }
 
@@ -438,11 +446,42 @@ function meuPonto(req) {
     contarFalha('falhas_ponto', MAX_FALHAS_PONTO);
     throw new Error('Código de entrada não encontrado');
   }
+  const segredo = segredoComprovante();
   const registros = todosRegistros()
     .filter(r => r.funcionarioId === f.id)
-    .map(r => ({ tipo: r.tipo, momento: r.momento, editado: r.editado, obs: r.obs }))
+    .map(r => ({ id: r.id, tipo: r.tipo, momento: r.momento, editado: r.editado, obs: r.obs,
+      lat: r.lat, lng: r.lng, precisao: r.precisao, temFoto: !!r.foto, autenticacao: codigoAutenticacao(r, segredo) }))
     .sort((a, b) => a.momento - b.momento);
-  return { nome: f.nome, matricula: f.matricula, cargo: f.cargo, registros: registros };
+  return { nome: f.nome, matricula: f.matricula, cargo: f.cargo, celular: f.celular,
+    empresa: lerConfig('nome_empresa', NOME_PADRAO), registros: registros };
+}
+
+// ------------------------------------------------------------------ Comprovante de ponto
+
+/** Chave secreta (gerada uma vez e guardada na aba Config) usada no código de autenticação. */
+function segredoComprovante() {
+  let segredo = lerConfig('segredo_comprovante', '');
+  if (!segredo) {
+    segredo = Utilities.getUuid();
+    gravarConfig('segredo_comprovante', segredo);
+  }
+  return segredo;
+}
+
+/** Código que comprova que o registro saiu desta planilha (ex.: 3F9A-C21B-77D0). */
+function codigoAutenticacao(r, segredo) {
+  const bytes = Utilities.computeHmacSha256Signature([r.id, r.funcionarioId, r.momento, r.tipo].join('|'), segredo);
+  const hex = bytes.map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('').toUpperCase();
+  return hex.slice(0, 4) + '-' + hex.slice(4, 8) + '-' + hex.slice(8, 12);
+}
+
+function dadosComprovante(r, f, opcoes) {
+  return {
+    id: r.id, nome: f.nome, matricula: f.matricula, celular: f.celular,
+    empresa: (opcoes && opcoes.nomeEmpresa) || lerConfig('nome_empresa', NOME_PADRAO),
+    tipo: r.tipo, momento: r.momento, lat: r.lat, lng: r.lng, precisao: r.precisao,
+    foto: !!r.foto, autenticacao: codigoAutenticacao(r, segredoComprovante()),
+  };
 }
 
 // ------------------------------------------------------------------ Histórico de alterações

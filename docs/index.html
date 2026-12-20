@@ -166,6 +166,25 @@
   .bloco.destaque strong { color: #E65100; }
   .lista li.selecionado { outline: 2px solid #FB8C00; }
 
+  /* Comprovante */
+  .comprovante { border: 1px solid var(--borda); border-radius: 14px; overflow: hidden; }
+  .comp-topo { display: flex; gap: 12px; align-items: center; background: var(--primaria); color: #fff; padding: 10px 12px; }
+  .comp-topo img { width: 64px; height: 42px; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; }
+  .comp-topo strong { display: block; font-size: 16px; }
+  .comp-topo span { font-size: 13px; opacity: .9; }
+  .comp-tipo { text-align: center; font-size: 26px; font-weight: 800; padding: 10px; letter-spacing: 1px; }
+  .comp-tipo.entrada { background: #E8F5E9; color: var(--verde); }
+  .comp-tipo.saida { background: #E3F2FD; color: var(--azul); }
+  .comp-corpo { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
+  .comp-foto { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; transform: scaleX(-1); flex: 0 0 84px; }
+  .comp-corpo dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14px; }
+  .comp-corpo dt { color: var(--texto2); }
+  .comp-corpo dd { margin: 0; font-weight: 600; word-break: break-word; }
+  .comp-corpo a { color: var(--azul); }
+  .comp-codigo { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; border-top: 1px dashed var(--borda); padding: 10px 12px; font-size: 13px; color: var(--texto2); }
+  .comp-codigo strong { font-family: monospace; font-size: 15px; color: var(--texto); }
+  .btn.whats { background: #25D366; color: #fff; }
+
   .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #323232; color: #fff;
     padding: 12px 18px; border-radius: 10px; z-index: 30; max-width: 90vw; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
   .carregando { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; overflow: hidden; }
@@ -227,6 +246,7 @@
       <h3 style="margin:14px 4px 8px">Meses</h3>
       <ul id="mpMeses" class="lista"></ul>
       <h3 style="margin:14px 4px 8px" id="mpTituloDias">Dias trabalhados</h3>
+      <p class="dica" style="margin-top:-4px">Toque num dia para ver os comprovantes das batidas.</p>
       <ul id="mpDias" class="lista"></ul>
     </div>
   </section>
@@ -702,6 +722,7 @@ async function confirmarPonto() {
     if (r.duplicado) status(r.nome + ", seu ponto já foi registrado às " + fmtHora(r.momento), "atencao");
     else if (r.tipo === "ENTRADA") status("✔ ENTRADA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-entrada");
     else status("✔ SAÍDA registrada\n" + r.nome + "\n" + fmtHora(r.momento) + "  " + extra, "ok-saida");
+    mostrarComprovante(r, r.duplicado ? null : (imagem && imagem.miniatura), true);
   } catch (e) {
     status(e.message, "erro");
   } finally { enviando = false; }
@@ -712,6 +733,115 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Enter") tecla("OK");
   else if (e.key === "Backspace" || e.key === "Escape") tecla("Limpar");
 });
+
+// ================================================================ Comprovante de ponto
+let comprovanteTimer = null;
+const soDigitos = v => String(v || "").replace(/\D/g, "");
+function celularMascarado(n) { n = soDigitos(n); return n.length >= 10 ? "(" + n.slice(0, 2) + ") *****-" + n.slice(-4) : ""; }
+function linkWhatsApp(numero, texto) {
+  let n = soDigitos(numero);
+  if (n.length === 10 || n.length === 11) n = "55" + n; // Brasil
+  return "https://wa.me/" + n + "?text=" + encodeURIComponent(texto);
+}
+function abrirLinkExterno(url) {
+  const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+const tipoTexto = t => t === "SAIDA" ? "SAÍDA" : "ENTRADA";
+function textoComprovante(c) {
+  return "*Comprovante de registro de ponto*\n" +
+    (c.empresa || $("nomeEmpresa").textContent) + "\n\n" +
+    "Funcionário: " + c.nome + (c.matricula ? " (matrícula " + c.matricula + ")" : "") + "\n" +
+    "Registro: *" + tipoTexto(c.tipo) + "*\n" +
+    "Data: " + fmtData(c.momento) + "\n" +
+    "Hora: " + fmtHora(c.momento) + "\n" +
+    (temGps(c) ? "Local: " + linkMapa(c) + "\n" : "Local: não registrado\n") +
+    (c.id ? "Nº do registro: " + c.id + "\n" : "") +
+    (c.autenticacao ? "Autenticação: " + c.autenticacao + "\n" : "");
+}
+function htmlComprovante(c, miniatura) {
+  const entrada = c.tipo !== "SAIDA";
+  return '<div class="comprovante">' +
+    '<div class="comp-topo"><img src="logo.png" alt=""><div><strong>' + esc(c.empresa || $("nomeEmpresa").textContent) + '</strong><span>Comprovante de registro de ponto</span></div></div>' +
+    '<div class="comp-tipo ' + (entrada ? "entrada" : "saida") + '">' + tipoTexto(c.tipo) + "</div>" +
+    '<div class="comp-corpo">' + (miniatura ? '<img class="comp-foto" src="' + miniatura + '" alt="Foto">' : "") +
+      '<dl><dt>Funcionário</dt><dd>' + esc(c.nome) + (c.matricula ? " • mat. " + esc(c.matricula) : "") + "</dd>" +
+      "<dt>Data e hora</dt><dd>" + fmtData(c.momento) + " às " + fmtHora(c.momento) + "</dd>" +
+      "<dt>Local</dt><dd>" + (temGps(c) ? '<a target="_blank" rel="noopener" href="' + linkMapa(c) + '">' + c.lat.toFixed(5) + ", " + c.lng.toFixed(5) + "</a>" : "não registrado") + "</dd>" +
+      (c.foto && !miniatura ? "<dt>Foto</dt><dd>registrada ✓</dd>" : "") +
+      "</dl></div>" +
+    '<div class="comp-codigo"><span>Nº ' + (c.id || "—") + "</span><span>Autenticação: <strong>" + esc(c.autenticacao || "—") + "</strong></span></div>" +
+    "</div>";
+}
+
+/** Mostra o comprovante com os botões de WhatsApp e de compartilhar a imagem. */
+function mostrarComprovante(c, miniatura, autoFechar) {
+  const cadastrado = celularMascarado(c.celular);
+  const html = htmlComprovante(c, miniatura) +
+    '<div class="campo" style="margin-top:12px"><label>Enviar para o WhatsApp' + (cadastrado ? " (cadastrado: " + cadastrado + ")" : "") + "</label>" +
+    '<input id="mCelComp" type="tel" inputmode="numeric" maxlength="15" placeholder="' + (cadastrado ? "Deixe em branco para usar o cadastrado" : "Celular com DDD, ex.: 92991234567") + '"></div>';
+  modal("Comprovante de ponto", html, [
+    { texto: "Fechar" },
+    { texto: "🖼 Imagem", acao: async () => {
+        const blob = await imagemComprovante(c, miniatura);
+        await compartilharArquivo({ blob: blob, nome: "comprovante_" + (c.id || "") + "_" + diaChave(c.momento) + ".jpg", tipo: "image/jpeg" });
+        return false;
+    } },
+    { texto: "WhatsApp", classe: "principal whats", acao: () => {
+        const digitado = soDigitos($("mCelComp").value);
+        const numero = digitado || soDigitos(c.celular);
+        if (numero.length < 10) throw new Error("Digite o celular com DDD");
+        abrirLinkExterno(linkWhatsApp(numero, textoComprovante(c)));
+        return false;
+    } },
+  ]);
+  clearTimeout(comprovanteTimer);
+  if (autoFechar) {
+    // No tablet de ponto, fecha sozinho depois de 1 minuto para liberar o próximo funcionário
+    comprovanteTimer = setTimeout(() => { if ($("modalTitulo").textContent === "Comprovante de ponto") fecharModal(); }, 60000);
+  }
+}
+
+function carregarImagem(src) {
+  return new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+}
+/** Desenha o comprovante numa imagem JPEG (para mandar como foto no WhatsApp). */
+async function imagemComprovante(c, miniatura) {
+  const L = 720, cv = document.createElement("canvas"); cv.width = L; cv.height = 1400;
+  const g = cv.getContext("2d"), fonte = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  g.fillStyle = "#fff"; g.fillRect(0, 0, L, cv.height);
+  g.fillStyle = "#1B5E20"; g.fillRect(0, 0, L, 110);
+  const logo = await carregarImagem("logo.png");
+  if (logo) { g.fillStyle = "#fff"; g.fillRect(24, 15, 140, 80); const e = Math.min(130 / logo.width, 72 / logo.height); g.drawImage(logo, 24 + (140 - logo.width * e) / 2, 15 + (80 - logo.height * e) / 2, logo.width * e, logo.height * e); }
+  g.fillStyle = "#fff"; g.font = "bold 30px " + fonte; g.fillText(c.empresa || $("nomeEmpresa").textContent, 186, 52);
+  g.font = "20px " + fonte; g.fillText("Comprovante de registro de ponto", 186, 84);
+  const entrada = c.tipo !== "SAIDA";
+  g.fillStyle = entrada ? "#E8F5E9" : "#E3F2FD"; g.fillRect(24, 134, L - 48, 90);
+  g.fillStyle = entrada ? "#2E7D32" : "#1565C0"; g.font = "bold 52px " + fonte; g.textAlign = "center";
+  g.fillText(tipoTexto(c.tipo), L / 2, 198); g.textAlign = "left";
+  let y = 260;
+  if (miniatura) {
+    const foto = await carregarImagem(miniatura);
+    if (foto) { const a = 150, l = a * foto.width / foto.height; g.save(); g.translate((L + l) / 2, y); g.scale(-1, 1); g.drawImage(foto, 0, 0, l, a); g.restore(); y += a + 30; }
+  }
+  const linha = (rotulo, valor) => {
+    g.fillStyle = "#777"; g.font = "20px " + fonte; g.fillText(rotulo, 40, y);
+    g.fillStyle = "#1C1C1C"; g.font = "bold 26px " + fonte; g.fillText(valor, 40, y + 34); y += 84;
+  };
+  linha("Funcionário", c.nome + (c.matricula ? "  •  mat. " + c.matricula : ""));
+  linha("Data e hora", fmtData(c.momento) + " às " + fmtHora(c.momento));
+  linha("Local (GPS)", temGps(c) ? c.lat.toFixed(6) + ", " + c.lng.toFixed(6) + (c.precisao ? "  (±" + Math.round(c.precisao) + " m)" : "") : "não registrado");
+  g.strokeStyle = "#C8CEC9"; g.setLineDash([8, 6]); g.strokeRect(24, y, L - 48, 100); g.setLineDash([]);
+  g.fillStyle = "#555"; g.font = "20px " + fonte; g.fillText("Nº do registro: " + (c.id || "—"), 44, y + 40);
+  g.fillText("Código de autenticação:", 44, y + 76);
+  g.fillStyle = "#1C1C1C"; g.font = "bold 28px monospace"; g.fillText(c.autenticacao || "—", 300, y + 78);
+  g.fillStyle = "#999"; g.font = "16px " + fonte; g.textAlign = "center";
+  g.fillText("Horário registrado pelo servidor do Google. Confira o código de autenticação com a empresa.", L / 2, y + 140);
+  // Recorta a imagem na altura do conteúdo
+  const final = document.createElement("canvas"); final.width = L; final.height = y + 170;
+  final.getContext("2d").drawImage(cv, 0, 0);
+  return await new Promise(ok => final.toBlob(ok, "image/jpeg", 0.92));
+}
 
 // ================================================================ Funcionários
 let funcionarios = [];
@@ -743,11 +873,12 @@ function editarFuncionario(f) {
     '<div class="campo"><label>Matrícula (opcional)</label><input id="mMat" value="' + esc(v.matricula) + '"></div>' +
     '<div class="campo"><label>Cargo (opcional)</label><input id="mCargo" value="' + esc(v.cargo) + '"></div>' +
     '<div class="campo"><label>Código de entrada / PIN (4 a 11 números)</label><input id="mPin" inputmode="numeric" maxlength="11" value="' + esc(v.pin) + '"></div>' +
+    '<div class="campo"><label>Celular / WhatsApp (opcional, para receber o comprovante)</label><input id="mCel" type="tel" inputmode="numeric" maxlength="15" placeholder="Ex.: 92991234567" value="' + esc(v.celular || "") + '"></div>' +
     '<label class="check"><input type="checkbox" id="mAtivo"' + (v.ativo ? " checked" : "") + '> Ativo (desmarque para desligados)</label>',
     [{ texto: "Cancelar" },
      { texto: "Salvar", classe: "principal", acao: async () => {
         const dados = { id: f ? f.id : 0, nome: $("mNome").value.trim(), matricula: $("mMat").value.trim(),
-          cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked };
+          cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked, celular: soDigitos($("mCel").value) };
         if (!dados.nome) throw new Error("Informe o nome");
         if (!/^\d{4,11}$/.test(dados.pin)) throw new Error("O PIN deve ter de 4 a 11 números");
         await api("salvarFuncionario", { funcionario: dados });
@@ -1323,11 +1454,27 @@ function mostrarMeuPonto() {
   const ud = $("mpDias"); ud.innerHTML = "";
   g.dias.slice().reverse().forEach(d => {
     const li = document.createElement("li");
+    li.className = "clicavel";
+    li.onclick = () => batidasDoDia(d.chave);
     li.innerHTML = '<div><div class="t1">' + diaExibir(d.chave) + " (" + DIAS_SEMANA[inputParaData(d.chave).getDay()] + ")" +
       (d.incompleto ? ' <span class="alerta">⚠ marcação incompleta</span>' : "") + '</div><div class="t2">' + esc(d.intervalos.join("   ")) + "</div>" +
       (obsDia.get("1|" + d.chave) || []).map(o => '<div class="obs">✎ Ajuste ' + esc(o) + "</div>").join("") +
       '</div><div class="t1">' + duracao(d.total) + "</div>";
     ud.appendChild(li);
+  });
+}
+function batidasDoDia(chave) {
+  const r = mpDados;
+  const lista = r.registros.filter(x => diaChave(x.momento) === chave);
+  const html = '<p class="dica">Toque numa batida para ver o comprovante e enviar pelo WhatsApp.</p><ul class="lista">' +
+    lista.map((x, i) => '<li class="clicavel" data-i="' + i + '"><div><div class="t1">' + (x.tipo === "SAIDA" ? "▼ Saída" : "▲ Entrada") + " às " + fmtHora(x.momento) + '</div>' +
+      (x.obs ? '<div class="obs">✎ ' + esc(x.obs) + "</div>" : "") + '</div><span class="etiqueta ' + (x.tipo === "SAIDA" ? "saida" : "entrada") + '">Comprovante</span></li>').join("") + "</ul>";
+  modal("Batidas de " + diaExibir(chave), html, [{ texto: "Fechar" }]);
+  $("modalCorpo").querySelectorAll("li[data-i]").forEach(li => {
+    li.onclick = () => {
+      const x = lista[Number(li.dataset.i)];
+      mostrarComprovante(Object.assign({ nome: r.nome, matricula: r.matricula, celular: r.celular, empresa: r.empresa, foto: x.temFoto }, x), null, false);
+    };
   });
 }
 $("mpEntrar").onclick = entrarMeuPonto;

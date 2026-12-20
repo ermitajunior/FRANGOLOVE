@@ -14,6 +14,12 @@ Sistema de registro de ponto com **foto**, **localização (GPS)**, **relatório
 3. A batida é gravada na planilha com data e hora **do servidor do Google**, latitude, longitude, precisão e o link da foto.
 4. A foto vai para a pasta **"Ponto FRANGOLOVE - Fotos"** no Google Drive. Uma miniatura fica na aba **Fotos**, para o site e os PDFs.
 
+Logo após a batida aparece o **comprovante de registro de ponto** (empresa, funcionário, entrada/saída, data, hora, local, foto, nº do registro e **código de autenticação**). Botões:
+- **WhatsApp:** abre o WhatsApp com o texto do comprovante para o celular cadastrado do funcionário (ou outro número digitado na hora).
+- **Imagem:** gera o comprovante como foto (JPEG) e abre o compartilhamento do aparelho.
+
+No tablet, o comprovante fecha sozinho depois de 1 minuto. O funcionário pode rever os comprovantes depois em **Meu Ponto** (tocando no dia). O código de autenticação é calculado pela planilha com uma chave secreta (aba Config), então serve para conferir se um comprovante é verdadeiro.
+
 Em **Configurações** dá para escolher se a foto e o GPS são **obrigatórios**. Os dois vêm ligados. Com a opção ligada, o ponto não é registrado se a câmera ou a localização falhar.
 
 ## Correções com motivo
