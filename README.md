@@ -44,7 +44,9 @@ Sempre que o arquivo `apps-script/Codigo.gs` mudar:
 Planilhas criadas com a versão anterior são atualizadas sozinhas: as colunas novas são adicionadas ao cabeçalho e os registros antigos continuam valendo.
 
 ## Tela inicial e novos ícones
-A tela inicial mostra o logo e o ícone **Ponto**. Ao tocar nele, abrem os ícones do ponto: Bater Ponto, Funcionários, Registros, Horas Trabalhadas, Exportar e Configurações.
+A tela inicial mostra o logo e o ícone **Ponto**. Ao tocar nele, abrem os ícones do ponto: Bater Ponto, **Meu Ponto**, Funcionários, Registros, Horas Trabalhadas, Exportar e Configurações.
+
+**Meu Ponto** é a consulta do funcionário: ele entra com o próprio código de entrada e vê, **sem poder alterar nada**, as horas do mês, do mês passado, o total acumulado, os meses e os dias trabalhados com cada batida. Ao sair da tela, os dados somem e o código é pedido de novo.
 Para colocar outro ícone na tela inicial, acrescente uma linha na lista `MODULOS` do `docs/index.html` e crie a `<section id="tela-...">` dele. Os ícones de dentro do Ponto ficam na lista `MENU`.
 
 ## Primeiro uso

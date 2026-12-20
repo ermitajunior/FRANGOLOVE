@@ -20,7 +20,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 3; // 3 = PIN de até 11 dígitos
+const VERSAO_CODIGO = 4; // 4 = consulta do funcionário (Meu Ponto)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -70,6 +70,7 @@ function doPost(e) {
 const ACOES = {
   info: { fn: info },
   baterPonto: { fn: baterPonto },
+  meuPonto: { fn: meuPonto },
   login: { admin: true, fn: () => ({ adminPadrao: lerConfig('admin_pin', ADMIN_PIN_PADRAO) === ADMIN_PIN_PADRAO }) },
   funcionarios: { admin: true, fn: () => ({ funcionarios: listarFuncionarios() }) },
   salvarFuncionario: { admin: true, fn: salvarFuncionario },
@@ -415,6 +416,27 @@ function baterPonto(req) {
     }
     return { nome: f.nome, tipo: tipo, momento: agora, gps: temGps, foto: !!urlFoto };
   });
+}
+
+/**
+ * Consulta do próprio funcionário (somente leitura): entra com o código de entrada (PIN)
+ * e recebe apenas as próprias batidas. Não permite alterar nada.
+ */
+function meuPonto(req) {
+  const pin = String(req.pin || '');
+  if (bloqueado('falhas_ponto', MAX_FALHAS_PONTO)) {
+    throw new Error('Muitas tentativas erradas. Aguarde alguns minutos.');
+  }
+  const f = listarFuncionarios().find(x => x.ativo && x.pin === pin);
+  if (!f) {
+    contarFalha('falhas_ponto', MAX_FALHAS_PONTO);
+    throw new Error('Código de entrada não encontrado');
+  }
+  const registros = todosRegistros()
+    .filter(r => r.funcionarioId === f.id)
+    .map(r => ({ tipo: r.tipo, momento: r.momento, editado: r.editado }))
+    .sort((a, b) => a.momento - b.momento);
+  return { nome: f.nome, matricula: f.matricula, cargo: f.cargo, registros: registros };
 }
 
 function listarRegistros(req) {
