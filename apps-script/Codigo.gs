@@ -13,6 +13,7 @@
  *  - Registros:    ID, Funcionário ID, Funcionário, Tipo, Data, Hora, Ajustado, Momento (ms),
  *                  Latitude, Longitude, Precisão (m), Foto, Observação
  *  - Historico:    toda inclusão, correção e exclusão feita pelo administrador, com o motivo
+ *  - Escalas:      escala mensal de cada funcionário (um dia por linha, 1 ou 2 períodos)
  *  - Fotos:        miniatura de cada foto (usada no site e nos PDFs) — não edite
  *  - Config:       PIN do administrador, nome da empresa e opções
  *  - Rotinas / RotinasFeitas:          tarefas do dia e quem fez
@@ -28,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 13; // 13 = forma de pagamento (dinheiro/cartão) nos gastos do fechamento de caixa
+const VERSAO_CODIGO = 14; // 14 = escala mensal dos funcionários (atrasos, faltas e horas extras)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -42,6 +43,7 @@ const CABECALHOS = {
     'Latitude', 'Longitude', 'Precisão (m)', 'Foto', 'Observação'],
   Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
   Fotos: ['Registro ID', 'Miniatura'],
+  Escalas: ['Funcionário ID', 'Funcionário', 'Data', 'Entrada 1', 'Saída 1', 'Entrada 2', 'Saída 2'],
   Config: ['Chave', 'Valor'],
   Rotinas: ['ID', 'Tarefa', 'Período', 'Ativa', 'Criada em'],
   RotinasFeitas: ['ID', 'Dia', 'Rotina ID', 'Tarefa', 'Funcionário', 'Hora', 'Momento (ms)'],
@@ -104,6 +106,8 @@ const ACOES = {
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
   salvarOpcoes: { admin: true, fn: salvarOpcoes },
+  escalaMes: { admin: true, fn: escalaMes },
+  salvarEscala: { admin: true, fn: salvarEscala },
   // Funcionários (sem dados sensíveis) e identificação pelo PIN
   funcionariosPublico: { fn: () => ({ funcionarios: listarFuncionarios().filter(f => f.ativo).map(f => ({ id: f.id, nome: f.nome })) }) },
   identificar: { fn: req => { const f = funcionarioPorPin(req.pin); return { id: f.id, nome: f.nome }; } },
@@ -161,6 +165,7 @@ function info() {
     nomeEmpresa: lerConfig('nome_empresa', NOME_PADRAO),
     exigirFoto: lerConfig('exigir_foto', 'Sim') === 'Sim',
     exigirGps: lerConfig('exigir_gps', 'Sim') === 'Sim',
+    tolerancia: Number(lerConfig('tolerancia_min', '10')) || 0,
   };
 }
 
@@ -180,6 +185,7 @@ function aba(nome) {
     if (nome === ABA_FUNC) sh.getRange('E:E').setNumberFormat('@');
     if (nome === ABA_REG) sh.getRange('E:F').setNumberFormat('@');
     if (nome === ABA_HIST) sh.getRange('A:H').setNumberFormat('@');
+    if (nome === 'Escalas') sh.getRange('C:G').setNumberFormat('@');
     if (nome === ABA_CFG) {
       sh.getRange('B:B').setNumberFormat('@');
       sh.appendRow(['admin_pin', ADMIN_PIN_PADRAO]);
@@ -291,6 +297,11 @@ function salvarNomeEmpresa(req) {
 function salvarOpcoes(req) {
   gravarConfig('exigir_foto', req.exigirFoto ? 'Sim' : 'Não');
   gravarConfig('exigir_gps', req.exigirGps ? 'Sim' : 'Não');
+  if (req.tolerancia !== undefined && req.tolerancia !== null && req.tolerancia !== '') {
+    const t = Math.round(Number(req.tolerancia));
+    if (isNaN(t) || t < 0 || t > 60) throw new Error('Tolerância deve ser de 0 a 60 minutos');
+    gravarConfig('tolerancia_min', String(t));
+  }
   return info();
 }
 
@@ -511,8 +522,12 @@ function meuPonto(req) {
     .map(r => ({ id: r.id, tipo: r.tipo, momento: r.momento, editado: r.editado, obs: r.obs,
       lat: r.lat, lng: r.lng, precisao: r.precisao, temFoto: !!r.foto, autenticacao: codigoAutenticacao(r, segredo) }))
     .sort((a, b) => a.momento - b.momento);
+  const hoje = new Date(), ini = dia_(new Date(hoje.getFullYear(), hoje.getMonth() - 3, 1).getTime()),
+    fimE = dia_(new Date(hoje.getFullYear(), hoje.getMonth() + 3, 0).getTime());
+  const escala = lerEscalas_(f.id).filter(d => d.dia >= ini && d.dia <= fimE);
   return { nome: f.nome, matricula: f.matricula, cargo: f.cargo, celular: f.celular,
-    empresa: lerConfig('nome_empresa', NOME_PADRAO), registros: registros };
+    empresa: lerConfig('nome_empresa', NOME_PADRAO), registros: registros, escala: escala,
+    tolerancia: Number(lerConfig('tolerancia_min', '10')) || 0 };
 }
 
 // ------------------------------------------------------------------ Comprovante de ponto
@@ -1180,4 +1195,57 @@ function manutencaoHistorico(req) {
     id: Number(l[0]), quando: String(l[1]), equipamentoId: Number(l[2]), equipamento: String(l[3]),
     problema: String(l[4]), foto: String(l[5] || ''), informadoPor: String(l[6] || ''), momento: Number(l[7]) || 0,
   })).filter(o => !eid || o.equipamentoId === eid).sort((a, b) => b.momento - a.momento) };
+}
+
+// ------------------------------------------------------------------ Escala mensal
+
+function hora_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm');
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+}
+function diaTexto_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v || '').slice(0, 10);
+}
+
+function lerEscalas_(funcionarioId) {
+  return linhas('Escalas').filter(l => Number(l[0]) === Number(funcionarioId)).map(l => ({
+    dia: diaTexto_(l[2]), e1: hora_(l[3]), s1: hora_(l[4]), e2: hora_(l[5]), s2: hora_(l[6]),
+  })).sort((a, b) => a.dia.localeCompare(b.dia));
+}
+
+function escalaMes(req) {
+  const mes = String(req.mes || '');
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mês inválido');
+  return { dias: lerEscalas_(req.funcionarioId).filter(d => d.dia.slice(0, 7) === mes) };
+}
+
+/** Substitui a escala do funcionário no mês informado. */
+function salvarEscala(req) {
+  const mes = String(req.mes || '');
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mês inválido');
+  const f = listarFuncionarios().find(x => x.id === Number(req.funcionarioId));
+  if (!f) throw new Error('Funcionário não encontrado');
+  const horaOk = h => !h || /^\d{2}:\d{2}$/.test(h);
+  const dias = (req.dias || []).map(d => ({ dia: String(d.dia), e1: hora_(d.e1), s1: hora_(d.s1), e2: hora_(d.e2), s2: hora_(d.s2) }));
+  dias.forEach(d => {
+    if (d.dia.slice(0, 7) !== mes) throw new Error('Dia fora do mês: ' + d.dia);
+    if (!d.e1 || !d.s1) throw new Error('Informe entrada e saída do dia ' + d.dia.slice(8) + '/' + d.dia.slice(5, 7));
+    if ((d.e2 && !d.s2) || (!d.e2 && d.s2)) throw new Error('Complete o 2º período do dia ' + d.dia.slice(8) + '/' + d.dia.slice(5, 7));
+    if (![d.e1, d.s1, d.e2, d.s2].every(horaOk)) throw new Error('Horário inválido no dia ' + d.dia);
+  });
+  return comTrava(() => {
+    const sh = aba('Escalas');
+    const dados = linhas('Escalas');
+    for (let i = dados.length - 1; i >= 0; i--) {
+      if (Number(dados[i][0]) === f.id && diaTexto_(dados[i][2]).slice(0, 7) === mes) sh.deleteRow(i + 2);
+    }
+    if (dias.length) {
+      const novas = dias.map(d => [f.id, f.nome, d.dia, d.e1, d.s1, d.e2, d.s2]);
+      sh.getRange(sh.getLastRow() + 1, 1, novas.length, 7).setValues(novas);
+    }
+    return { dias: dias.length };
+  });
 }

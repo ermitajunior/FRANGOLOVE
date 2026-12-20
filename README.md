@@ -121,3 +121,11 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 ## Privacidade e aspectos legais
 - As fotos e a localização dos funcionários são dados pessoais (LGPD). Informe a equipe sobre a coleta e a finalidade, que é o controle de jornada.
 - Para usar como ponto eletrônico oficial, confira as exigências da Portaria MTP nº 671/2021 (REP-P) com um contador ou advogado trabalhista.
+
+
+## Escala dos funcionários (Ponto → Administrador → Escala)
+- Escolha o funcionário e o mês, defina o horário padrão (1 ou 2 períodos) e toque nos dias de trabalho; dias sem marcação são folga. Toque num dia marcado para mudar o horário daquele dia.
+- **Salvar escala** grava na aba `Escalas` da planilha (substitui a escala daquele mês). **Enviar no WhatsApp** manda a escala para o celular do funcionário.
+- O comparativo mostra, dia a dia, cumprido, atraso, saída antecipada, falta, horas extras e dias trabalhados fora da escala.
+- A tolerância (padrão 10 min) fica em Configurações.
+- No **Meu Ponto**, o funcionário vê a escala do mês anterior, atual e seguinte, com os mesmos indicadores, e pode enviá-la no WhatsApp.
