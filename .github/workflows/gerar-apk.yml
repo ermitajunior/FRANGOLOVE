@@ -52,6 +52,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk FRANGOLOVE.apk
+          # Cópia com o nome antigo: os apps instalados até a versão 5 procuram este arquivo ao atualizar
+          cp FRANGOLOVE.apk Ponto-FRANGOLOVE.apk
 
       - name: Guardar o APK nesta execução
         uses: actions/upload-artifact@v4
@@ -63,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ github.run_number }}" FRANGOLOVE.apk \
+          gh release create "v${{ github.run_number }}" FRANGOLOVE.apk Ponto-FRANGOLOVE.apk \
             --title "FRANGOLOVE — versão ${{ github.run_number }}" \
-            --notes "APK gerado automaticamente. Baixe o arquivo FRANGOLOVE.apk abaixo e instale no aparelho." \
+            --notes "APK gerado automaticamente. Baixe o arquivo FRANGOLOVE.apk abaixo e instale no aparelho. (Ponto-FRANGOLOVE.apk é o mesmo arquivo, mantido para os apps antigos conseguirem atualizar.)" \
             --latest

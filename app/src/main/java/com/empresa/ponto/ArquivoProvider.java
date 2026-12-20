@@ -18,8 +18,6 @@ import java.io.FileNotFoundException;
  */
 public class ArquivoProvider extends ContentProvider {
 
-    public static final String AUTORIDADE = "com.empresa.ponto.arquivos";
-
     public static File pasta(android.content.Context ctx) {
         File dir = new File(ctx.getCacheDir(), "compartilhar");
         if (!dir.exists()) {
@@ -28,8 +26,9 @@ public class ArquivoProvider extends ContentProvider {
         return dir;
     }
 
-    public static Uri uriPara(File arquivo) {
-        return Uri.parse("content://" + AUTORIDADE + "/" + Uri.encode(arquivo.getName()));
+    /** Endereço content:// do arquivo (a autoridade é "<id do app>.arquivos", definida no AndroidManifest). */
+    public static Uri uriPara(android.content.Context ctx, File arquivo) {
+        return Uri.parse("content://" + ctx.getPackageName() + ".arquivos/" + Uri.encode(arquivo.getName()));
     }
 
     private File arquivoDe(Uri uri) throws FileNotFoundException {
@@ -62,6 +61,9 @@ public class ArquivoProvider extends ContentProvider {
         }
         if (nome.endsWith(".jpg") || nome.endsWith(".jpeg")) {
             return "image/jpeg";
+        }
+        if (nome.endsWith(".apk")) {
+            return "application/vnd.android.package-archive";
         }
         if (nome.endsWith(".csv")) {
             return "text/csv";

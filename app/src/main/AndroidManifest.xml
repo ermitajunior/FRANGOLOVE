@@ -5,6 +5,14 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Baixar e instalar atualizações pelo próprio app / remover a versão antiga -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- Para identificar se a versão antiga (com.empresa.ponto) ainda está instalada -->
+    <queries>
+        <package android:name="com.empresa.ponto" />
+    </queries>
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
@@ -31,7 +39,7 @@
         <!-- Entrega os arquivos compartilhados (PDF/JPEG) para WhatsApp, e-mail etc. -->
         <provider
             android:name=".ArquivoProvider"
-            android:authorities="com.empresa.ponto.arquivos"
+            android:authorities="${applicationId}.arquivos"
             android:exported="false"
             android:grantUriPermissions="true" />
 

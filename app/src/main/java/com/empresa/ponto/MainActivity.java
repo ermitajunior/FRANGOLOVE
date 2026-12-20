@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
@@ -48,6 +49,12 @@ public class MainActivity extends Activity {
     private static final int REQ_SALVAR = 1;
     private static final int REQ_PERMISSOES = 2;
 
+    /** Pacote usado pelas primeiras versões do app (antes da troca para com.frangolove.ponto). */
+    private static final String PACOTE_ANTIGO = "com.empresa.ponto";
+
+    private String linkAtualizacaoPendente;
+    private int versaoAtualizacaoPendente;
+
     private WebView web;
     private String siteUrl;
 
@@ -84,6 +91,62 @@ public class MainActivity extends Activity {
             web.loadUrl(siteUrl);
         }
         verificarNovaVersao();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        verificarAppAntigo();
+        // Voltou da tela "permitir instalar apps": continua a atualização
+        if (linkAtualizacaoPendente != null && podeInstalar()) {
+            String link = linkAtualizacaoPendente;
+            linkAtualizacaoPendente = null;
+            baixarEInstalar(link, versaoAtualizacaoPendente);
+        }
+    }
+
+    // ------------------------------------------------------------------ App antigo instalado
+
+    private boolean appAntigoInstalado() {
+        if (getPackageName().equals(PACOTE_ANTIGO)) {
+            return false;
+        }
+        try {
+            getPackageManager().getPackageInfo(PACOTE_ANTIGO, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private AlertDialog dialogoAppAntigo;
+
+    /** Se o app antigo ainda estiver instalado, pede para removê-lo (os dados ficam na planilha). */
+    private void verificarAppAntigo() {
+        if (!appAntigoInstalado() || isFinishing() || (dialogoAppAntigo != null && dialogoAppAntigo.isShowing())) {
+            return;
+        }
+        dialogoAppAntigo = new AlertDialog.Builder(this)
+                .setTitle("Remover a versão antiga")
+                .setMessage("A versão antiga do app Frango Love ainda está instalada neste aparelho.\n\n"
+                        + "Toque em Remover e confirme. Nenhum dado é perdido: os registros ficam na planilha do Google.")
+                .setPositiveButton("Remover app antigo", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + PACOTE_ANTIGO)));
+                    } catch (Exception e) {
+                        abrirConfiguracoesDoApp(PACOTE_ANTIGO);
+                    }
+                })
+                .setNegativeButton("Depois", null)
+                .show();
+    }
+
+    private void abrirConfiguracoesDoApp(String pacote) {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pacote)));
+        } catch (Exception ignorado) {
+            // sem tela de configurações
+        }
     }
 
     // ------------------------------------------------------------------ Navegação
@@ -257,7 +320,7 @@ public class MainActivity extends Activity {
             try (FileOutputStream saida = new FileOutputStream(arquivo)) {
                 saida.write(dados);
             }
-            Uri uri = ArquivoProvider.uriPara(arquivo);
+            Uri uri = ArquivoProvider.uriPara(this, arquivo);
             Intent envio = new Intent(Intent.ACTION_SEND);
             envio.setType(tipo);
             envio.putExtra(Intent.EXTRA_STREAM, uri);
@@ -373,9 +436,118 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Nova versão do app")
                 .setMessage("A versão " + versao + " do Frango Love está disponível (instalada: "
-                        + versaoInstalada() + ").\n\nToque em Atualizar, aguarde o download e abra o arquivo para instalar.")
-                .setPositiveButton("Atualizar", (d, w) -> abrirNoNavegador(link))
+                        + versaoInstalada() + ").\n\nToque em Atualizar: o app baixa a versão nova e o Android "
+                        + "pergunta se deseja substituir o app atual.")
+                .setPositiveButton("Atualizar", (d, w) -> baixarEInstalar(link, versao))
                 .setNegativeButton("Depois", null)
                 .show();
+    }
+
+    // ------------------------------------------------------------------ Baixar e instalar dentro do app
+
+    private boolean podeInstalar() {
+        return getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void baixarEInstalar(final String link, final int versao) {
+        if (!podeInstalar()) {
+            // Primeira vez: o Android exige permitir que este app instale atualizações
+            linkAtualizacaoPendente = link;
+            versaoAtualizacaoPendente = versao;
+            new AlertDialog.Builder(this)
+                    .setTitle("Permitir atualizações")
+                    .setMessage("Na próxima tela, ative \"Permitir desta fonte\" para o Frango Love e volte. "
+                            + "Isso só é pedido uma vez.")
+                    .setPositiveButton("Continuar", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) {
+                            abrirNoNavegador(link);
+                        }
+                    })
+                    .setNegativeButton("Cancelar", (d, w) -> linkAtualizacaoPendente = null)
+                    .show();
+            return;
+        }
+
+        final AlertDialog progresso = new AlertDialog.Builder(this)
+                .setTitle("Atualizando para a versão " + versao)
+                .setMessage("Baixando…")
+                .setCancelable(false)
+                .show();
+
+        new Thread(() -> {
+            HttpURLConnection con = null;
+            try {
+                File destino = new File(ArquivoProvider.pasta(this), "FRANGOLOVE-atualizacao.apk");
+                String endereco = link;
+                // Segue os redirecionamentos do GitHub manualmente (podem trocar de servidor)
+                for (int i = 0; i < 6; i++) {
+                    con = (HttpURLConnection) new URL(endereco).openConnection();
+                    con.setInstanceFollowRedirects(false);
+                    con.setConnectTimeout(15000);
+                    con.setReadTimeout(30000);
+                    int codigo = con.getResponseCode();
+                    if (codigo >= 300 && codigo < 400 && con.getHeaderField("Location") != null) {
+                        endereco = new URL(new URL(endereco), con.getHeaderField("Location")).toString();
+                        con.disconnect();
+                        continue;
+                    }
+                    if (codigo != 200) {
+                        throw new Exception("o servidor respondeu " + codigo);
+                    }
+                    break;
+                }
+                final long total = con.getContentLengthLong();
+                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(destino)) {
+                    byte[] b = new byte[16384];
+                    long lidos = 0;
+                    int n;
+                    int ultimoPct = -1;
+                    while ((n = in.read(b)) > 0) {
+                        out.write(b, 0, n);
+                        lidos += n;
+                        if (total > 0) {
+                            final int pct = (int) (lidos * 100 / total);
+                            if (pct != ultimoPct) {
+                                ultimoPct = pct;
+                                runOnUiThread(() -> progresso.setMessage("Baixando… " + pct + "%"));
+                            }
+                        }
+                    }
+                }
+                runOnUiThread(() -> {
+                    progresso.dismiss();
+                    abrirInstalador(destino);
+                });
+            } catch (Exception e) {
+                final String erro = e.getMessage();
+                runOnUiThread(() -> {
+                    progresso.dismiss();
+                    new AlertDialog.Builder(this)
+                            .setTitle("Não foi possível baixar")
+                            .setMessage("Erro: " + erro + "\n\nVerifique a internet e tente de novo, ou baixe pelo navegador.")
+                            .setPositiveButton("Baixar pelo navegador", (d, w) -> abrirNoNavegador(link))
+                            .setNegativeButton("Fechar", null)
+                            .show();
+                });
+            } finally {
+                if (con != null) {
+                    con.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private void abrirInstalador(File apk) {
+        try {
+            Intent instalar = new Intent(Intent.ACTION_VIEW);
+            instalar.setDataAndType(ArquivoProvider.uriPara(this, apk), "application/vnd.android.package-archive");
+            instalar.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(instalar);
+        } catch (Exception e) {
+            web.evaluateJavascript("aviso('Não foi possível abrir o instalador')", null);
+        }
     }
 }

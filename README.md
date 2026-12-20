@@ -32,15 +32,18 @@ Toda **inclusão manual, correção ou exclusão** de batida pede um **motivo (o
 
 ## Atualização automática
 - **Site:** qualquer alteração na pasta `docs/` entra no ar sozinha em poucos minutos. O site confere a cada 10 minutos se mudou e recarrega quando ninguém está usando. O app sempre abre a versão mais nova.
-- **APK:** qualquer alteração na pasta `app/` faz o GitHub gerar e publicar uma versão nova em **Releases**. Ao abrir, o app confere se existe versão mais nova e mostra **"Nova versão do app → Atualizar"**. O Android pede um toque para instalar.
+- **APK:** qualquer alteração na pasta `app/` faz o GitHub gerar e publicar uma versão nova em **Releases**. Ao abrir, o app confere se existe versão mais nova e mostra **"Nova versão do app → Atualizar"**. O app **baixa a atualização sozinho** e o Android pergunta se deseja **substituir** o app atual. Na primeira vez, o Android pede para "Permitir desta fonte".
 - Link fixo da última versão do APK: https://github.com/ermitajunior/FRANGOLOVE/releases/latest/download/FRANGOLOVE.apk
 
-### Chave de assinatura (necessária para atualizar sem desinstalar)
-O Android só instala uma versão nova **por cima** da antiga se as duas tiverem a mesma assinatura. Por segurança, a chave **não fica no repositório**: ela fica guardada como *segredo* do GitHub, em **Settings → Secrets and variables → Actions**:
-- `ASSINATURA_BASE64`: o arquivo da chave (keystore, alias `ponto`) convertido em base64
+### Versão antiga instalada
+As primeiras versões usavam o identificador `com.empresa.ponto`. A partir da versão 6, o app usa `com.frangolove.ponto` e **identifica sozinho a versão antiga**, pedindo para removê-la ("Remover app antigo"). Nenhum dado é perdido, porque os registros ficam na planilha.
+
+### Chave de assinatura (para atualizar sem desinstalar)
+O Android só **substitui** um app por uma versão nova se as duas tiverem a mesma assinatura. A chave fica guardada como *segredo* do GitHub, nunca no repositório, em **Settings → Secrets and variables → Actions**:
+- `ASSINATURA_BASE64`: a chave (keystore, alias `ponto`) convertida em base64
 - `ASSINATURA_SENHA`: a senha da chave
 
-Sem esses segredos, o APK é gerado mesmo assim, mas com uma assinatura temporária. Nesse caso, para atualizar, é preciso desinstalar o app antes de instalar o novo.
+Guarde uma cópia da chave em local seguro: sem ela, não é possível publicar atualizações que instalem por cima.
 
 ## Atualizar o código da planilha
 Sempre que o arquivo `apps-script/Codigo.gs` mudar:

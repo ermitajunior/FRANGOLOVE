@@ -17,7 +17,9 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.empresa.ponto"
+        // Identificador novo: permite instalar ao lado da versão antiga (com.empresa.ponto),
+        // que o próprio app identifica e pede para remover.
+        applicationId "com.frangolove.ponto"
         minSdk 26          // Android 8.0 ou superior
         targetSdk 34
         versionCode numeroVersao
