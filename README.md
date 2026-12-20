@@ -50,14 +50,27 @@ Sempre que o arquivo `apps-script/Codigo.gs` mudar:
 Planilhas criadas com a versão anterior são atualizadas sozinhas: as colunas novas são adicionadas ao cabeçalho e os registros antigos continuam valendo.
 
 ## Tela inicial e novos ícones
-A tela inicial mostra o logo e o ícone **Ponto**. Ao tocar nele, abrem os ícones do ponto: Bater Ponto, **Meu Ponto**, Funcionários, Registros, Horas Trabalhadas, Exportar e Configurações.
+```
+Tela inicial
+└── Ponto
+    ├── Bater Ponto
+    ├── Meu Ponto            (funcionário consulta os próprios pontos — somente leitura)
+    └── Administrador        (pede a senha do administrador)
+        ├── Funcionários
+        ├── Registros
+        ├── Horas Trabalhadas
+        ├── Exportar
+        └── Configurações
+```
+**Meu Ponto:** o funcionário entra com o próprio código de entrada e vê, **sem poder alterar nada**, as horas do mês, do mês passado, o total acumulado, os meses e os dias trabalhados com cada batida e os motivos de ajustes. Ao sair, os dados somem e o código é pedido de novo.
 
-**Meu Ponto** é a consulta do funcionário: ele entra com o próprio código de entrada e vê, **sem poder alterar nada**, as horas do mês, do mês passado, o total acumulado, os meses e os dias trabalhados com cada batida. Ao sair da tela, os dados somem e o código é pedido de novo.
-Para colocar outro ícone na tela inicial, acrescente uma linha na lista `MODULOS` do `docs/index.html` e crie a `<section id="tela-...">` dele. Os ícones de dentro do Ponto ficam na lista `MENU`.
+**Administrador:** ao sair da área do administrador (voltar até o menu do Ponto ou tocar em "Sair da área do administrador"), a senha é pedida de novo. Assim ninguém fica logado no tablet compartilhado.
+
+No `docs/index.html`, as listas `MODULOS` (tela inicial), `MENU` (dentro do Ponto) e `ADMIN_MENU` (dentro do Administrador) definem os ícones. Para criar um ícone novo, acrescente uma linha na lista certa e crie a `<section id="tela-...">` dele.
 
 ## Primeiro uso
-1. Abra o site, entre em **Configurações** com o PIN **1234** e troque o PIN do administrador.
-2. Cadastre os funcionários em **Funcionários**. Cada um precisa de um código de entrada (PIN) de 4 a 11 números — pode ser o CPF, por exemplo.
+1. Abra o site, entre em **Ponto → Administrador** com o PIN **1234**, abra **Configurações** e troque o PIN do administrador.
+2. Cadastre os funcionários em **Administrador → Funcionários**. Cada um precisa de um código de entrada (PIN) de 4 a 11 números — pode ser o CPF, por exemplo.
 3. No tablet ou celular do ponto, instale o APK e **permita câmera e localização** quando o Android pedir. Deixe a localização do aparelho ligada.
 
 ## Estrutura

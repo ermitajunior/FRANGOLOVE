@@ -206,6 +206,14 @@
     </div>
   </section>
 
+  <!-- ÁREA DO ADMINISTRADOR (protegida pela senha do administrador) -->
+  <section id="tela-adminmenu" class="oculto">
+    <p class="dica" style="text-align:center">🔒 Área do administrador. Ao sair desta área, a senha é pedida de novo.</p>
+    <div id="gradeAdmin" class="grade"></div>
+    <p></p>
+    <button class="btn perigo largo" id="btnSairAdminMenu">Sair da área do administrador</button>
+  </section>
+
   <!-- MENU DO PONTO (aberto pelo ícone "Ponto" da tela inicial) -->
   <section id="tela-pontomenu" class="oculto">
     <div id="gradePonto" class="grade"></div>
@@ -327,6 +335,7 @@ const ICONES = {
   registros: "M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z",
   horas: "M19,3H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM9,17H7v-7h2v7zM13,17h-2V7h2v10zM17,17h-2v-4h2v4z",
   exportar: "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z",
+  admin: "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM12,11.99h7c-0.53,4.12 -3.28,7.79 -7,8.94V12H5V6.3l7,-3.11v8.8z",
   pessoa: "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,5c1.66,0 3,1.34 3,3s-1.34,3 -3,3 -3,-1.34 -3,-3 1.34,-3 3,-3zM12,19.2c-2.5,0 -4.71,-1.28 -6,-3.22 0.03,-1.99 4,-3.08 6,-3.08 1.99,0 5.97,1.09 6,3.08 -1.29,1.94 -3.5,3.22 -6,3.22z",
   config: "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
 };
@@ -341,13 +350,19 @@ const MODULOS = [
 const MENU = [
   { tela: "ponto",        titulo: "Bater Ponto",       cor: "#2E7D32", icone: "ponto",        admin: false, abrir: abrirPonto },
   { tela: "meuponto",     titulo: "Meu Ponto",         cor: "#FB8C00", icone: "pessoa",       admin: false, abrir: abrirMeuPonto },
+  { tela: "adminmenu",    titulo: "Administrador",     cor: "#37474F", icone: "admin",        admin: true,  abrir: () => {} },
+];
+
+// Ícones que aparecem DENTRO do "Administrador" (exigem a senha do administrador).
+const ADMIN_MENU = [
   { tela: "funcionarios", titulo: "Funcionários",      cor: "#1565C0", icone: "funcionarios", admin: true,  abrir: carregarFuncionarios },
   { tela: "registros",    titulo: "Registros",         cor: "#6A1B9A", icone: "registros",    admin: true,  abrir: abrirRegistros },
   { tela: "horas",        titulo: "Horas Trabalhadas", cor: "#EF6C00", icone: "horas",        admin: true,  abrir: abrirHoras },
   { tela: "exportar",     titulo: "Exportar",          cor: "#00838F", icone: "exportar",     admin: true,  abrir: abrirExportar },
   { tela: "config",       titulo: "Configurações",     cor: "#546E7A", icone: "config",       admin: true,  abrir: abrirConfig },
 ];
-const TELAS = MODULOS.concat(MENU);
+const TELAS = MODULOS.concat(MENU, ADMIN_MENU);
+const TELAS_ADMIN = ["adminmenu"].concat(ADMIN_MENU.map(m => m.tela));
 
 const $ = id => document.getElementById(id);
 const CFG = window.PONTO_CONFIG || {};
@@ -471,6 +486,8 @@ function rota() {
   $("barra").classList.toggle("oculto", nome === "inicio");
   if (telaAtual === "ponto" && nome !== "ponto") sairPonto();
   if (telaAtual === "meuponto" && nome !== "meuponto") sairMeuPonto();
+  // Saiu da área do administrador: encerra a sessão (no tablet compartilhado, ninguém fica logado)
+  if (TELAS_ADMIN.includes(telaAtual) && !TELAS_ADMIN.includes(nome) && adminPin()) setAdminPin("");
   telaAtual = nome;
   $("toast").classList.add("oculto");
   window.scrollTo(0, 0);
@@ -486,7 +503,7 @@ function rota() {
 window.addEventListener("hashchange", rota);
 $("btnVoltar").onclick = () => {
   if (history.length > 1) history.back();
-  else location.hash = MENU.some(m => m.tela === telaAtual) ? "pontomenu" : "";
+  else location.hash = ADMIN_MENU.some(m => m.tela === telaAtual) ? "adminmenu" : MENU.some(m => m.tela === telaAtual) ? "pontomenu" : "";
 };
 
 // ================================================================ Início
@@ -1202,7 +1219,8 @@ $("btnCfgUrl").onclick = () => {
   try { v ? localStorage.setItem("ponto_script_url", v) : localStorage.removeItem("ponto_script_url"); } catch (e) {}
   aviso(v ? "Endereço salvo neste aparelho" : "Usando o endereço do config.js");
 };
-$("btnSairAdmin").onclick = () => { setAdminPin(""); location.hash = ""; aviso("Você saiu do modo administrador"); };
+$("btnSairAdmin").onclick = () => { setAdminPin(""); location.hash = "pontomenu"; aviso("Você saiu da área do administrador"); };
+$("btnSairAdminMenu").onclick = () => { setAdminPin(""); location.hash = "pontomenu"; aviso("Você saiu da área do administrador"); };
 
 // Opções de foto e GPS
 async function carregarOpcoesConfig() {
@@ -1245,6 +1263,7 @@ setInterval(verificarAtualizacao, 10 * 60 * 1000);
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
 montarGrade("grade", MODULOS);
 montarGrade("gradePonto", MENU);
+montarGrade("gradeAdmin", ADMIN_MENU);
 montarTeclado();
 rota();
 </script>
