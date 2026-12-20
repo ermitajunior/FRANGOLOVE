@@ -18,8 +18,9 @@ function periodosDia(d) {
   });
   return p;
 }
-const textoTurno = d => d.e1 + "–" + d.s1 + (d.e2 ? " / " + d.e2 + "–" + d.s2 : "");
-const minutosPrevistos = d => periodosDia(d).reduce((t, p) => t + p[1] - p[0], 0);
+const textoIntervalo = m => m >= 60 ? Math.floor(m / 60) + "h" + (m % 60 ? dois(m % 60) : "") : m + " min";
+const textoTurno = d => d.e1 + "–" + d.s1 + (d.e2 ? " / " + d.e2 + "–" + d.s2 : "") + (Number(d.int) ? " (intervalo " + textoIntervalo(Number(d.int)) + ")" : "");
+const minutosPrevistos = d => Math.max(0, periodosDia(d).reduce((t, p) => t + p[1] - p[0], 0) - (Number(d.int) || 0));
 
 /** Pares entrada→saída por dia (minutos desde a meia-noite do dia da entrada; saída pode passar de 1440). */
 function paresPorDia(registros) {
@@ -45,7 +46,7 @@ function compararDia(dia, prevista, pares, tol) {
   const agora = new Date(), hoje = diaChave(agora.getTime());
   const base = inputParaData(dia).getTime(), agoraMin = (agora.getTime() - base) / 60000;
   const futuro = dia > hoje, ehHoje = dia === hoje;
-  const r = { dia: dia, prevista: prevista, previstoMin: plano.reduce((t, p) => t + p[1] - p[0], 0),
+  const r = { dia: dia, prevista: prevista, previstoMin: prevista ? minutosPrevistos(prevista) : 0, intervaloFeito: null, intervaloCurto: 0,
     trabalhadoMin: real.reduce((t, p) => t + (p[1] !== null ? p[1] - p[0] : 0), 0),
     atraso: 0, antecipada: 0, extra: 0, falta: false, periodoFaltando: 0, foraEscala: !plano.length, previsto: false, emAndamento: false, semSaida: real.some(p => p[1] === null) };
   if (!plano.length) { r.extra = r.trabalhadoMin; return r; }
@@ -53,13 +54,30 @@ function compararDia(dia, prevista, pares, tol) {
     if (futuro || (ehHoje && agoraMin < plano[0][0] + tol)) r.previsto = true; else r.falta = true;
     return r;
   }
+  // cada batida vai para o período da escala mais próximo; várias batidas no mesmo período = pausa/intervalo
+  const grupos = plano.map(() => []);
+  real.forEach(x => {
+    let k = 0;
+    for (let i = 1; i < plano.length; i++) if (x[0] >= (plano[i - 1][1] + plano[i][0]) / 2) k = i;
+    grupos[k].push(x);
+  });
+  const intPrev = Number(prevista.int) || 0;
+  let pausas = 0, temPausa = false;
+  grupos.forEach(g => { for (let i = 1; i < g.length; i++) if (g[i - 1][1] !== null) { pausas += g[i][0] - g[i - 1][1]; temPausa = true; } });
+  if (plano.length > 1) grupos.forEach((g, k) => { if (k && g.length && grupos[k - 1].length) { const fimAnt = grupos[k - 1][grupos[k - 1].length - 1][1]; if (fimAnt !== null) { pausas += g[0][0] - fimAnt; temPausa = true; } } });
+  if (temPausa) r.intervaloFeito = pausas;
   plano.forEach((p, k) => {
-    const x = real[k];
+    const g = grupos[k];
+    const x = g.length ? [g[0][0], g[g.length - 1][1]] : null;
     if (!x) { if (!(ehHoje && agoraMin < p[1])) r.periodoFaltando++; else r.emAndamento = true; return; }
     if (x[0] > p[0] + tol) r.atraso += x[0] - p[0];
     if (x[1] === null) { if (ehHoje && agoraMin < p[1] + 60) r.emAndamento = true; return; }
     if (x[1] < p[1] - tol) r.antecipada += p[1] - x[1];
   });
+  if (intPrev && !r.emAndamento && real.every(x => x[1] !== null)) {
+    const feito = r.intervaloFeito || 0;
+    if (feito < intPrev - tol) r.intervaloCurto = intPrev - feito;
+  }
   const sobra = r.trabalhadoMin - r.previstoMin;
   if (!r.emAndamento && sobra > tol) r.extra = sobra;
   return r;
@@ -75,7 +93,7 @@ function comparativoMes(mes, escalaDias, registros, tol) {
     const c = compararDia(dia, prevPorDia[dia], pares[dia], tol);
     if (c) dias.push(c);
   }
-  const t = { previstos: escalaDias.length, cumpridos: 0, faltas: 0, atrasos: 0, atrasoMin: 0, antecipadas: 0, antecipadaMin: 0, extraMin: 0, foraEscala: 0, previstoMin: 0, trabalhadoMin: 0 };
+  const t = { previstos: escalaDias.length, cumpridos: 0, faltas: 0, atrasos: 0, atrasoMin: 0, antecipadas: 0, antecipadaMin: 0, extraMin: 0, foraEscala: 0, previstoMin: 0, trabalhadoMin: 0, intervalosCurtos: 0 };
   dias.forEach(c => {
     t.previstoMin += c.previstoMin; t.trabalhadoMin += c.trabalhadoMin;
     if (c.falta) t.faltas++;
@@ -83,7 +101,8 @@ function comparativoMes(mes, escalaDias, registros, tol) {
     if (c.antecipada) { t.antecipadas++; t.antecipadaMin += c.antecipada; }
     t.extraMin += c.extra;
     if (c.foraEscala) t.foraEscala++;
-    if (!c.foraEscala && !c.falta && !c.previsto && !c.emAndamento && !c.atraso && !c.antecipada && !c.periodoFaltando) t.cumpridos++;
+    if (!c.foraEscala && !c.falta && !c.previsto && !c.emAndamento && !c.atraso && !c.antecipada && !c.periodoFaltando && !c.intervaloCurto) t.cumpridos++;
+    if (c.intervaloCurto) t.intervalosCurtos++;
   });
   return { dias: dias, totais: t };
 }
@@ -97,6 +116,7 @@ function chipsDia(c) {
   if (c.antecipada) ch.push('<span class="esc-chip c-aviso">↩ Saída antecipada ' + textoMin(c.antecipada) + "</span>");
   if (c.periodoFaltando) ch.push('<span class="esc-chip c-ruim">⚠ ' + c.periodoFaltando + " período(s) sem registro</span>");
   if (c.semSaida && !c.emAndamento) ch.push('<span class="esc-chip c-aviso">⚠ Sem saída</span>');
+  if (c.intervaloCurto) ch.push('<span class="esc-chip c-aviso">☕ Intervalo ' + (c.intervaloFeito ? "de " + textoMin(c.intervaloFeito) : "não registrado") + " (previsto " + textoIntervalo(Number(c.prevista.int)) + ")</span>");
   if (c.foraEscala) ch.push('<span class="esc-chip c-extra">📌 Fora da escala</span>');
   if (c.extra) ch.push('<span class="esc-chip c-extra">➕ Extra ' + textoMin(c.extra) + "</span>");
   if (!ch.length) ch.push('<span class="esc-chip c-ok">✅ Cumprido</span>');
@@ -111,7 +131,7 @@ function htmlTotais(t) {
     '<div class="' + (t.antecipadas ? "t-aviso" : "") + '"><strong>' + t.antecipadas + "</strong><span>↩ saídas antes" + (t.antecipadaMin ? " (" + textoMin(t.antecipadaMin) + ")" : "") + "</span></div>" +
     '<div class="t-extra"><strong>' + (t.extraMin ? textoMin(t.extraMin) : "0") + "</strong><span>➕ horas extras</span></div>" +
     "</div>" +
-    '<p class="dica" style="margin-top:4px">Previsto: ' + duracao(t.previstoMin * 60000) + " • Trabalhado: " + duracao(t.trabalhadoMin * 60000) + (t.foraEscala ? " • " + t.foraEscala + " dia(s) fora da escala" : "") + "</p>";
+    '<p class="dica" style="margin-top:4px">Previsto: ' + duracao(t.previstoMin * 60000) + " • Trabalhado: " + duracao(t.trabalhadoMin * 60000) + (t.foraEscala ? " • " + t.foraEscala + " dia(s) fora da escala" : "") + (t.intervalosCurtos ? " • ☕ " + t.intervalosCurtos + " intervalo(s) menor(es) que o previsto" : "") + "</p>";
 }
 function htmlListaComparativo(comp) {
   if (!comp.dias.length) return '<p class="vazio">Sem escala nem batidas neste mês.</p>';
@@ -164,13 +184,13 @@ async function carregarEscala() {
   $("escCalendario").innerHTML = '<p class="vazio">Carregando…</p>';
   try {
     const r = await api("escalaMes", { funcionarioId: fid, mes: mes });
-    escDias = {}; r.dias.forEach(d => { escDias[d.dia] = { e1: d.e1, s1: d.s1, e2: d.e2, s2: d.s2 }; });
+    escDias = {}; r.dias.forEach(d => { escDias[d.dia] = { e1: d.e1, s1: d.s1, e2: d.e2, s2: d.s2, int: Number(d.int) || 0 }; });
   } catch (e) { $("escCalendario").innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
   desenharCalendario();
   carregarComparativoAdmin();
 }
 function horarioPadrao() {
-  return { e1: $("escE1").value, s1: $("escS1").value, e2: $("escE2").value, s2: $("escS2").value };
+  return { e1: $("escE1").value, s1: $("escS1").value, e2: $("escE2").value, s2: $("escS2").value, int: lerIntervalo($("escInt").value) };
 }
 function desenharCalendario() {
   const mes = $("escMes").value, n = diasDoMes(mes), primeiro = inputParaData(mes + "-01").getDay();
@@ -180,16 +200,23 @@ function desenharCalendario() {
   for (let i = 1; i <= n; i++) {
     const dia = mes + "-" + dois(i), d = escDias[dia];
     html += '<button class="cal-dia' + (d ? " on" : "") + (dia === hoje ? " hoje" : "") + '" data-dia="' + dia + '"><b>' + i + "</b>" +
-      (d ? "<small>" + esc(d.e1 + "–" + d.s1) + (d.e2 ? "<br>" + esc(d.e2 + "–" + d.s2) : "") + "</small>" : "<small>folga</small>") + "</button>";
+      (d ? "<small>" + esc(d.e1 + "–" + d.s1) + (d.e2 ? "<br>" + esc(d.e2 + "–" + d.s2) : "") + (Number(d.int) ? "<br>☕" + textoIntervalo(Number(d.int)) : "") + "</small>" : "<small>folga</small>") + "</button>";
   }
   $("escCalendario").innerHTML = html + "</div>";
   const marcados = Object.keys(escDias).length;
   $("escResumoDias").textContent = marcados + " dia(s) de trabalho • " + (n - marcados) + " folga(s) • " + duracao(Object.values(escDias).reduce((t, d) => t + minutosPrevistos(d), 0) * 60000) + " previstas";
   document.querySelectorAll(".cal-dia").forEach(b => b.onclick = () => tocarDia(b.dataset.dia));
 }
+function lerIntervalo(v) {
+  v = String(v || "").trim(); if (!v) return 0;
+  const m = v.match(/^(\d{1,2}):(\d{2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(v) || 0);
+}
+const intervaloInput = m => m ? dois(Math.floor(m / 60)) + ":" + dois(m % 60) : "";
 function validarHorario(h) {
   if (!h.e1 || !h.s1) return "Preencha entrada e saída do 1º período";
   if ((h.e2 && !h.s2) || (!h.e2 && h.s2)) return "Complete o 2º período (entrada e saída) ou deixe os dois vazios";
+  const total = periodosDia(h).reduce((t, p) => t + p[1] - p[0], 0);
+  if (h.int < 0 || h.int >= total) return "O intervalo precisa ser menor que o horário do dia";
   return "";
 }
 function tocarDia(dia) {
@@ -201,11 +228,12 @@ function tocarDia(dia) {
   }
   modal("Dia " + diaExibir(dia) + " (" + DIAS_CURTOS[inputParaData(dia).getDay()] + ")",
     '<p class="dica">1º período</p><div class="linha"><div><label>Entrada</label><input type="time" id="mEscE1" value="' + d.e1 + '"></div><div><label>Saída</label><input type="time" id="mEscS1" value="' + d.s1 + '"></div></div>' +
-    '<p class="dica">2º período (opcional)</p><div class="linha"><div><label>Entrada</label><input type="time" id="mEscE2" value="' + (d.e2 || "") + '"></div><div><label>Saída</label><input type="time" id="mEscS2" value="' + (d.s2 || "") + '"></div></div>',
+    '<p class="dica">2º período (opcional)</p><div class="linha"><div><label>Entrada</label><input type="time" id="mEscE2" value="' + (d.e2 || "") + '"></div><div><label>Saída</label><input type="time" id="mEscS2" value="' + (d.s2 || "") + '"></div></div>' +
+    '<p class="dica">☕ Intervalo (horas:minutos, vazio = sem intervalo)</p><input type="time" id="mEscInt" value="' + intervaloInput(Number(d.int) || 0) + '" style="max-width:160px">',
     [{ texto: "Folga (desmarcar)", classe: "perigo", acao: () => { delete escDias[dia]; desenharCalendario(); } },
      { texto: "Cancelar" },
      { texto: "OK", classe: "principal", acao: () => {
-        const h = { e1: $("mEscE1").value, s1: $("mEscS1").value, e2: $("mEscE2").value, s2: $("mEscS2").value };
+        const h = { e1: $("mEscE1").value, s1: $("mEscS1").value, e2: $("mEscE2").value, s2: $("mEscS2").value, int: lerIntervalo($("mEscInt").value) };
         const erro = validarHorario(h); if (erro) throw new Error(erro);
         escDias[dia] = h; desenharCalendario();
      } }]);
@@ -287,8 +315,9 @@ function escalaNoMeuPonto(r) {
       <div class="painel">
         <strong>Horário padrão</strong>
         <p class="dica" style="margin:2px 0 8px">Toque num dia para marcar com este horário. Toque num dia marcado para mudar o horário ou deixar de folga.</p>
-        <div class="linha"><div><label>Entrada</label><input type="time" id="escE1" value="10:00"></div><div><label>Saída</label><input type="time" id="escS1" value="14:00"></div></div>
-        <div class="linha" style="margin-top:6px"><div><label>Entrada 2 (opcional)</label><input type="time" id="escE2" value="17:00"></div><div><label>Saída 2 (opcional)</label><input type="time" id="escS2" value="22:00"></div></div>
+        <div class="linha"><div><label>Entrada</label><input type="time" id="escE1" value="10:00"></div><div><label>Saída</label><input type="time" id="escS1" value="18:00"></div></div>
+        <div class="linha" style="margin-top:6px"><div><label>Entrada 2 (opcional)</label><input type="time" id="escE2" value=""></div><div><label>Saída 2 (opcional)</label><input type="time" id="escS2" value=""></div></div>
+        <div class="campo" style="margin-top:6px"><label>☕ Tempo de intervalo (horas:minutos)</label><input type="time" id="escInt" value="01:00" style="max-width:160px"></div>
         <div class="barra-acoes" style="margin-bottom:0">
           <button class="btn" data-esc-marcar="semana">Marcar seg a sáb</button>
           <button class="btn" data-esc-marcar="todos">Marcar todos</button>

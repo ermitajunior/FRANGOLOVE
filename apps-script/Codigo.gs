@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 14; // 14 = escala mensal dos funcionários (atrasos, faltas e horas extras)
+const VERSAO_CODIGO = 15; // 15 = tempo de intervalo na escala
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -43,7 +43,7 @@ const CABECALHOS = {
     'Latitude', 'Longitude', 'Precisão (m)', 'Foto', 'Observação'],
   Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
   Fotos: ['Registro ID', 'Miniatura'],
-  Escalas: ['Funcionário ID', 'Funcionário', 'Data', 'Entrada 1', 'Saída 1', 'Entrada 2', 'Saída 2'],
+  Escalas: ['Funcionário ID', 'Funcionário', 'Data', 'Entrada 1', 'Saída 1', 'Entrada 2', 'Saída 2', 'Intervalo (min)'],
   Config: ['Chave', 'Valor'],
   Rotinas: ['ID', 'Tarefa', 'Período', 'Ativa', 'Criada em'],
   RotinasFeitas: ['ID', 'Dia', 'Rotina ID', 'Tarefa', 'Funcionário', 'Hora', 'Momento (ms)'],
@@ -1212,7 +1212,7 @@ function diaTexto_(v) {
 
 function lerEscalas_(funcionarioId) {
   return linhas('Escalas').filter(l => Number(l[0]) === Number(funcionarioId)).map(l => ({
-    dia: diaTexto_(l[2]), e1: hora_(l[3]), s1: hora_(l[4]), e2: hora_(l[5]), s2: hora_(l[6]),
+    dia: diaTexto_(l[2]), e1: hora_(l[3]), s1: hora_(l[4]), e2: hora_(l[5]), s2: hora_(l[6]), int: Number(l[7]) || 0,
   })).sort((a, b) => a.dia.localeCompare(b.dia));
 }
 
@@ -1229,12 +1229,13 @@ function salvarEscala(req) {
   const f = listarFuncionarios().find(x => x.id === Number(req.funcionarioId));
   if (!f) throw new Error('Funcionário não encontrado');
   const horaOk = h => !h || /^\d{2}:\d{2}$/.test(h);
-  const dias = (req.dias || []).map(d => ({ dia: String(d.dia), e1: hora_(d.e1), s1: hora_(d.s1), e2: hora_(d.e2), s2: hora_(d.s2) }));
+  const dias = (req.dias || []).map(d => ({ dia: String(d.dia), e1: hora_(d.e1), s1: hora_(d.s1), e2: hora_(d.e2), s2: hora_(d.s2), int: Math.round(Number(d.int) || 0) }));
   dias.forEach(d => {
     if (d.dia.slice(0, 7) !== mes) throw new Error('Dia fora do mês: ' + d.dia);
     if (!d.e1 || !d.s1) throw new Error('Informe entrada e saída do dia ' + d.dia.slice(8) + '/' + d.dia.slice(5, 7));
     if ((d.e2 && !d.s2) || (!d.e2 && d.s2)) throw new Error('Complete o 2º período do dia ' + d.dia.slice(8) + '/' + d.dia.slice(5, 7));
     if (![d.e1, d.s1, d.e2, d.s2].every(horaOk)) throw new Error('Horário inválido no dia ' + d.dia);
+    if (d.int < 0 || d.int > 600) throw new Error('Intervalo inválido no dia ' + d.dia);
   });
   return comTrava(() => {
     const sh = aba('Escalas');
@@ -1243,8 +1244,8 @@ function salvarEscala(req) {
       if (Number(dados[i][0]) === f.id && diaTexto_(dados[i][2]).slice(0, 7) === mes) sh.deleteRow(i + 2);
     }
     if (dias.length) {
-      const novas = dias.map(d => [f.id, f.nome, d.dia, d.e1, d.s1, d.e2, d.s2]);
-      sh.getRange(sh.getLastRow() + 1, 1, novas.length, 7).setValues(novas);
+      const novas = dias.map(d => [f.id, f.nome, d.dia, d.e1, d.s1, d.e2, d.s2, d.int || 0]);
+      sh.getRange(sh.getLastRow() + 1, 1, novas.length, 8).setValues(novas);
     }
     return { dias: dias.length };
   });
