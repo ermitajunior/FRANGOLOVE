@@ -334,7 +334,7 @@ registrarModulo({
     mensal: "M17,12h-5v5h5v-5zM16,1v2H8V1H6v2H5c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2h-1V1h-2zM19,19H5V8h14v11z",
     rotinas: "M22,5.18L10.59,16.6l-4.24,-4.24 1.41,-1.41 2.83,2.83 10,-10L22,5.18zM19.79,10.22C19.92,10.79 20,11.39 20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8c0,-4.42 3.58,-8 8,-8c1.58,0 3.04,0.46 4.28,1.25l1.44,-1.44C16.1,2.67 14.13,2 12,2C6.48,2 2,6.48 2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10c0,-1.19 -0.22,-2.33 -0.6,-3.39L19.79,10.22z",
   },
-  inicio: { tela: "rotinas", titulo: "Rotinas de Afazeres", cor: "#7B1FA2", icone: "rotinas", admin: false, abrir: () => {} },
+  inicio: { tela: "rotinas", titulo: "Tarefas", cor: "#7B1FA2", icone: "rotinas", admin: false, abrir: () => {} },
   telas: [
     { tela: "afazersemanal", titulo: "Afazer Semanal", cor: "#00897B", icone: "semanal", admin: false, abrir: () => abrirAfazer("Semanal"), pai: "rotinas" },
     { tela: "afazermensal", titulo: "Afazer Mensal", cor: "#3949AB", icone: "mensal", admin: false, abrir: () => abrirAfazer("Mensal"), pai: "rotinas" },

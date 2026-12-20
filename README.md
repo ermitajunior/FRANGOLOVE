@@ -65,7 +65,7 @@ Tela inicial
 ├── Ponto
 │   ├── Bater Ponto · Meu Ponto
 │   └── Administrador 🔒 (Funcionários, Registros, Horas, Exportar, Configurações)
-├── Rotinas de Afazeres
+├── Tarefas
 │   ├── Afazer Semanal             formulário ✅ Conferido / ❌ Não conferido por item e parte → WhatsApp
 │   ├── Afazer Mensal              idem (listas em docs/modulos/rotinas.js, constante AFAZERES)
 │   └── Controle 🔒                histórico: por formulário (quem fez, quando, resultado) e por tarefa
