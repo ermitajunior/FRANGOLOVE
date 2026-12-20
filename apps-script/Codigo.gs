@@ -26,7 +26,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 8; // 8 = correção de valores e conferência (check) do caixa pelo administrador
+const VERSAO_CODIGO = 9; // 9 = caixa: correção, conferência (check) e fechamento pelo administrador
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -128,6 +128,7 @@ const ACOES = {
   caixaHistorico: { admin: true, fn: caixaHistorico },
   caixaCorrigir: { admin: true, fn: caixaCorrigir },
   caixaConferir: { admin: true, fn: caixaConferir },
+  caixaFecharAdmin: { admin: true, fn: caixaFecharAdmin },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -960,6 +961,28 @@ function caixaConferir(req) {
     }
     sh.getRange(linha, 13, 1, 4).setValues([['Sim', valor, formatar(Date.now(), 'dd/MM/yyyy HH:mm'), obs]]);
     return { diferenca: Math.round((valor - c.valorFechamento) * 100) / 100 };
+  });
+}
+
+/** Administrador fecha um caixa que ficou aberto. */
+function caixaFecharAdmin(req) {
+  const valor = valorDinheiro_(req.valor);
+  return comTrava(() => {
+    const linha = linhaDoId('Caixa', req.id);
+    if (linha < 0) throw new Error('Caixa não encontrado');
+    const sh = aba('Caixa');
+    const c = lerCaixa_(sh.getRange(linha, 1, 1, CABECALHOS.Caixa.length).getValues()[0]);
+    if (c.status !== 'Aberto') throw new Error('Este caixa já está fechado');
+    const obs = texto_(req.obs, 450);
+    if (valor < c.valorAbertura && obs.length < 5) {
+      throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
+    }
+    const agora = Date.now();
+    const texto = '[Fechado pelo administrador]' + (obs ? ' ' + obs : '');
+    sh.getRange(linha, 7, 1, 6).setValues([[formatar(agora, 'dd/MM/yyyy HH:mm'), valor, texto, 'Fechado', c.aberturaMs, agora]]);
+    aba(ABA_HIST).appendRow([formatar(agora, 'dd/MM/yyyy HH:mm:ss'), 'Fechamento de caixa pelo administrador', 'Caixa ' + c.id,
+      c.funcionario, c.abertura, '', obs || '(sem observação)', 'Abertura ' + moedaTxt_(c.valorAbertura) + ' → fechamento ' + moedaTxt_(valor)]);
+    return { diferenca: Math.round((valor - c.valorAbertura) * 100) / 100 };
   });
 }
 

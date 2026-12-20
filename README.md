@@ -75,7 +75,7 @@ Tela inicial
 ├── Caixa
 │   ├── Abertura de Caixa          funcionário + senha do Ponto + valor
 │   ├── Fechamento de Caixa        valor menor que a abertura exige justificativa
-│   └── Administração 🔒           histórico, correção de valores (com motivo) e conferência (check)
+│   └── Administração 🔒           histórico, fechar caixa aberto, correção de valores (com motivo) e conferência (check)
 ├── Equipamento p/ Manutenção
 │   ├── Informar Problema          equipamento + problema + foto → WhatsApp
 │   └── Controle 🔒                Equipamentos e Histórico (quantas vezes e em quais dias)

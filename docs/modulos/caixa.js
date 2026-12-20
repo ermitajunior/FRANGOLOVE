@@ -120,10 +120,13 @@ async function carregarCaixaAdmin() {
         (c.valorConferido !== c.valorFechamento ? '<div class="obs" style="color:var(--vermelho)">Diferença na conferência: ' + moeda(c.valorConferido - c.valorFechamento) + "</div>" : "") +
         (c.obsConferencia ? '<div class="obs">Obs. conferência: ' + esc(c.obsConferencia) + "</div>" : "") : "") +
       (c.correcoes ? '<div class="obs" style="white-space:pre-line">✏ Correções:\n' + esc(c.correcoes) + "</div>" : "") +
-      '<div class="barra-acoes" style="margin-bottom:0"><button class="btn" data-acao="corrigir">✏ Corrigir valores</button>' +
+      '<div class="barra-acoes" style="margin-bottom:0">' +
+      (aberto ? '<button class="btn" data-acao="fechar" style="background:var(--vermelho);color:#fff">🔒 Fechar caixa</button>' : "") +
+      '<button class="btn" data-acao="corrigir">✏ Corrigir valores</button>' +
       (aberto ? "" : '<button class="btn principal" data-acao="conferir">' + (c.conferido ? "✔ Conferir de novo" : "✔ Conferir (check)") + "</button>") + "</div>";
     d.querySelector('[data-acao="corrigir"]').onclick = () => corrigirCaixa(c);
     const bc = d.querySelector('[data-acao="conferir"]'); if (bc) bc.onclick = () => conferirCaixa(c);
+    const bf = d.querySelector('[data-acao="fechar"]'); if (bf) bf.onclick = () => fecharCaixaAdmin(c);
     div.appendChild(d);
   });
 }
@@ -143,6 +146,28 @@ function corrigirCaixa(c) {
         await api("caixaCorrigir", { id: c.id, valorAbertura: ab, valorFechamento: aberto ? null : fe, motivo: $("mCxMotivo").value.trim() });
         aviso("Correção salva"); carregarCaixaAdmin();
      } }]);
+}
+
+function fecharCaixaAdmin(c) {
+  modal("Fechar caixa — " + c.funcionario,
+    '<p class="dica">Aberto em ' + esc(c.abertura) + " com <strong>" + moeda(c.valorAbertura) + "</strong>. O caixa será fechado em nome do administrador.</p>" +
+    '<div class="campo"><label>Valor de fechamento (R$)</label><input id="mCxFechar" inputmode="decimal" placeholder="Ex.: 980,50" style="font-size:22px;font-weight:700"></div>' +
+    '<div id="mCxFecharDif" class="alerta-caixa oculto"></div>' +
+    '<div class="campo"><label id="mCxFecharRot">Observação (opcional)</label><textarea id="mCxFecharObs" rows="3" maxlength="450" placeholder="Ex.: funcionário esqueceu de fechar o caixa"></textarea></div>',
+    [{ texto: "Cancelar" },
+     { texto: "🔒 Fechar caixa", classe: "perigo", acao: async () => {
+        const v = lerMoeda($("mCxFechar").value), obs = $("mCxFecharObs").value.trim();
+        if (isNaN(v) || v < 0) throw new Error("Digite o valor de fechamento");
+        if (v < c.valorAbertura && obs.length < 5) throw new Error("O valor é menor que a abertura: escreva a justificativa");
+        const r = await api("caixaFecharAdmin", { id: c.id, valor: v, obs: obs });
+        aviso("Caixa fechado. Diferença: " + (r.diferenca >= 0 ? "+" : "") + moeda(r.diferenca)); carregarCaixaAdmin();
+     } }]);
+  $("mCxFechar").addEventListener("input", () => {
+    const v = lerMoeda($("mCxFechar").value), menor = !isNaN(v) && v < c.valorAbertura;
+    $("mCxFecharDif").classList.toggle("oculto", !menor);
+    if (menor) $("mCxFecharDif").textContent = "⚠ Valor " + moeda(c.valorAbertura - v) + " menor que a abertura. A justificativa é obrigatória.";
+    $("mCxFecharRot").textContent = menor ? "Justificativa (obrigatória)" : "Observação (opcional)";
+  });
 }
 
 function conferirCaixa(c) {
