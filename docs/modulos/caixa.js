@@ -23,17 +23,27 @@ async function confirmarAbertura() {
 
 // ---------------------------------------------------------------- Fechamento
 const CATEGORIAS_GASTO = ["Compras mercado", "Compras polpas", "Compras limpeza", "Compras descartáveis", "Compras refrigerantes", "Taxa de motoboy"];
-let cxfAberto = null, cxfGastos = {}, cxfFotos = {};
+let cxfAberto = null, cxfGastos = {}, cxfFotos = {}, cxfOutroForma = "";
+
+/** Liga os botões Dinheiro / Cartão de um bloco. */
+function ligarFormaPagamento(bloco, aoEscolher) {
+  bloco.querySelectorAll(".forma-btn").forEach(b => b.onclick = () => {
+    bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b));
+    aoEscolher(b.dataset.forma);
+    atualizarResumoCaixa();
+  });
+}
 
 function montarGastos() {
   cxfGastos = {}; cxfFotos = {};
   const div = $("cxfGastos"); div.innerHTML = "";
   CATEGORIAS_GASTO.forEach(cat => {
-    cxfGastos[cat] = { gasto: null, valor: "" };
+    cxfGastos[cat] = { gasto: null, valor: "", forma: "" };
     const d = document.createElement("div"); d.className = "gasto-linha"; d.dataset.cat = cat;
     d.innerHTML = '<div class="gasto-topo"><strong>' + esc(cat) + '</strong><div class="afz-botoes"><button class="afz-nao gasto-btn" data-g="1">💸 Gasto</button>' +
       '<button class="afz-sim gasto-btn" data-g="0">Não gasto</button></div></div>' +
-      '<div class="gasto-detalhe oculto"><div class="linha"><div><input class="gasto-valor" inputmode="decimal" placeholder="Valor gasto R$"></div>' +
+      '<div class="gasto-detalhe oculto">' + '<div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div>' +
+      '<div class="linha" style="margin-top:8px"><div><input class="gasto-valor" inputmode="decimal" placeholder="Valor gasto R$"></div>' +
       '<div><button class="btn largo" data-foto="' + esc(cat) + '">📷 Comprovante</button></div></div><div class="gasto-foto" data-previa="' + esc(cat) + '"></div></div>';
     d.querySelectorAll(".gasto-btn").forEach(b => b.onclick = () => {
       const gasto = b.dataset.g === "1";
@@ -45,9 +55,13 @@ function montarGastos() {
       atualizarResumoCaixa();
     });
     d.querySelector(".gasto-valor").addEventListener("input", e => { cxfGastos[cat].valor = e.target.value; atualizarResumoCaixa(); });
+    ligarFormaPagamento(d, f => { cxfGastos[cat].forma = f; });
     div.appendChild(d);
   });
   ["cxfOutroDesc", "cxfOutroValor", "cxfMaquininha", "cxfDinheiro"].forEach(id => { $(id).value = ""; });
+  cxfOutroForma = "";
+  $("cxfOutroForma").querySelectorAll(".forma-btn").forEach(b => b.classList.remove("ativo"));
+  ligarFormaPagamento($("cxfOutroForma"), f => { cxfOutroForma = f; });
   document.querySelectorAll('[data-previa]').forEach(p => { p.innerHTML = ""; });
 }
 async function fotoComprovante(cat) {
@@ -57,10 +71,10 @@ async function fotoComprovante(cat) {
   const prev = document.querySelector('[data-previa="' + cat + '"]');
   prev.innerHTML = '<img class="foto-previa" style="max-height:140px" src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '">✕ remover foto</button>';
 }
-function totalGastosDigitados() {
+function totalGastosDigitados(forma) {
   let t = 0;
-  CATEGORIAS_GASTO.forEach(cat => { const g = cxfGastos[cat]; if (g && g.gasto) { const v = lerMoeda(g.valor); if (!isNaN(v)) t += v; } });
-  const vo = lerMoeda($("cxfOutroValor").value); if (!isNaN(vo)) t += vo;
+  CATEGORIAS_GASTO.forEach(cat => { const g = cxfGastos[cat]; if (g && g.gasto && (!forma || g.forma === forma)) { const v = lerMoeda(g.valor); if (!isNaN(v)) t += v; } });
+  const vo = lerMoeda($("cxfOutroValor").value); if (!isNaN(vo) && (!forma || cxfOutroForma === forma)) t += vo;
   return t;
 }
 function atualizarResumoCaixa() {
@@ -68,10 +82,13 @@ function atualizarResumoCaixa() {
   const gastos = totalGastosDigitados();
   const maq = lerMoeda($("cxfMaquininha").value), din = lerMoeda($("cxfDinheiro").value);
   const vendas = (isNaN(maq) ? 0 : maq) + (isNaN(din) ? 0 : din);
-  const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gastos;
+  const gDin = totalGastosDigitados("Dinheiro"), gCar = totalGastosDigitados("Cartão");
+  const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gDin;
   $("cxfResumo").innerHTML = '<div class="linha-cx"><span>Total de gastos</span><strong class="dif-neg">' + moeda(gastos) + "</strong></div>" +
+    '<div class="linha-cx t2" style="font-size:13px"><span>• pagos em dinheiro</span><span>' + moeda(gDin) + "</span></div>" +
+    '<div class="linha-cx t2" style="font-size:13px"><span>• pagos no cartão</span><span>' + moeda(gCar) + "</span></div>" +
     '<div class="linha-cx"><span>Total de vendas</span><strong class="dif-pos">' + moeda(vendas) + "</strong></div>" +
-    '<div class="linha-cx"><span>Dinheiro esperado no caixa<br><small class="t2">abertura + vendas em dinheiro − gastos</small></span><strong>' + moeda(esperado) + "</strong></div>";
+    '<div class="linha-cx"><span>Dinheiro esperado no caixa<br><small class="t2">abertura + vendas em dinheiro − gastos em dinheiro</small></span><strong>' + moeda(esperado) + "</strong></div>";
 }
 async function abrirCaixaFechamento() {
   cxfAberto = null;
@@ -114,15 +131,17 @@ async function confirmarFechamento() {
     if (g.gasto === null) { aviso('Marque "Gasto" ou "Não gasto" em: ' + cat); document.querySelector('[data-cat="' + cat + '"]').scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (g.gasto) {
       const v = lerMoeda(g.valor);
+      if (!g.forma) { aviso("Marque se foi pago em DINHEIRO ou CARTÃO em: " + cat); document.querySelector('[data-cat="' + cat + '"]').scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       if (isNaN(v) || v <= 0) { aviso("Digite o valor gasto em: " + cat); document.querySelector('[data-cat="' + cat + '"] .gasto-valor').focus(); return; }
-      gastos.push({ categoria: cat, gasto: true, valor: v, foto: cxfFotos[cat] || "" });
+      gastos.push({ categoria: cat, gasto: true, valor: v, forma: g.forma, foto: cxfFotos[cat] || "" });
     } else gastos.push({ categoria: cat, gasto: false });
   }
   const od = $("cxfOutroDesc").value.trim(), ov = lerMoeda($("cxfOutroValor").value);
   if (od || $("cxfOutroValor").value.trim() || cxfFotos["Outro"]) {
     if (!od) { aviso("Descreva o outro gasto"); $("cxfOutroDesc").focus(); return; }
     if (isNaN(ov) || ov <= 0) { aviso("Digite o valor do outro gasto"); $("cxfOutroValor").focus(); return; }
-    gastos.push({ categoria: "Outro", gasto: true, valor: ov, descricao: od, foto: cxfFotos["Outro"] || "" });
+    if (!cxfOutroForma) { aviso("Marque se o outro gasto foi pago em DINHEIRO ou CARTÃO"); return; }
+    gastos.push({ categoria: "Outro", gasto: true, valor: ov, descricao: od, forma: cxfOutroForma, foto: cxfFotos["Outro"] || "" });
   }
   const maq = lerMoeda($("cxfMaquininha").value), din = lerMoeda($("cxfDinheiro").value);
   if (isNaN(maq) || maq < 0) { aviso("Informe o valor recebido na maquininha (pode ser 0)"); $("cxfMaquininha").focus(); return; }
@@ -139,7 +158,8 @@ async function confirmarFechamento() {
     modal("Caixa fechado ✔", "<p>" + esc(r.funcionario) + " • " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento) + "</p>" +
       "<p>Abertura: <strong>" + moeda(r.valorAbertura) + "</strong><br>Fechamento: <strong>" + moeda(r.valorFechamento) + "</strong><br>" +
       'Diferença: <span class="' + cls + '">' + (r.diferenca >= 0 ? "+" : "") + moeda(r.diferenca) + "</span></p>" +
-      (r.totalGastos !== undefined ? "<p>Gastos: <strong>" + moeda(r.totalGastos) + "</strong><br>Vendas na maquininha: <strong>" + moeda(r.vendasMaquininha) +
+      (r.totalGastos !== undefined ? "<p>Gastos: <strong>" + moeda(r.totalGastos) + "</strong>" +
+        (r.gastosDinheiro !== undefined ? " (dinheiro " + moeda(r.gastosDinheiro) + " • cartão " + moeda(r.gastosCartao) + ")" : "") + "<br>Vendas na maquininha: <strong>" + moeda(r.vendasMaquininha) +
         "</strong><br>Vendas em dinheiro: <strong>" + moeda(r.vendasDinheiro) + "</strong></p>" : ""),
       [{ texto: "OK", classe: "principal" }]);
     abrirCaixaFechamento();
@@ -214,12 +234,15 @@ function htmlVendasGastos(c) {
     (c.vendasMaquininha !== null || c.vendasDinheiro !== null ? '<div class="linha-cx"><span>💳 Maquininha</span><strong>' + moeda(c.vendasMaquininha) + "</strong></div>" +
       '<div class="linha-cx"><span>💵 Vendas em dinheiro</span><strong>' + moeda(c.vendasDinheiro) + "</strong></div>" : "") +
     '<div class="linha-cx"><span>💸 Gastos</span><strong class="dif-neg">' + moeda(c.totalGastos || 0) + "</strong></div>" +
-    gastos.map(g => '<div class="linha-cx t2" style="font-size:13px"><span>• ' + esc(g.categoria + (g.descricao ? " — " + g.descricao : "")) + " " +
+    (c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>em dinheiro ' + moeda(c.gastosDinheiro) + " • no cartão " + moeda(c.gastosCartao) + "</span></div>" : "") +
+    gastos.map(g => '<div class="linha-cx t2" style="font-size:13px"><span>• ' + esc(g.categoria + (g.descricao ? " — " + g.descricao : "")) +
+      (g.forma ? ' <span class="chip-mini">' + (g.forma === "Cartão" ? "💳 Cartão" : "💵 Dinheiro") + "</span>" : "") + " " +
       (g.comprovante ? '<a href="' + esc(g.comprovante) + '" target="_blank" rel="noopener" style="color:var(--azul)">📷 comprovante</a>' : '<span style="color:var(--vermelho)">(sem comprovante)</span>') +
       "</span><span>" + moeda(g.valor) + "</span></div>").join("") +
     (nao.length ? '<div class="t2" style="font-size:12px;margin-top:2px">Não gasto: ' + esc(nao.map(g => g.categoria).join(", ")) + "</div>" : "") +
     (c.status === "Fechado" && c.vendasDinheiro !== null ? (() => {
-      const esperado = c.valorAbertura + c.vendasDinheiro - (c.totalGastos || 0), dif = c.valorFechamento - esperado;
+      const gDin = c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? c.gastosDinheiro : (c.totalGastos || 0); // antigos: tudo como dinheiro
+      const esperado = c.valorAbertura + c.vendasDinheiro - gDin, dif = c.valorFechamento - esperado;
       return '<div class="linha-cx" style="border-top:1px dashed var(--borda);padding-top:4px"><span>Dinheiro esperado</span><strong>' + moeda(esperado) + "</strong></div>" +
         '<div class="linha-cx"><span>Fechamento − esperado</span><span class="' + (dif < -0.004 ? "dif-neg" : "dif-pos") + '">' + (dif >= 0 ? "+" : "") + moeda(dif) + "</span></div>";
     })() : "") +
@@ -331,6 +354,7 @@ registrarModulo({
       <div class="gasto-linha">
         <div class="gasto-topo"><strong>Outro gasto (opcional)</strong></div>
         <div class="campo"><input id="cxfOutroDesc" maxlength="200" placeholder="Descrição (ex.: gás, conserto)"></div>
+        <div id="cxfOutroForma"><div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div></div>
         <div class="linha"><div><input id="cxfOutroValor" inputmode="decimal" placeholder="Valor R$"></div><div><button class="btn largo" data-foto="Outro">📷 Foto</button></div></div>
         <div class="gasto-foto" data-previa="Outro"></div>
       </div>

@@ -87,3 +87,6 @@
 
 .abas-controle { display: flex; gap: 8px; margin: 4px 0 6px; }
 .abas-controle .btn { flex: 1; }
+
+.forma-btn { border: 1px solid var(--borda); background: #fff; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--texto2); }
+.forma-btn.ativo { background: #1565C0; border-color: #1565C0; color: #fff; }

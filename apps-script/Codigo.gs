@@ -28,7 +28,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 12; // 12 = Controle (histórico) dos afazeres semanais e mensais
+const VERSAO_CODIGO = 13; // 13 = forma de pagamento (dinheiro/cartão) nos gastos do fechamento de caixa
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -52,8 +52,8 @@ const CABECALHOS = {
   Caixa: ['ID', 'Funcionário ID', 'Funcionário', 'Abertura', 'Valor abertura', 'Obs. abertura', 'Fechamento',
     'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)',
     'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções',
-    'Vendas maquininha', 'Vendas dinheiro', 'Total gastos'],
-  CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante'],
+    'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão'],
+  CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -927,6 +927,7 @@ function lerCaixa_(l) {
     conferido: simNao(l[12]), valorConferido: numeroOuVazio(l[13]), conferidoEm: String(l[14] || ''),
     obsConferencia: String(l[15] || ''), correcoes: String(l[16] || ''),
     vendasMaquininha: numeroOuVazio(l[17]), vendasDinheiro: numeroOuVazio(l[18]), totalGastos: numeroOuVazio(l[19]),
+    gastosDinheiro: numeroOuVazio(l[20]), gastosCartao: numeroOuVazio(l[21]),
   };
 }
 
@@ -980,9 +981,10 @@ function validarGastos_(lista) {
     if (g.gasto) {
       const v = Number(g.valor);
       if (!(v > 0)) throw new Error('Informe o valor gasto em: ' + cat);
-      saida.push({ categoria: cat, gasto: true, valor: Math.round(v * 100) / 100, descricao: '', foto: g.foto || '' });
+      if (g.forma !== 'Dinheiro' && g.forma !== 'Cartão') throw new Error('Marque se foi pago em DINHEIRO ou CARTÃO em: ' + cat);
+      saida.push({ categoria: cat, gasto: true, valor: Math.round(v * 100) / 100, descricao: '', foto: g.foto || '', forma: g.forma });
     } else {
-      saida.push({ categoria: cat, gasto: false, valor: 0, descricao: '', foto: '' });
+      saida.push({ categoria: cat, gasto: false, valor: 0, descricao: '', foto: '', forma: '' });
     }
   });
   const outro = porCat['Outro'];
@@ -990,7 +992,8 @@ function validarGastos_(lista) {
     const v = Number(outro.valor);
     if (!texto_(outro.descricao, 200)) throw new Error('Descreva o outro gasto');
     if (!(v > 0)) throw new Error('Informe o valor do outro gasto');
-    saida.push({ categoria: 'Outro', gasto: true, valor: Math.round(v * 100) / 100, descricao: texto_(outro.descricao, 200), foto: outro.foto || '' });
+    if (outro.forma !== 'Dinheiro' && outro.forma !== 'Cartão') throw new Error('Marque se o outro gasto foi pago em DINHEIRO ou CARTÃO');
+    saida.push({ categoria: 'Outro', gasto: true, valor: Math.round(v * 100) / 100, descricao: texto_(outro.descricao, 200), foto: outro.foto || '', forma: outro.forma });
   }
   return saida;
 }
@@ -1017,19 +1020,21 @@ function caixaFechar(req) {
     }
   });
   const total = Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100;
+  const emDinheiro = Math.round(gastos.filter(g => g.forma === 'Dinheiro').reduce((s, g) => s + g.valor, 0) * 100) / 100;
+  const noCartao = Math.round(gastos.filter(g => g.forma === 'Cartão').reduce((s, g) => s + g.valor, 0) * 100) / 100;
   return comTrava(() => {
     const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
     if (!x.aberto) throw new Error('Não há caixa aberto para este funcionário');
     atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora,
-      18: maquininha, 19: dinheiro, 20: total });
+      18: maquininha, 19: dinheiro, 20: total, 21: emDinheiro, 22: noCartao });
     const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
     const linhasGastos = gastos.map(g => [x.aberto.id, quando, x.f.nome, g.categoria, g.gasto ? 'Gasto' : 'Não gasto',
-      g.gasto ? g.valor : '', g.descricao, g.url || '']);
+      g.gasto ? g.valor : '', g.descricao, g.url || '', g.forma || '']);
     const sh = aba('CaixaGastos');
     sh.getRange(sh.getLastRow() + 1, 1, linhasGastos.length, linhasGastos[0].length).setValues(linhasGastos);
     return { id: x.aberto.id, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
-      totalGastos: total, vendasMaquininha: maquininha, vendasDinheiro: dinheiro };
+      totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro };
   });
 }
 
@@ -1109,7 +1114,7 @@ function caixaHistorico(req) {
     const id = Number(l[0]);
     if (!id) return;
     (gastosPorCaixa[id] = gastosPorCaixa[id] || []).push({ categoria: String(l[3]), gasto: String(l[4]) === 'Gasto',
-      valor: numeroOuVazio(l[5]), descricao: String(l[6] || ''), comprovante: String(l[7] || '') });
+      valor: numeroOuVazio(l[5]), descricao: String(l[6] || ''), comprovante: String(l[7] || ''), forma: String(l[8] || '') });
   });
   return { caixas: linhas('Caixa').filter(l => l[0] !== '').map(lerCaixa_)
     .filter(c => c.aberturaMs >= inicio && c.aberturaMs <= fim && (!fid || c.funcionarioId === fid))
