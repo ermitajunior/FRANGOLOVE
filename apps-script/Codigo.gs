@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 18; // 18 = atualização automática do código a partir do GitHub
+const VERSAO_CODIGO = 19; // 19 = teste da atualização automática (sem mudança de funcionamento)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
