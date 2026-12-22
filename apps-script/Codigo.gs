@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 17; // 17 = vários administradores (funcionário marcado como administrador)
+const VERSAO_CODIGO = 18; // 18 = atualização automática do código a partir do GitHub
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -107,6 +107,8 @@ const ACOES = {
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
   salvarOpcoes: { admin: true, fn: salvarOpcoes },
+  atualizarCodigo: { admin: true, fn: () => atualizarDoGithub() },
+  statusAtualizacao: { admin: true, fn: () => statusAtualizacao_() },
   escalaMes: { admin: true, fn: escalaMes },
   salvarEscala: { admin: true, fn: salvarEscala },
   // Funcionários (sem dados sensíveis) e identificação pelo PIN
@@ -1314,4 +1316,79 @@ function adminFuncionario_(v) {
   const lista = listarFuncionarios().filter(x => x.ativo && x.admin);
   if (m) { const f = lista.find(x => x.id === Number(m[1])); return f && tokenValido_(t, 'G', f.id, f.pin) ? f : null; }
   return lista.find(x => x.pin === t) || null;
+}
+
+// ------------------------------------------------------------------ Atualização automática (GitHub → Apps Script)
+// Uma vez instalada (função instalarAtualizacaoAutomatica), a planilha confere o GitHub a cada 15 minutos.
+// Quando existe um Codigo.gs com VERSAO_CODIGO maior, ela troca o próprio código e atualiza a implantação
+// (o endereço /exec continua o mesmo). Requer a "API do Google Apps Script" ligada em
+// https://script.google.com/home/usersettings e as permissões do appsscript.json.
+const REPO_CODIGO = 'https://raw.githubusercontent.com/ermitajunior/FRANGOLOVE/main/apps-script/';
+const IMPLANTACAO_PADRAO = 'AKfycby_Ao3rTXEJK4azrAZgGi4sGeHAPunzqBv0dusRdvuJDeFOHP5lXh4F0WGC9b31LQFQ';
+
+/** Rode UMA VEZ pelo editor (▶ Executar) para ligar a atualização automática. */
+function instalarAtualizacaoAutomatica() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'verificarAtualizacaoAgendada')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('verificarAtualizacaoAgendada').timeBased().everyMinutes(15).create();
+  if (!lerConfig('implantacao_id', '')) gravarConfig('implantacao_id', IMPLANTACAO_PADRAO);
+  const r = atualizarDoGithub();
+  Logger.log('Atualização automática ligada. ' + r.mensagem);
+  return r;
+}
+function verificarAtualizacaoAgendada() {
+  try { atualizarDoGithub(); } catch (e) { gravarConfig('atualizacao_erro', formatar(Date.now(), 'dd/MM/yyyy HH:mm') + ' — ' + e.message); }
+}
+function baixarDoGithub_(arquivo) {
+  const r = UrlFetchApp.fetch(REPO_CODIGO + arquivo + '?t=' + Date.now(), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Não consegui baixar ' + arquivo + ' do GitHub (' + r.getResponseCode() + ')');
+  return r.getContentText();
+}
+function apiScript_(metodo, caminho, corpo) {
+  const r = UrlFetchApp.fetch('https://script.googleapis.com/v1/projects/' + ScriptApp.getScriptId() + caminho, {
+    method: metodo, contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  const txt = r.getContentText(), cod = r.getResponseCode();
+  if (cod >= 300) {
+    if (/has not been used|is disabled|SERVICE_DISABLED|User has not enabled/i.test(txt)) {
+      throw new Error('Ligue a "API do Google Apps Script" em https://script.google.com/home/usersettings e tente de novo.');
+    }
+    throw new Error('Apps Script API (' + cod + '): ' + txt.slice(0, 300));
+  }
+  return txt ? JSON.parse(txt) : {};
+}
+/** Confere o GitHub e, se houver versão nova, troca o código e atualiza a implantação. */
+function atualizarDoGithub() {
+  const fonte = baixarDoGithub_('Codigo.gs');
+  const m = fonte.match(/const VERSAO_CODIGO = (\d+);/);
+  if (!m) throw new Error('O Codigo.gs do GitHub não tem VERSAO_CODIGO');
+  const nova = Number(m[1]);
+  gravarConfig('atualizacao_verificada', formatar(Date.now(), 'dd/MM/yyyy HH:mm'));
+  if (nova <= VERSAO_CODIGO) return { atualizado: false, versao: VERSAO_CODIGO, mensagem: 'Já está na versão mais nova (' + VERSAO_CODIGO + ').' };
+  return comTrava(() => {
+    // mantém o fuso horário que já está no projeto
+    const atual = apiScript_('get', '/content');
+    const manifestoAtual = (atual.files || []).find(f => f.name === 'appsscript');
+    const manifesto = JSON.parse(baixarDoGithub_('appsscript.json'));
+    if (manifestoAtual) { try { manifesto.timeZone = JSON.parse(manifestoAtual.source).timeZone || manifesto.timeZone; } catch (e) { /* usa o do GitHub */ } }
+    apiScript_('put', '/content', { files: [
+      { name: 'appsscript', type: 'JSON', source: JSON.stringify(manifesto, null, 2) },
+      { name: 'Codigo', type: 'SERVER_JS', source: fonte },
+    ] });
+    const ver = apiScript_('post', '/versions', { description: 'Versão ' + nova + ' (automática do GitHub)' });
+    const idImpl = lerConfig('implantacao_id', IMPLANTACAO_PADRAO);
+    apiScript_('put', '/deployments/' + idImpl, { deploymentConfig: {
+      scriptId: ScriptApp.getScriptId(), versionNumber: ver.versionNumber, manifestFileName: 'appsscript',
+      description: 'Versão ' + nova + ' (automática do GitHub)' } });
+    gravarConfig('atualizacao_ultima', formatar(Date.now(), 'dd/MM/yyyy HH:mm') + ' — versão ' + VERSAO_CODIGO + ' → ' + nova);
+    gravarConfig('atualizacao_erro', '');
+    return { atualizado: true, de: VERSAO_CODIGO, versao: nova, mensagem: 'Atualizado da versão ' + VERSAO_CODIGO + ' para ' + nova + '.' };
+  });
+}
+function statusAtualizacao_() {
+  const ligada = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'verificarAtualizacaoAgendada');
+  return { ligada: ligada, versao: VERSAO_CODIGO, verificada: lerConfig('atualizacao_verificada', ''),
+    ultima: lerConfig('atualizacao_ultima', ''), erro: lerConfig('atualizacao_erro', '') };
 }

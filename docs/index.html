@@ -378,6 +378,11 @@
       <p class="dica">Normalmente fica no arquivo config.js. Preencha aqui só para usar um endereço diferente neste aparelho.</p>
       <button class="btn largo" id="btnCfgUrl">Salvar endereço</button>
     </div>
+    <div class="painel">
+      <strong>🔄 Atualização automática da planilha</strong>
+      <p class="dica" id="cfgAtualizacao" style="margin:6px 0 10px">Verificando…</p>
+      <button class="btn largo" id="btnAtualizarCodigo">Atualizar planilha agora</button>
+    </div>
     <button class="btn perigo largo" id="btnSairAdmin">Sair do modo administrador</button>
   </section>
 </main>
@@ -449,7 +454,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-22 v21 (vários administradores)";
+const VERSAO_SITE = "2026-12-22 v22 (atualização automática da planilha)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -1572,7 +1577,26 @@ function abrirConfig() {
   p.textContent = adminEhPadrao ? "⚠ O PIN do administrador ainda é o padrão (1234). Troque-o agora." : "PIN do administrador personalizado ✔";
   p.style.color = adminEhPadrao ? "var(--vermelho)" : "var(--verde)";
   carregarOpcoesConfig();
+  $("btnSairAdmin").classList.toggle("oculto", ehAdminLogado());
+  carregarStatusAtualizacao();
 }
+async function carregarStatusAtualizacao() {
+  const el = $("cfgAtualizacao");
+  try {
+    const r = await api("statusAtualizacao");
+    el.innerHTML = "Versão da planilha: <strong>" + r.versao + "</strong><br>" +
+      (r.ligada ? "✅ Ligada: confere o GitHub a cada 15 minutos." : "⚠ Desligada. No Apps Script, rode uma vez a função <strong>instalarAtualizacaoAutomatica</strong>.") +
+      (r.ultima ? "<br>Última atualização: " + esc(r.ultima) : "") + (r.verificada ? "<br>Última verificação: " + esc(r.verificada) : "") +
+      (r.erro ? '<br><span style="color:var(--vermelho)">Erro: ' + esc(r.erro) + "</span>" : "");
+  } catch (e) {
+    el.textContent = /desconhecida/i.test(e.message) ? "A planilha ainda não tem a atualização automática (precisa da versão 18 colada uma vez)." : e.message;
+  }
+}
+$("btnAtualizarCodigo").onclick = async () => {
+  const b = $("btnAtualizarCodigo"); b.disabled = true;
+  try { const r = await api("atualizarCodigo"); aviso(r.mensagem); carregarStatusAtualizacao(); }
+  catch (e) { aviso(e.message); } finally { b.disabled = false; }
+};
 $("btnCfgPin").onclick = () => modal("PIN do administrador",
   '<div class="campo"><label>Novo PIN (4 a 11 números)</label><input id="mP1" type="password" inputmode="numeric"></div>' +
   '<div class="campo"><label>Repita o novo PIN</label><input id="mP2" type="password" inputmode="numeric"></div>',
@@ -1582,7 +1606,11 @@ $("btnCfgPin").onclick = () => modal("PIN do administrador",
       if (!/^\d{4,11}$/.test(a)) throw new Error("O PIN deve ter de 4 a 11 números");
       if (a !== b) throw new Error("Os PINs não conferem");
       await api("alterarAdmin", { novo: a });
-      setAdminPin(a); adminEhPadrao = false; abrirConfig();
+      if (ehAdminLogado() && !(LOGIN.id > 0)) {   // administrador principal logado: renova o login com a senha nova
+        const r = await api("entrar", { pin: a });
+        salvarLogin({ papel: r.papel, id: r.id, nome: r.nome, token: r.token });
+      } else setAdminPin(a);
+      adminEhPadrao = false; abrirConfig();
       aviso("PIN do administrador alterado");
    } }]);
 $("btnCfgNome").onclick = () => modal("Nome da empresa",

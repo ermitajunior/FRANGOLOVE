@@ -139,3 +139,11 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 - Funcionário logado não digita o código de novo: o ponto vira um botão "Registrar ponto", o Meu Ponto abre direto e o Caixa/Tarefas/Check List já usam quem está logado.
 - **Ícone Administrador** (tela inicial, só para o administrador): reúne todas as configurações e controles, separados por área — Geral, Ponto, Tarefas, Estoque, Caixa e Equipamento p/ Manutenção. As funções administrativas não aparecem mais dentro de cada módulo.
 - **Vários administradores**: em Funcionários, marque "Administrador" no cadastro da pessoa. Ela entra no app com o próprio código e tem acesso total (e continua batendo ponto como funcionária). Desmarcando, a sessão dela é encerrada.
+
+## Atualização automática da planilha (Apps Script)
+Configuração feita uma única vez:
+1. Ligue a **API do Google Apps Script** em https://script.google.com/home/usersettings.
+2. No editor do Apps Script: ⚙️ Configurações do projeto → marque **Mostrar o arquivo de manifesto "appsscript.json"**; cole o conteúdo de `apps-script/appsscript.json` (mantenha o seu `timeZone`) e cole o `Codigo.gs`.
+3. Escolha a função **instalarAtualizacaoAutomatica** e clique em **▶ Executar** (autorize as permissões).
+
+Depois disso, a cada 15 minutos a planilha confere o GitHub: se o `Codigo.gs` tiver `VERSAO_CODIGO` maior, ela troca o próprio código e atualiza a implantação (o endereço /exec não muda). Em Administrador → Configurações Gerais dá para ver o status e tocar em **Atualizar planilha agora**.
