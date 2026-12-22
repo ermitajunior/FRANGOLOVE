@@ -138,3 +138,4 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 - Fica logado no aparelho até tocar em **Sair**. Se o administrador trocar o código do funcionário (ou a senha do administrador), a sessão daquele aparelho é encerrada.
 - Funcionário logado não digita o código de novo: o ponto vira um botão "Registrar ponto", o Meu Ponto abre direto e o Caixa/Tarefas/Check List já usam quem está logado.
 - **Ícone Administrador** (tela inicial, só para o administrador): reúne todas as configurações e controles, separados por área — Geral, Ponto, Tarefas, Estoque, Caixa e Equipamento p/ Manutenção. As funções administrativas não aparecem mais dentro de cada módulo.
+- **Vários administradores**: em Funcionários, marque "Administrador" no cadastro da pessoa. Ela entra no app com o próprio código e tem acesso total (e continua batendo ponto como funcionária). Desmarcando, a sessão dela é encerrada.

@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 16; // 16 = login no app (funcionário ou administrador) com token
+const VERSAO_CODIGO = 17; // 17 = vários administradores (funcionário marcado como administrador)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -38,7 +38,7 @@ const ABA_HIST = 'Historico';
 const ABA_CFG = 'Config';
 
 const CABECALHOS = {
-  Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em', 'Celular'],
+  Funcionarios: ['ID', 'Nome', 'Matrícula', 'Cargo', 'PIN', 'Ativo', 'Criado em', 'Celular', 'Administrador'],
   Registros: ['ID', 'Funcionário ID', 'Funcionário', 'Tipo', 'Data', 'Hora', 'Ajustado', 'Momento (ms)',
     'Latitude', 'Longitude', 'Precisão (m)', 'Foto', 'Observação'],
   Historico: ['Quando', 'Ação', 'Registro ID', 'Funcionário', 'Batida (data e hora)', 'Tipo', 'Motivo', 'Antes da alteração'],
@@ -277,6 +277,7 @@ function verificarAdmin(pin) {
   }
   const atual = lerConfig('admin_pin', ADMIN_PIN_PADRAO);
   if (tokenValido_(pin, 'A', 0, atual)) return;
+  if (adminFuncionario_(pin)) return;
   if (String(pin || '') !== atual) {
     contarFalha('falhas_admin', MAX_FALHAS_ADMIN);
     throw new Error('PIN do administrador incorreto');
@@ -319,6 +320,7 @@ function lerFuncionario(l) {
     pin: String(l[4]),
     ativo: l[5] === true || String(l[5]).toLowerCase() === 'sim' || String(l[5]).toUpperCase() === 'TRUE',
     celular: String(l[7] || '').replace(/\D/g, ''),
+    admin: simNao(l[8]),
   };
 }
 
@@ -354,11 +356,11 @@ function salvarFuncionario(req) {
       const linha = linhaDoId(ABA_FUNC, id);
       if (linha < 0) throw new Error('Funcionário não encontrado');
       sh.getRange(linha, 2, 1, 5).setValues([[nome, matricula, cargo, pin, ativo]]);
-      sh.getRange(linha, 8).setValue(celular);
+      sh.getRange(linha, 8, 1, 2).setValues([[celular, f.admin ? 'Sim' : 'Não']]);
       return { id: id };
     }
     const novoId = proximoId(ABA_FUNC);
-    sh.appendRow([novoId, nome, matricula, cargo, pin, ativo, formatar(Date.now(), 'dd/MM/yyyy HH:mm'), celular]);
+    sh.appendRow([novoId, nome, matricula, cargo, pin, ativo, formatar(Date.now(), 'dd/MM/yyyy HH:mm'), celular, f.admin ? 'Sim' : 'Não']);
     return { id: novoId };
   });
 }
@@ -1273,10 +1275,10 @@ function tokenValido_(token, tipo, id, pin) {
 /** Aceita o PIN digitado ou o token do funcionário logado; devolve o PIN real. */
 function pinReal_(v) {
   const t = String(v || '');
-  const m = t.match(/^T1\.F\.(\d+)\./);
+  const m = t.match(/^T1\.([FG])\.(\d+)\./);
   if (!m) return t;
-  const f = listarFuncionarios().find(x => x.ativo && x.id === Number(m[1]));
-  if (!f || !tokenValido_(t, 'F', f.id, f.pin)) throw new Error('Sessão expirada. Saia e entre novamente com seu código.');
+  const f = listarFuncionarios().find(x => x.ativo && x.id === Number(m[2]) && (m[1] === 'F' || x.admin));
+  if (!f || !tokenValido_(t, m[1], f.id, f.pin)) throw new Error('Sessão expirada. Saia e entre novamente com seu código.');
   return f.pin;
 }
 
@@ -1290,6 +1292,8 @@ function entrar(req) {
       return { papel: 'admin', nome: 'Administrador', id: 0, token: t };
     }
     const real = pinReal_(t), f = listarFuncionarios().find(x => x.ativo && x.pin === real);
+    if (/^T1\.F\./.test(t) && f.admin) throw new Error('Sessão expirada');   // virou administrador: entra de novo
+    if (/^T1\.G\./.test(t)) return { papel: 'admin', id: f.id, nome: f.nome, cargo: f.cargo, token: t };
     return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: t };
   }
   if (!/^\d{1,11}$/.test(pin)) throw new Error('Digite o código de entrada');
@@ -1298,5 +1302,16 @@ function entrar(req) {
   if (pin === admin) return { papel: 'admin', nome: 'Administrador', id: 0, token: tokenPara_('A', 0, admin), adminPadrao: admin === ADMIN_PIN_PADRAO };
   const f = listarFuncionarios().find(x => x.ativo && x.pin === pin);
   if (!f) { contarFalha('falhas_login', MAX_FALHAS_ADMIN); throw new Error('Código de entrada não encontrado'); }
+  if (f.admin) return { papel: 'admin', id: f.id, nome: f.nome, cargo: f.cargo, token: tokenPara_('G', f.id, f.pin) };
   return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: tokenPara_('F', f.id, f.pin) };
+}
+
+/** Funcionário ativo marcado como administrador: aceita o token dele (ou o próprio código). */
+function adminFuncionario_(v) {
+  const t = String(v || '');
+  if (!t) return null;
+  const m = t.match(/^T1\.G\.(\d+)\./);
+  const lista = listarFuncionarios().filter(x => x.ativo && x.admin);
+  if (m) { const f = lista.find(x => x.id === Number(m[1])); return f && tokenValido_(t, 'G', f.id, f.pin) ? f : null; }
+  return lista.find(x => x.pin === t) || null;
 }

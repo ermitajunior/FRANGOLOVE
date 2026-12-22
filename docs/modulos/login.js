@@ -32,7 +32,7 @@ function mostrarLogin() {
 function atualizarBarraUsuario() {
   const b = $("barraUsuario"); if (!b) return;
   b.classList.toggle("oculto", !LOGIN);
-  if (LOGIN) $("usuarioNome").textContent = (ehAdminLogado() ? "🛡️ " : "👤 ") + LOGIN.nome + (ehAdminLogado() ? " (acesso total)" : "");
+  if (LOGIN) $("usuarioNome").textContent = (ehAdminLogado() ? "🛡️ " : "👤 ") + LOGIN.nome + (ehAdminLogado() ? (LOGIN.id > 0 ? " (administrador)" : " (acesso total)") : "");
 }
 async function entrarNoApp() {
   const pin = $("loginPin").value.trim();
@@ -75,12 +75,12 @@ async function conferirSessao() {
 // Funcionário logado: os formulários já usam quem está logado
 const _identificarPorPin = identificarPorPin;
 identificarPorPin = function (titulo, explicacao) {
-  if (ehFuncLogado()) return Promise.resolve({ id: LOGIN.id, nome: LOGIN.nome, pin: LOGIN.token });
+  if (temIdentidade()) return Promise.resolve({ id: LOGIN.id, nome: LOGIN.nome, pin: LOGIN.token });
   return _identificarPorPin(titulo, explicacao);
 };
 /** Preenche funcionário + senha com quem está logado e esconde esses campos. Devolve true se preencheu. */
 function preencherComLogin(idSelect, idPin) {
-  const sel = $(idSelect), pinEl = idPin ? $(idPin) : null, logado = ehFuncLogado();
+  const sel = $(idSelect), pinEl = idPin ? $(idPin) : null, logado = temIdentidade();
   const campoSel = sel.closest(".campo"), campoPin = pinEl && pinEl.closest(".campo");
   if (campoSel) campoSel.classList.toggle("oculto", logado && !!pinEl);
   if (campoPin) campoPin.classList.toggle("oculto", logado);
@@ -95,7 +95,7 @@ document.addEventListener("click", e => {
   const id = e.target && e.target.id;
   if (id === "loginEntrar") entrarNoApp();
   if (id === "btnSair") sairDoApp();
-  if (id === "btnPontoLogado" && ehFuncLogado() && !enviando) { pin = LOGIN.token; confirmarPonto(); }
+  if (id === "btnPontoLogado" && temIdentidade() && !enviando) { pin = LOGIN.token; confirmarPonto(); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "loginPin") entrarNoApp(); });
 

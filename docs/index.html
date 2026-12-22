@@ -288,6 +288,7 @@
   <section id="tela-funcionarios" class="oculto">
     <button class="btn principal largo" id="btnNovoFunc">+ Adicionar funcionário</button>
     <p class="dica">Toque em um funcionário para editar ou desativar. Funcionários desligados devem ser desativados, não apagados, para manter o histórico.</p>
+    <p class="dica">🛡️ Para ter <strong>mais administradores</strong>, abra o funcionário e marque "Administrador": ele entra no app com o próprio código e acesso total.</p>
     <ul id="listaFunc" class="lista"></ul>
   </section>
 
@@ -448,7 +449,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-22 v19 (login e ícone Administrador)";
+const VERSAO_SITE = "2026-12-22 v21 (vários administradores)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -479,7 +480,9 @@ let LOGIN = null;
 try { LOGIN = JSON.parse(localStorage.getItem("frangolove_login") || "null"); } catch (e) { LOGIN = null; }
 const ehAdminLogado = () => !!(LOGIN && LOGIN.papel === "admin");
 const ehFuncLogado = () => !!(LOGIN && LOGIN.papel === "funcionario");
-const pinValido = p => /^\d{4,11}$/.test(p) || /^T1\.F\./.test(p);
+// Logado com um funcionário (comum ou administrador): os formulários usam essa pessoa automaticamente
+const temIdentidade = () => !!(LOGIN && LOGIN.id > 0);
+const pinValido = p => /^\d{4,11}$/.test(p) || /^T1\.[FG]\./.test(p);
 function adminPin() {
   if (ehAdminLogado()) return LOGIN.token;
   try { return sessionStorage.getItem("ponto_admin") || ""; } catch (e) { return ""; }
@@ -670,7 +673,7 @@ function chip(id, texto, estado) { const c = $(id); c.textContent = texto; c.cla
 
 async function abrirPonto() {
   pin = ""; mostrarPin(); statusNeutro();
-  const logado = ehFuncLogado();
+  const logado = temIdentidade();
   $("teclado").classList.toggle("oculto", logado); $("pinPonto").classList.toggle("oculto", logado);
   $("btnPontoLogado").classList.toggle("oculto", !logado);
   if (logado) $("btnPontoLogado").textContent = "✅ Registrar ponto — " + LOGIN.nome;
@@ -758,7 +761,7 @@ function tecla(k) {
   mostrarPin();
 }
 function mostrarPin() { $("pinPonto").textContent = pin ? "●".repeat(pin.length) : "– – – –"; }
-function statusNeutro() { const s = $("statusPonto"); s.className = "status neutro"; s.textContent = ehFuncLogado() ? "Toque em Registrar ponto" : "Digite seu PIN e toque em OK"; }
+function statusNeutro() { const s = $("statusPonto"); s.className = "status neutro"; s.textContent = temIdentidade() ? "Toque em Registrar ponto" : "Digite seu PIN e toque em OK"; }
 function status(msg, tipo) {
   const s = $("statusPonto"); s.className = "status " + tipo; s.textContent = msg;
   clearTimeout(statusTimer); statusTimer = setTimeout(statusNeutro, 6000);
@@ -934,7 +937,7 @@ async function carregarFuncionarios() {
   funcionarios.forEach(f => {
     const li = document.createElement("li");
     li.className = "clicavel" + (f.ativo ? "" : " inativo");
-    const det = [f.matricula ? "Matrícula " + f.matricula : "", f.cargo, f.ativo ? "" : "INATIVO"].filter(Boolean).join(" • ");
+    const det = [f.admin ? "🛡️ Administrador" : "", f.matricula ? "Matrícula " + f.matricula : "", f.cargo, f.ativo ? "" : "INATIVO"].filter(Boolean).join(" • ");
     li.innerHTML = '<div><div class="t1">' + esc(f.nome) + '</div><div class="t2">' + esc(det) + "</div></div>";
     li.onclick = () => editarFuncionario(f);
     ul.appendChild(li);
@@ -942,18 +945,19 @@ async function carregarFuncionarios() {
 }
 $("btnNovoFunc").onclick = () => editarFuncionario(null);
 function editarFuncionario(f) {
-  const v = f || { nome: "", matricula: "", cargo: "", pin: "", ativo: true };
+  const v = f || { nome: "", matricula: "", cargo: "", pin: "", ativo: true, admin: false };
   modal(f ? "Editar funcionário" : "Novo funcionário",
     '<div class="campo"><label>Nome completo</label><input id="mNome" value="' + esc(v.nome) + '"></div>' +
     '<div class="campo"><label>Matrícula (opcional)</label><input id="mMat" value="' + esc(v.matricula) + '"></div>' +
     '<div class="campo"><label>Cargo (opcional)</label><input id="mCargo" value="' + esc(v.cargo) + '"></div>' +
     '<div class="campo"><label>Código de entrada / PIN (4 a 11 números)</label><input id="mPin" inputmode="numeric" maxlength="11" value="' + esc(v.pin) + '"></div>' +
     '<div class="campo"><label>Celular / WhatsApp (opcional, para receber o comprovante)</label><input id="mCel" type="tel" inputmode="numeric" maxlength="15" placeholder="Ex.: 92991234567" value="' + esc(v.celular || "") + '"></div>' +
-    '<label class="check"><input type="checkbox" id="mAtivo"' + (v.ativo ? " checked" : "") + '> Ativo (desmarque para desligados)</label>',
+    '<label class="check"><input type="checkbox" id="mAtivo"' + (v.ativo ? " checked" : "") + '> Ativo (desmarque para desligados)</label>' +
+    '<label class="check"><input type="checkbox" id="mAdminFunc"' + (v.admin ? " checked" : "") + '> 🛡️ Administrador (entra no app com acesso total usando o próprio código)</label>',
     [{ texto: "Cancelar" },
      { texto: "Salvar", classe: "principal", acao: async () => {
         const dados = { id: f ? f.id : 0, nome: $("mNome").value.trim(), matricula: $("mMat").value.trim(),
-          cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked, celular: soDigitos($("mCel").value) };
+          cargo: $("mCargo").value.trim(), pin: $("mPin").value.trim(), ativo: $("mAtivo").checked, celular: soDigitos($("mCel").value), admin: $("mAdminFunc").checked };
         if (!dados.nome) throw new Error("Informe o nome");
         if (!/^\d{4,11}$/.test(dados.pin)) throw new Error("O PIN deve ter de 4 a 11 números");
         await api("salvarFuncionario", { funcionario: dados });
@@ -1466,8 +1470,8 @@ function abrirMeuPonto() {
   mpDados = null;
   $("mpConteudo").classList.add("oculto"); $("mpLogin").classList.remove("oculto");
   $("mpPin").value = ""; $("mpErro").textContent = "";
-  $("mpSair").classList.toggle("oculto", ehFuncLogado());
-  if (ehFuncLogado()) { $("mpLogin").classList.add("oculto"); $("mpPin").value = LOGIN.token; entrarMeuPonto(); return; }
+  $("mpSair").classList.toggle("oculto", temIdentidade());
+  if (temIdentidade()) { $("mpLogin").classList.add("oculto"); $("mpPin").value = LOGIN.token; entrarMeuPonto(); return; }
   setTimeout(() => $("mpPin").focus(), 100);
 }
 function sairMeuPonto() { mpDados = null; mpMesSelecionado = null; $("mpPin").value = ""; $("mpMeses").innerHTML = ""; $("mpDias").innerHTML = ""; if ($("mpEscala")) $("mpEscala").innerHTML = ""; }
@@ -1684,7 +1688,7 @@ function iniciarApp() {
 <script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/login.js?v=19"></script>
+<script src="modulos/login.js?v=21"></script>
 <script>iniciarApp();</script>
 </body>
 </html>
