@@ -125,3 +125,10 @@
 .login-caixa .erro { color: var(--vermelho); min-height: 20px; font-weight: 600; margin: 4px 0 8px; }
 .barra-usuario { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--cartao); border-radius: 12px; padding: 8px 8px 8px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); font-weight: 700; }
 .barra-usuario .btn { padding: 6px 14px; }
+
+/* Central do administrador */
+.grupo-admin { background: var(--cartao); border-radius: 14px; border-left: 6px solid #37474F; padding: 10px 10px 4px; margin: 0 0 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.grupo-admin h3 { display: flex; align-items: center; gap: 10px; margin: 2px 4px 8px; font-size: 17px; }
+.bola-mini { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.bola-mini svg { width: 18px; height: 18px; fill: #fff; }
+.grupo-admin .grade { margin-bottom: 6px; }

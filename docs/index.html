@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1B5E20">
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=18">
+<link rel="stylesheet" href="modulos/modulos.css?v=19">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -259,10 +259,10 @@
 
   <!-- ÁREA DO ADMINISTRADOR (protegida pela senha do administrador) -->
   <section id="tela-adminmenu" class="oculto">
-    <p class="dica" style="text-align:center">🔒 Área do administrador. Ao sair desta área, a senha é pedida de novo.</p>
-    <div id="gradeAdmin" class="grade"></div>
-    <p></p>
-    <button class="btn perigo largo" id="btnSairAdminMenu">Sair da área do administrador</button>
+    <p class="dica" style="text-align:center">🛡️ Todas as configurações e controles do administrador, separados por área.</p>
+    <div id="centralAdmin"></div>
+    <div id="gradeAdmin" class="grade oculto"></div>
+    <button class="btn perigo largo oculto" id="btnSairAdminMenu">Sair da área do administrador</button>
   </section>
 
   <!-- MENU DO PONTO (aberto pelo ícone "Ponto" da tela inicial) -->
@@ -448,7 +448,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-22 v18 (login: funcionário ou administrador)";
+const VERSAO_SITE = "2026-12-22 v19 (login e ícone Administrador)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -623,7 +623,8 @@ function montarGrade(idGrade, lista) {
   const g = $(idGrade);
   g.innerHTML = "";
   lista.forEach(item => {
-    if (item.admin && !ehAdminLogado()) return;   // funcionário não vê as funções administrativas
+    // Funções administrativas: só o administrador vê, e só dentro do ícone "Administrador" da tela inicial
+    if (item.admin && (!ehAdminLogado() || (item.tela !== "adminmenu" && !idGrade.startsWith("gradeCentral")))) return;
     const b = document.createElement("button");
     b.className = "card-icone";
     b.innerHTML = '<div class="bola" style="background:' + item.cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[item.icone] + '"/></svg></div><span>' + esc(item.titulo) + "</span>";
@@ -1663,6 +1664,7 @@ function montarTodasGrades() {
   montarGrade("gradePonto", MENU);
   montarGrade("gradeAdmin", ADMIN_MENU);
   GRADES_EXTRAS.forEach(g => montarGrade(g[0], g[1]));
+  if (typeof montarCentralAdmin === "function") montarCentralAdmin();
 }
 function iniciarApp() {
   mostrarAvisoIOS();
@@ -1682,7 +1684,7 @@ function iniciarApp() {
 <script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/login.js?v=18"></script>
+<script src="modulos/login.js?v=19"></script>
 <script>iniciarApp();</script>
 </body>
 </html>

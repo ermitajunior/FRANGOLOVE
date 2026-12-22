@@ -98,3 +98,47 @@ document.addEventListener("click", e => {
   if (id === "btnPontoLogado" && ehFuncLogado() && !enviando) { pin = LOGIN.token; confirmarPonto(); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "loginPin") entrarNoApp(); });
+
+// ---------------------------------------------------------------- Ícone "Administrador" (tela inicial)
+// Reúne todas as configurações e controles administrativos, separados pela área a que pertencem.
+const GRUPOS_ADMIN = [
+  { nome: "Geral", icone: "config", cor: "#546E7A", telas: ["config"] },
+  { nome: "Ponto", icone: "ponto", cor: "#E53935", telas: ["funcionarios", "registros", "horas", "escala", "exportar"] },
+  { nome: "Tarefas", modulo: "rotinas", telas: ["afazercontrole"] },
+  { nome: "Estoque", modulo: "estoque", telas: ["estoqueitens", "checklisthist"] },
+  { nome: "Caixa", modulo: "caixa", telas: ["caixaadmin"] },
+  { nome: "Equipamento p/ Manutenção", modulo: "manut", telas: ["manutequip", "manuthist"] },
+];
+const TITULOS_ADMIN = { config: "Configurações Gerais", afazercontrole: "Controle de Tarefas", caixaadmin: "Administração do Caixa", exportar: "Exportar Relatórios" };
+(function prepararCentralAdmin() {
+  const item = TELAS.find(t => t.tela === "adminmenu");
+  if (!item) return;
+  const i = MENU.indexOf(item); if (i >= 0) MENU.splice(i, 1);   // sai de dentro do Ponto
+  item.titulo = "Administrador"; item.cor = "#263238"; delete item.pai;
+  if (!MODULOS.includes(item)) MODULOS.push(item);               // vai para a tela inicial (só o admin vê)
+  const usados = new Set(["adminmenu", "manutcontrole"]);
+  GRUPOS_ADMIN.forEach(g => g.telas.forEach(t => usados.add(t)));
+  const outros = TELAS.filter(t => t.admin && !usados.has(t.tela) && !TELAS.some(x => x.pai === t.tela));
+  if (outros.length) GRUPOS_ADMIN.push({ nome: "Outros", icone: "admin", cor: "#37474F", telas: outros.map(t => t.tela) });
+  TELAS.forEach(t => {
+    if (!GRUPOS_ADMIN.some(g => g.telas.includes(t.tela))) return;
+    if (TITULOS_ADMIN[t.tela]) t.titulo = TITULOS_ADMIN[t.tela];
+    t.pai = "adminmenu";                                          // voltar leva para o Administrador
+    t.admin = true;
+  });
+})();
+function montarCentralAdmin() {
+  const c = $("centralAdmin"); if (!c) return;
+  c.innerHTML = "";
+  if (!ehAdminLogado()) return;
+  GRUPOS_ADMIN.forEach((g, k) => {
+    const mod = g.modulo ? TELAS.find(t => t.tela === g.modulo) : null;
+    const cor = mod ? mod.cor : g.cor, icone = mod ? mod.icone : g.icone;
+    const lista = g.telas.map(n => TELAS.find(t => t.tela === n)).filter(Boolean);
+    if (!lista.length) return;
+    c.insertAdjacentHTML("beforeend", '<div class="grupo-admin" style="border-left-color:' + cor + '">' +
+      '<h3><span class="bola-mini" style="background:' + cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[icone] + '"/></svg></span>' + esc(g.nome) + "</h3>" +
+      '<div id="gradeCentral' + k + '" class="grade"></div></div>');
+    montarGrade("gradeCentral" + k, lista);
+  });
+}
