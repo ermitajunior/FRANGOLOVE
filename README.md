@@ -131,3 +131,4 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 - No **Meu Ponto**, o funcionário vê a escala do mês anterior, atual e seguinte, com os mesmos indicadores, e pode enviá-la no WhatsApp.
 - O intervalo é descontado das horas previstas; se o funcionário fizer intervalo menor que o previsto (ou não bater o intervalo), aparece o aviso ☕.
 - **Enviar escala**: escolha texto (WhatsApp), imagem JPEG ou PDF. O botão **Enviar escala de TODOS** gera um único arquivo do mês: JPEG com a tabela de todos, ou PDF com a tabela e o calendário de cada funcionário.
+- **Fechamento de caixa salvo no aparelho**: tudo que é preenchido (valores, botões, textos e fotos) fica guardado no celular, por caixa aberto. Se fechar ou minimizar o app, basta escolher o funcionário e digitar a senha para continuar. Só é apagado pelo botão **Limpar tudo** ou quando o caixa é fechado.

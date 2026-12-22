@@ -21,6 +21,117 @@ async function confirmarAbertura() {
   } catch (e) { aviso(e.message); } finally { b.disabled = false; }
 }
 
+// ---------------------------------------------------------------- Rascunho do fechamento
+// Tudo que o funcionário preenche (textos, valores, botões e fotos) fica salvo neste aparelho,
+// separado por caixa aberto. Só é apagado pelo botão "Limpar" ou quando o caixa é fechado.
+const RASCUNHO_DB = "frangolove_rascunhos", RASCUNHO_STORE = "caixa";
+function cxBancoRascunho() {
+  return new Promise((ok, falha) => {
+    if (!window.indexedDB) { falha(new Error("sem indexedDB")); return; }
+    const req = indexedDB.open(RASCUNHO_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(RASCUNHO_STORE);
+    req.onsuccess = () => ok(req.result); req.onerror = () => falha(req.error);
+  });
+}
+async function cxRascunhoOp(modo, fn) {
+  try {
+    const db = await cxBancoRascunho();
+    return await new Promise((ok, falha) => {
+      const tx = db.transaction(RASCUNHO_STORE, modo), st = tx.objectStore(RASCUNHO_STORE);
+      const req = fn(st); let res;
+      if (req) req.onsuccess = () => { res = req.result; };
+      tx.oncomplete = () => { db.close(); ok(res); }; tx.onerror = () => { db.close(); falha(tx.error); };
+    });
+  } catch (e) {
+    // sem IndexedDB: guarda no localStorage (fotos podem não caber)
+    const k = "rascunho_caixa", todos = JSON.parse(localStorage.getItem(k) || "{}");
+    const st = { get: id => ({ result: todos[id] }), put: (v, id) => { todos[id] = v; }, delete: id => { delete todos[id]; }, getAll: () => ({ result: Object.values(todos) }) };
+    const r = fn(st); try { localStorage.setItem(k, JSON.stringify(todos)); } catch (x) { /* cheio */ }
+    return r && r.result;
+  }
+}
+const cxLerRascunho = id => cxRascunhoOp("readonly", st => st.get(String(id)));
+const cxTodosRascunhos = () => cxRascunhoOp("readonly", st => st.getAll());
+const cxApagarRascunho = id => cxRascunhoOp("readwrite", st => st.delete(String(id)));
+let cxfRestaurando = false, cxfTimerRascunho = null, cxfRecuperado = false;
+function cxDadosRascunho() {
+  return {
+    caixaId: cxfAberto.caixa.id, fid: cxfAberto.fid, funcionario: cxfAberto.funcionario, abertura: cxfAberto.caixa.abertura, salvoEm: Date.now(),
+    gastos: JSON.parse(JSON.stringify(cxfGastos)), fotos: Object.assign({}, cxfFotos),
+    outroDesc: $("cxfOutroDesc").value, outroValor: $("cxfOutroValor").value, outroForma: cxfOutroForma,
+    maquininha: $("cxfMaquininha").value, dinheiro: $("cxfDinheiro").value, valor: $("cxfValor").value, obs: $("cxfObs").value,
+  };
+}
+function cxSalvarRascunhoJa() {
+  clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
+  if (!cxfAberto || cxfRestaurando) return;
+  const d = cxDadosRascunho();
+  const vazio = !Object.keys(d.fotos).length && CATEGORIAS_GASTO.every(c => !d.gastos[c] || d.gastos[c].gasto === null) &&
+    ![d.outroDesc, d.outroValor, d.outroForma, d.maquininha, d.dinheiro, d.valor, d.obs].some(x => String(x || "").trim());
+  if (vazio) return cxApagarRascunho(d.caixaId).catch(() => {});   // nada preenchido: não guarda
+  return cxRascunhoOp("readwrite", st => st.put(d, String(d.caixaId))).then(() => {
+    const el = $("cxfSalvo"); if (el) el.textContent = (cxfRecuperado ? "📝 Preenchimento recuperado • " : "") + "💾 Salvo neste aparelho às " + fmtHoraCurta(d.salvoEm);
+  }).catch(() => {});
+}
+function cxSalvarRascunho() {
+  if (!cxfAberto || cxfRestaurando) return;
+  clearTimeout(cxfTimerRascunho); cxfTimerRascunho = setTimeout(cxSalvarRascunhoJa, 400);
+}
+function marcarForma(bloco, forma) {
+  bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", !!forma && x.dataset.forma === forma));
+}
+function mostrarFotoGasto(cat, f) {
+  const prev = document.querySelector('[data-previa="' + cat + '"]');
+  if (prev) prev.innerHTML = f ? '<img class="foto-previa" style="max-height:140px" src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '">✕ remover foto</button>' : "";
+}
+function cxAplicarRascunho(r) {
+  cxfRestaurando = true;
+  try {
+    CATEGORIAS_GASTO.forEach(cat => {
+      const g = r.gastos && r.gastos[cat]; if (!g) return;
+      cxfGastos[cat] = { gasto: g.gasto, valor: g.valor || "", forma: g.forma || "" };
+      const d = document.querySelector('[data-cat="' + cat + '"]');
+      d.querySelector('[data-g="1"]').classList.toggle("ativo", g.gasto === true);
+      d.querySelector('[data-g="0"]').classList.toggle("ativo", g.gasto === false);
+      d.querySelector(".gasto-detalhe").classList.toggle("oculto", g.gasto !== true);
+      d.querySelector(".gasto-valor").value = g.valor || "";
+      marcarForma(d, g.forma);
+    });
+    cxfFotos = Object.assign({}, r.fotos || {});
+    Object.keys(cxfFotos).forEach(cat => mostrarFotoGasto(cat, cxfFotos[cat]));
+    $("cxfOutroDesc").value = r.outroDesc || ""; $("cxfOutroValor").value = r.outroValor || "";
+    cxfOutroForma = r.outroForma || ""; marcarForma($("cxfOutroForma"), cxfOutroForma);
+    $("cxfMaquininha").value = r.maquininha || ""; $("cxfDinheiro").value = r.dinheiro || "";
+    $("cxfValor").value = r.valor || ""; $("cxfObs").value = r.obs || "";
+  } finally { cxfRestaurando = false; }
+  cxfRecuperado = true;
+  $("cxfSalvo").textContent = "📝 Preenchimento recuperado (salvo às " + fmtHoraCurta(r.salvoEm) + " de " + fmtData(r.salvoEm) + ")";
+}
+async function limparFechamento() {
+  if (!cxfAberto) return;
+  if (!(await confirmar("Limpar o fechamento?", "Todos os valores, textos e fotos preenchidos serão apagados deste aparelho.", "🧹 Limpar", true))) return;
+  clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
+  cxfRestaurando = true;
+  try { montarGastos(); $("cxfValor").value = ""; $("cxfObs").value = ""; verificarDiferenca(); atualizarResumoCaixa(); }
+  finally { cxfRestaurando = false; }
+  await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
+  cxfRecuperado = false; $("cxfSalvo").textContent = "Formulário limpo.";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+async function avisoRascunhos() {
+  const el = $("cxfPendente"); if (!el) return;
+  let lista = [];
+  try { lista = (await cxTodosRascunhos()) || []; } catch (e) { /* nada */ }
+  el.classList.toggle("oculto", !lista.length);
+  if (!lista.length) { el.innerHTML = ""; return; }
+  el.innerHTML = "📝 <strong>Fechamento em andamento salvo neste aparelho:</strong><br>" +
+    lista.map(r => esc(r.funcionario) + " — caixa aberto em " + esc(r.abertura || "") + " (salvo às " + fmtHoraCurta(r.salvoEm) + ")").join("<br>") +
+    '<br><span class="t2">Escolha o funcionário e digite a senha para continuar de onde parou.</span>';
+  if (lista.length === 1 && !$("cxfFunc").value) $("cxfFunc").value = String(lista[0].fid);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && cxfTimerRascunho) cxSalvarRascunhoJa(); });
+window.addEventListener("pagehide", () => { if (cxfTimerRascunho) cxSalvarRascunhoJa(); });
+
 // ---------------------------------------------------------------- Fechamento
 const CATEGORIAS_GASTO = ["Compras mercado", "Compras polpas", "Compras limpeza", "Compras descartáveis", "Compras refrigerantes", "Taxa de motoboy"];
 let cxfAberto = null, cxfGastos = {}, cxfFotos = {}, cxfOutroForma = "";
@@ -68,8 +179,8 @@ async function fotoComprovante(cat) {
   const f = await tirarFotoTraseira();
   if (!f) return;
   cxfFotos[cat] = f;
-  const prev = document.querySelector('[data-previa="' + cat + '"]');
-  prev.innerHTML = '<img class="foto-previa" style="max-height:140px" src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '">✕ remover foto</button>';
+  mostrarFotoGasto(cat, f);
+  cxSalvarRascunhoJa();
 }
 function totalGastosDigitados(forma) {
   let t = 0;
@@ -89,12 +200,15 @@ function atualizarResumoCaixa() {
     '<div class="linha-cx t2" style="font-size:13px"><span>• pagos no cartão</span><span>' + moeda(gCar) + "</span></div>" +
     '<div class="linha-cx"><span>Total de vendas</span><strong class="dif-pos">' + moeda(vendas) + "</strong></div>" +
     '<div class="linha-cx"><span>Dinheiro esperado no caixa<br><small class="t2">abertura + vendas em dinheiro − gastos em dinheiro</small></span><strong>' + moeda(esperado) + "</strong></div>";
+  cxSalvarRascunho();
 }
 async function abrirCaixaFechamento() {
-  cxfAberto = null;
   $("cxfPasso2").classList.add("oculto"); $("cxfPasso1").classList.remove("oculto");
+  if (cxfTimerRascunho) await cxSalvarRascunhoJa();
+  cxfAberto = null;
   $("cxfPin").value = ""; $("cxfValor").value = ""; $("cxfObs").value = "";
   try { await preencherSelectFuncionarios("cxfFunc"); } catch (e) { aviso(e.message); }
+  avisoRascunhos();
 }
 async function buscarCaixaAberto() {
   const fid = Number($("cxfFunc").value), pin = $("cxfPin").value.trim();
@@ -108,7 +222,11 @@ async function buscarCaixaAberto() {
       '<br>Valor de abertura: <span class="valor-grande" style="font-size:22px">' + moeda(r.caixa.valorAbertura) + "</span>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
     $("cxfPasso1").classList.add("oculto"); $("cxfPasso2").classList.remove("oculto");
+    $("cxfValor").value = ""; $("cxfObs").value = ""; $("cxfSalvo").textContent = ""; cxfRecuperado = false;
     montarGastos();
+    let rasc = null;
+    try { rasc = await cxLerRascunho(r.caixa.id); } catch (e) { /* nada */ }
+    if (rasc) cxAplicarRascunho(rasc);
     verificarDiferenca();
     atualizarResumoCaixa();
   } catch (e) { aviso(e.message); }
@@ -154,6 +272,8 @@ async function confirmarFechamento() {
     b.textContent = "Enviando…";
     const r = await api("caixaFechar", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, valor: v, obs: obs,
       gastos: gastos, vendasMaquininha: maq, vendasDinheiro: din });
+    clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
+    await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
     const cls = r.diferenca < 0 ? "dif-neg" : "dif-pos";
     modal("Caixa fechado ✔", "<p>" + esc(r.funcionario) + " • " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento) + "</p>" +
       "<p>Abertura: <strong>" + moeda(r.valorAbertura) + "</strong><br>Fechamento: <strong>" + moeda(r.valorFechamento) + "</strong><br>" +
@@ -344,6 +464,7 @@ registrarModulo({
     <div class="painel" id="cxfPasso1">
       <div class="campo"><label>Funcionário</label><select id="cxfFunc"></select></div>
       <div class="campo"><label>Senha (código de entrada do Ponto)</label><input id="cxfPin" type="password" inputmode="numeric" maxlength="11" autocomplete="off"></div>
+      <div id="cxfPendente" class="alerta-caixa oculto" style="background:#FFF8E1;border-color:#FFB300;color:#5D4037"></div>
       <button class="btn principal largo" id="cxfBuscar">Continuar</button>
     </div>
     <div class="painel oculto" id="cxfPasso2">
@@ -367,7 +488,9 @@ registrarModulo({
       <div class="campo"><label>Valor de fechamento — dinheiro no caixa (R$)</label><input id="cxfValor" inputmode="decimal" placeholder="Ex.: 980,50" style="font-size:22px;font-weight:700"></div>
       <div id="cxfAlerta" class="alerta-caixa oculto"></div>
       <div class="campo"><label id="cxfObsRotulo">Observação (opcional)</label><textarea id="cxfObs" rows="3" maxlength="500"></textarea></div>
+      <p class="dica" id="cxfSalvo" style="text-align:center"></p>
       <button class="btn largo" id="cxfConfirmar" style="background:var(--vermelho);color:#fff">🔒 Fechar caixa</button>
+      <button class="btn largo" id="cxfLimpar" style="margin-top:8px">🧹 Limpar tudo</button>
     </div>
   </section>
   <section id="tela-caixaadmin" class="oculto">
@@ -389,16 +512,18 @@ document.addEventListener("click", e => {
   if (id === "cxaConfirmar") confirmarAbertura();
   if (id === "cxfBuscar") buscarCaixaAberto();
   if (id === "cxfConfirmar") confirmarFechamento();
+  if (id === "cxfLimpar") limparFechamento();
 });
 document.addEventListener("input", e => {
   if (!e.target) return;
   if (e.target.id === "cxfValor") verificarDiferenca();
+  if (["cxfValor", "cxfObs", "cxfOutroDesc"].includes(e.target.id)) cxSalvarRascunho();
   if (["cxfMaquininha", "cxfDinheiro", "cxfOutroValor"].includes(e.target.id)) atualizarResumoCaixa();
 });
 document.addEventListener("click", e => {
   const t = e.target && e.target.closest ? e.target.closest("[data-foto],[data-remover-foto]") : null;
   if (!t) return;
   if (t.dataset.foto) fotoComprovante(t.dataset.foto);
-  if (t.dataset.removerFoto) { delete cxfFotos[t.dataset.removerFoto]; document.querySelector('[data-previa="' + t.dataset.removerFoto + '"]').innerHTML = ""; }
+  if (t.dataset.removerFoto) { delete cxfFotos[t.dataset.removerFoto]; mostrarFotoGasto(t.dataset.removerFoto, ""); cxSalvarRascunhoJa(); }
 });
 document.addEventListener("change", e => { if (e.target && ["cxhDe", "cxhAte", "cxhFunc", "cxhStatus"].includes(e.target.id)) carregarCaixaAdmin(); });
