@@ -132,3 +132,4 @@
 .bola-mini { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .bola-mini svg { width: 18px; height: 18px; fill: #fff; }
 .grupo-admin .grade { margin-bottom: 6px; }
+.login-caixa input::placeholder { letter-spacing: 0; font-size: 18px; }
