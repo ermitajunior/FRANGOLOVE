@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1B5E20">
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=15">
+<link rel="stylesheet" href="modulos/modulos.css?v=18">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -280,6 +280,7 @@
       <div id="statusPonto" class="status neutro">Digite seu PIN e toque em OK</div>
       <div id="pinPonto" class="pin">– – – –</div>
       <div id="teclado" class="teclado"></div>
+      <button id="btnPontoLogado" class="btn principal largo oculto" style="font-size:20px;padding:18px;margin-top:10px"></button>
     </div>
   </section>
 
@@ -447,7 +448,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-22 v17 (fechamento de caixa salvo no aparelho)";
+const VERSAO_SITE = "2026-12-22 v18 (login: funcionário ou administrador)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -473,8 +474,20 @@ function scriptUrl() {
   try { local = localStorage.getItem("ponto_script_url") || ""; } catch (e) {}
   return (local || CFG.scriptUrl || "").trim();
 }
-function adminPin() { try { return sessionStorage.getItem("ponto_admin") || ""; } catch (e) { return ""; } }
-function setAdminPin(p) { try { p ? sessionStorage.setItem("ponto_admin", p) : sessionStorage.removeItem("ponto_admin"); } catch (e) {} }
+// Quem está logado no app (fica salvo no aparelho até tocar em "Sair")
+let LOGIN = null;
+try { LOGIN = JSON.parse(localStorage.getItem("frangolove_login") || "null"); } catch (e) { LOGIN = null; }
+const ehAdminLogado = () => !!(LOGIN && LOGIN.papel === "admin");
+const ehFuncLogado = () => !!(LOGIN && LOGIN.papel === "funcionario");
+const pinValido = p => /^\d{4,11}$/.test(p) || /^T1\.F\./.test(p);
+function adminPin() {
+  if (ehAdminLogado()) return LOGIN.token;
+  try { return sessionStorage.getItem("ponto_admin") || ""; } catch (e) { return ""; }
+}
+function setAdminPin(p) {
+  if (!p && ehAdminLogado()) return;   // administrador logado continua com acesso até sair
+  try { p ? sessionStorage.setItem("ponto_admin", p) : sessionStorage.removeItem("ponto_admin"); } catch (e) {}
+}
 
 let carregamentos = 0;
 async function api(acao, dados = {}, opcoes = {}) {
@@ -492,7 +505,11 @@ async function api(acao, dados = {}, opcoes = {}) {
     let json;
     try { json = await resp.json(); } catch (e) { throw new Error("Resposta inválida do Apps Script. Confira o endereço e a implantação."); }
     if (!json.ok) {
-      if (/administrador incorreto/i.test(json.erro || "") && !opcoes.pin) { setAdminPin(""); location.hash = ""; }
+      if (/administrador incorreto/i.test(json.erro || "") && !opcoes.pin) {
+        if (ehAdminLogado()) { sairDoApp(true); throw new Error("A senha do administrador mudou. Entre novamente."); }
+        setAdminPin(""); location.hash = "";
+      }
+      if (/Sess[aã]o expirada/i.test(json.erro || "") && LOGIN) { sairDoApp(true); }
       throw new Error(json.erro || "Erro desconhecido");
     }
     return json;
@@ -559,17 +576,20 @@ function pedirAdmin(depois) {
 let adminEhPadrao = false;
 
 function irPara(item) {
+  if (item.admin && ehFuncLogado()) { aviso("Área do administrador"); return; }
   if (item.admin) pedirAdmin(() => { location.hash = item.tela; });
   else location.hash = item.tela;
 }
 
 let telaAtual = "inicio";
 function rota() {
+  if (!LOGIN) { mostrarLogin(); return; }
   const nome = location.hash.slice(1) || "inicio";
   const item = TELAS.find(m => m.tela === nome);
   if (nome !== "inicio" && (!item || (item.admin && !adminPin()))) { location.hash = ""; return; }
   document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
   $("tela-" + nome).classList.remove("oculto");
+  if (typeof atualizarBarraUsuario === "function") atualizarBarraUsuario();
   $("barra").classList.toggle("oculto", nome === "inicio");
   if (telaAtual === "ponto" && nome !== "ponto") sairPonto();
   if (telaAtual === "meuponto" && nome !== "meuponto") sairMeuPonto();
@@ -601,7 +621,9 @@ $("btnVoltar").onclick = () => {
 // ================================================================ Início
 function montarGrade(idGrade, lista) {
   const g = $(idGrade);
+  g.innerHTML = "";
   lista.forEach(item => {
+    if (item.admin && !ehAdminLogado()) return;   // funcionário não vê as funções administrativas
     const b = document.createElement("button");
     b.className = "card-icone";
     b.innerHTML = '<div class="bola" style="background:' + item.cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[item.icone] + '"/></svg></div><span>' + esc(item.titulo) + "</span>";
@@ -647,6 +669,10 @@ function chip(id, texto, estado) { const c = $(id); c.textContent = texto; c.cla
 
 async function abrirPonto() {
   pin = ""; mostrarPin(); statusNeutro();
+  const logado = ehFuncLogado();
+  $("teclado").classList.toggle("oculto", logado); $("pinPonto").classList.toggle("oculto", logado);
+  $("btnPontoLogado").classList.toggle("oculto", !logado);
+  if (logado) $("btnPontoLogado").textContent = "✅ Registrar ponto — " + LOGIN.nome;
   const tick = () => { const a = Date.now(); $("relogio").textContent = fmtHora(a); $("dataPonto").textContent = dataExtenso(a); };
   tick(); clearInterval(relogioTimer); relogioTimer = setInterval(tick, 1000);
   if (!scriptUrl()) { status("O site ainda não está conectado à planilha", "erro"); return; }
@@ -731,14 +757,14 @@ function tecla(k) {
   mostrarPin();
 }
 function mostrarPin() { $("pinPonto").textContent = pin ? "●".repeat(pin.length) : "– – – –"; }
-function statusNeutro() { const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Digite seu PIN e toque em OK"; }
+function statusNeutro() { const s = $("statusPonto"); s.className = "status neutro"; s.textContent = ehFuncLogado() ? "Toque em Registrar ponto" : "Digite seu PIN e toque em OK"; }
 function status(msg, tipo) {
   const s = $("statusPonto"); s.className = "status " + tipo; s.textContent = msg;
   clearTimeout(statusTimer); statusTimer = setTimeout(statusNeutro, 6000);
 }
 async function confirmarPonto() {
   const digitado = pin; pin = ""; mostrarPin();
-  if (digitado.length < 4) { status("Digite seu PIN (4 a 11 números)", "erro"); return; }
+  if (!pinValido(digitado)) { status("Digite seu PIN (4 a 11 números)", "erro"); return; }
   enviando = true;
   clearTimeout(statusTimer);
   const s = $("statusPonto"); s.className = "status neutro"; s.textContent = "Registrando…";
@@ -1439,13 +1465,15 @@ function abrirMeuPonto() {
   mpDados = null;
   $("mpConteudo").classList.add("oculto"); $("mpLogin").classList.remove("oculto");
   $("mpPin").value = ""; $("mpErro").textContent = "";
+  $("mpSair").classList.toggle("oculto", ehFuncLogado());
+  if (ehFuncLogado()) { $("mpLogin").classList.add("oculto"); $("mpPin").value = LOGIN.token; entrarMeuPonto(); return; }
   setTimeout(() => $("mpPin").focus(), 100);
 }
 function sairMeuPonto() { mpDados = null; mpMesSelecionado = null; $("mpPin").value = ""; $("mpMeses").innerHTML = ""; $("mpDias").innerHTML = ""; if ($("mpEscala")) $("mpEscala").innerHTML = ""; }
 const nomeMes = chave => { const s = new Date(Number(chave.slice(0, 4)), Number(chave.slice(5, 7)) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return s.charAt(0).toUpperCase() + s.slice(1); };
 async function entrarMeuPonto() {
   const pinDigitado = $("mpPin").value.trim();
-  if (!/^\d{4,11}$/.test(pinDigitado)) { $("mpErro").textContent = "Digite o código de entrada (4 a 11 números)"; return; }
+  if (!pinValido(pinDigitado)) { $("mpErro").textContent = "Digite o código de entrada (4 a 11 números)"; return; }
   const b = $("mpEntrar"); b.disabled = true; $("mpErro").textContent = "";
   try {
     const r = await api("meuPonto", { pin: pinDigitado });
@@ -1453,6 +1481,7 @@ async function entrarMeuPonto() {
     mpDados = r;
     mostrarMeuPonto();
   } catch (e) {
+    $("mpLogin").classList.remove("oculto");
     $("mpErro").textContent = /desconhecida/i.test(e.message) ? "A planilha precisa ser atualizada para usar o Meu Ponto (avise o responsável)." : e.message;
   } finally { b.disabled = false; }
 }
@@ -1629,15 +1658,19 @@ $("fecharInstalarIos").onclick = () => {
 
 // ================================================================ Início do app
 try { const n = localStorage.getItem("ponto_nome"); if (n) $("nomeEmpresa").textContent = n; } catch (e) {}
-function iniciarApp() {
-  mostrarAvisoIOS();
-  $("versaoSite").textContent = "Versão do sistema: " + VERSAO_SITE;
+function montarTodasGrades() {
   montarGrade("grade", MODULOS);
   montarGrade("gradePonto", MENU);
   montarGrade("gradeAdmin", ADMIN_MENU);
   GRADES_EXTRAS.forEach(g => montarGrade(g[0], g[1]));
+}
+function iniciarApp() {
+  mostrarAvisoIOS();
+  $("versaoSite").textContent = "Versão do sistema: " + VERSAO_SITE;
+  montarTodasGrades();
   montarTeclado();
   rota();
+  if (typeof conferirSessao === "function") conferirSessao();
 }
 </script>
 <!-- Módulos (cada um num arquivo da pasta modulos/) -->
@@ -1645,10 +1678,11 @@ function iniciarApp() {
 <script src="modulos/rotinas.js?v=12b"></script>
 <script src="modulos/compras.js?v=7"></script>
 <script src="modulos/estoque.js?v=7"></script>
-<script src="modulos/caixa.js?v=17"></script>
-<script src="modulos/manutencao.js?v=7"></script>
+<script src="modulos/caixa.js?v=18"></script>
+<script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
+<script src="modulos/login.js?v=18"></script>
 <script>iniciarApp();</script>
 </body>
 </html>

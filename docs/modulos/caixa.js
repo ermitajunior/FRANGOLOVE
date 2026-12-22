@@ -5,11 +5,12 @@
 async function abrirCaixaAbertura() {
   $("cxaValor").value = ""; $("cxaObs").value = ""; $("cxaPin").value = "";
   try { await preencherSelectFuncionarios("cxaFunc"); } catch (e) { aviso(e.message); }
+  preencherComLogin("cxaFunc", "cxaPin");
 }
 async function confirmarAbertura() {
   const fid = Number($("cxaFunc").value), pin = $("cxaPin").value.trim(), valor = lerMoeda($("cxaValor").value);
   if (!fid) { aviso("Escolha o funcionário"); return; }
-  if (!/^\d{4,11}$/.test(pin)) { aviso("Digite a senha (código de entrada do Ponto)"); return; }
+  if (!pinValido(pin)) { aviso("Digite a senha (código de entrada do Ponto)"); return; }
   if (isNaN(valor) || valor < 0) { aviso("Digite o valor de abertura"); return; }
   const b = $("cxaConfirmar"); b.disabled = true;
   try {
@@ -18,6 +19,7 @@ async function confirmarAbertura() {
     modal("Caixa aberto ✔", '<p class="valor-grande">' + moeda(r.valor) + "</p><p>" + esc(r.funcionario) + "<br>" + fmtData(r.momento) + " às " + fmtHoraCurta(r.momento) + "</p>",
       [{ texto: "OK", classe: "principal" }]);
     $("cxaValor").value = ""; $("cxaObs").value = ""; $("cxaFunc").value = "";
+    preencherComLogin("cxaFunc", "cxaPin");
   } catch (e) { aviso(e.message); } finally { b.disabled = false; }
 }
 
@@ -208,14 +210,20 @@ async function abrirCaixaFechamento() {
   cxfAberto = null;
   $("cxfPin").value = ""; $("cxfValor").value = ""; $("cxfObs").value = "";
   try { await preencherSelectFuncionarios("cxfFunc"); } catch (e) { aviso(e.message); }
+  if (preencherComLogin("cxfFunc", "cxfPin")) { buscarCaixaAberto(true); return; }
   avisoRascunhos();
 }
-async function buscarCaixaAberto() {
+async function buscarCaixaAberto(automatico) {
   const fid = Number($("cxfFunc").value), pin = $("cxfPin").value.trim();
   if (!fid) { aviso("Escolha o funcionário"); return; }
-  if (!/^\d{4,11}$/.test(pin)) { aviso("Digite a senha (código de entrada do Ponto)"); return; }
+  if (!pinValido(pin)) { aviso("Digite a senha (código de entrada do Ponto)"); return; }
   try {
     const r = await api("caixaAberto", { funcionarioId: fid, pin: pin });
+    if (!r.caixa && automatico === true) {
+      const el = $("cxfPendente"); el.classList.remove("oculto");
+      el.innerHTML = "Você não tem caixa aberto agora. Para abrir, vá em <strong>Caixa → Abertura de Caixa</strong>.";
+      return;
+    }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
     cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario };
     $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong><br>Aberto em " + esc(r.caixa.abertura) +

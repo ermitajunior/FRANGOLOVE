@@ -1,0 +1,100 @@
+"use strict";
+// Login do app: ao abrir, pede o código de entrada. Senha do administrador = acesso total;
+// código de um funcionário = só as funções do dia a dia (sem as áreas administrativas).
+// Fica logado neste aparelho até tocar em "Sair".
+
+document.querySelector("main").insertAdjacentHTML("afterbegin", `
+  <section id="tela-login" class="oculto">
+    <div class="login-caixa">
+      <img src="logo.png" alt="Frango Love" class="logo">
+      <h2>Bem-vindo!</h2>
+      <p class="dica">Digite o seu código de entrada (o mesmo do Ponto).<br>Administrador: use a senha do administrador.</p>
+      <input id="loginPin" type="password" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="Código de entrada">
+      <p id="loginErro" class="erro"></p>
+      <button class="btn principal largo" id="loginEntrar">Entrar</button>
+    </div>
+  </section>`);
+document.getElementById("tela-inicio").insertAdjacentHTML("afterbegin",
+  '<div id="barraUsuario" class="barra-usuario oculto"><span id="usuarioNome"></span><button class="btn" id="btnSair">Sair</button></div>');
+
+function salvarLogin(dados) {
+  LOGIN = dados;
+  try { dados ? localStorage.setItem("frangolove_login", JSON.stringify(dados)) : localStorage.removeItem("frangolove_login"); } catch (e) {}
+}
+function mostrarLogin() {
+  document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
+  $("tela-login").classList.remove("oculto");
+  $("barra").classList.add("oculto");
+  $("loginErro").textContent = "";
+  document.title = "Entrar — Frango Love";
+  setTimeout(() => $("loginPin").focus(), 100);
+}
+function atualizarBarraUsuario() {
+  const b = $("barraUsuario"); if (!b) return;
+  b.classList.toggle("oculto", !LOGIN);
+  if (LOGIN) $("usuarioNome").textContent = (ehAdminLogado() ? "🛡️ " : "👤 ") + LOGIN.nome + (ehAdminLogado() ? " (acesso total)" : "");
+}
+async function entrarNoApp() {
+  const pin = $("loginPin").value.trim();
+  if (!/^\d{1,11}$/.test(pin)) { $("loginErro").textContent = "Digite o código de entrada"; return; }
+  const b = $("loginEntrar"); b.disabled = true; $("loginErro").textContent = "";
+  try {
+    const r = await api("entrar", { pin: pin });
+    $("loginPin").value = "";
+    salvarLogin({ papel: r.papel, id: r.id, nome: r.nome, token: r.token });
+    montarTodasGrades();
+    if (location.hash) location.hash = ""; else rota();
+    aviso(r.papel === "admin" ? "Bem-vindo, administrador" : "Olá, " + r.nome + "!");
+    if (r.adminPadrao) setTimeout(() => modal("Troque a senha do administrador", "<p>A senha do administrador ainda é a padrão (1234). Troque em Ponto → Administrador → Configurações.</p>", [{ texto: "OK", classe: "principal" }]), 600);
+  } catch (e) {
+    $("loginErro").textContent = /desconhecida/i.test(e.message) ? "A planilha precisa ser atualizada (avise o responsável)." : e.message;
+  } finally { b.disabled = false; }
+}
+function sairDoApp(semPerguntar) {
+  const sair = () => {
+    salvarLogin(null);
+    try { sessionStorage.removeItem("ponto_admin"); } catch (e) {}
+    montarTodasGrades();
+    if (location.hash) location.hash = ""; else rota();
+  };
+  if (semPerguntar === true) { sair(); aviso("Sessão encerrada. Entre novamente."); return; }
+  modal("Sair do app?", "<p>Para entrar de novo será preciso digitar o código de entrada.</p>",
+    [{ texto: "Cancelar" }, { texto: "Sair", classe: "perigo", acao: sair }]);
+}
+/** Ao abrir o app, confere se o login salvo ainda vale (código ou senha podem ter mudado). */
+async function conferirSessao() {
+  if (!LOGIN || !scriptUrl()) return;
+  try {
+    const r = await api("entrar", { token: LOGIN.token });
+    if (r.nome && r.nome !== LOGIN.nome) { salvarLogin(Object.assign({}, LOGIN, { nome: r.nome })); atualizarBarraUsuario(); }
+  } catch (e) {
+    if (/expirada|não encontrado|incorreto/i.test(e.message) && LOGIN) sairDoApp(true);
+  }
+}
+
+// Funcionário logado: os formulários já usam quem está logado
+const _identificarPorPin = identificarPorPin;
+identificarPorPin = function (titulo, explicacao) {
+  if (ehFuncLogado()) return Promise.resolve({ id: LOGIN.id, nome: LOGIN.nome, pin: LOGIN.token });
+  return _identificarPorPin(titulo, explicacao);
+};
+/** Preenche funcionário + senha com quem está logado e esconde esses campos. Devolve true se preencheu. */
+function preencherComLogin(idSelect, idPin) {
+  const sel = $(idSelect), pinEl = idPin ? $(idPin) : null, logado = ehFuncLogado();
+  const campoSel = sel.closest(".campo"), campoPin = pinEl && pinEl.closest(".campo");
+  if (campoSel) campoSel.classList.toggle("oculto", logado && !!pinEl);
+  if (campoPin) campoPin.classList.toggle("oculto", logado);
+  if (!logado) return false;
+  if (![...sel.options].some(o => o.value === String(LOGIN.id))) sel.insertAdjacentHTML("beforeend", '<option value="' + LOGIN.id + '">' + esc(LOGIN.nome) + "</option>");
+  sel.value = String(LOGIN.id);
+  if (pinEl) pinEl.value = LOGIN.token;
+  return true;
+}
+
+document.addEventListener("click", e => {
+  const id = e.target && e.target.id;
+  if (id === "loginEntrar") entrarNoApp();
+  if (id === "btnSair") sairDoApp();
+  if (id === "btnPontoLogado" && ehFuncLogado() && !enviando) { pin = LOGIN.token; confirmarPonto(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "loginPin") entrarNoApp(); });

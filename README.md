@@ -132,3 +132,8 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 - O intervalo é descontado das horas previstas; se o funcionário fizer intervalo menor que o previsto (ou não bater o intervalo), aparece o aviso ☕.
 - **Enviar escala**: escolha texto (WhatsApp), imagem JPEG ou PDF. O botão **Enviar escala de TODOS** gera um único arquivo do mês: JPEG com a tabela de todos, ou PDF com a tabela e o calendário de cada funcionário.
 - **Fechamento de caixa salvo no aparelho**: tudo que é preenchido (valores, botões, textos e fotos) fica guardado no celular, por caixa aberto. Se fechar ou minimizar o app, basta escolher o funcionário e digitar a senha para continuar. Só é apagado pelo botão **Limpar tudo** ou quando o caixa é fechado.
+
+## Login no app
+- Ao abrir, o app pede o código de entrada. **Senha do administrador** = acesso total (as áreas administrativas não pedem senha de novo). **Código de um funcionário** = Ponto (Bater Ponto e Meu Ponto), Tarefas, Lista de Compras, Estoque (Check List), Caixa (Abertura e Fechamento), Manutenção (Informar Problema) e Delivery; as funções administrativas ficam ocultas.
+- Fica logado no aparelho até tocar em **Sair**. Se o administrador trocar o código do funcionário (ou a senha do administrador), a sessão daquele aparelho é encerrada.
+- Funcionário logado não digita o código de novo: o ponto vira um botão "Registrar ponto", o Meu Ponto abre direto e o Caixa/Tarefas/Check List já usam quem está logado.

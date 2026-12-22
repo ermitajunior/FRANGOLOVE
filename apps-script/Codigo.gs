@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 15; // 15 = tempo de intervalo na escala
+const VERSAO_CODIGO = 16; // 16 = login no app (funcionário ou administrador) com token
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -96,6 +96,7 @@ const ACOES = {
   info: { fn: info },
   baterPonto: { fn: baterPonto },
   meuPonto: { fn: meuPonto },
+  entrar: { fn: entrar },
   login: { admin: true, fn: () => ({ adminPadrao: lerConfig('admin_pin', ADMIN_PIN_PADRAO) === ADMIN_PIN_PADRAO }) },
   funcionarios: { admin: true, fn: () => ({ funcionarios: listarFuncionarios() }) },
   salvarFuncionario: { admin: true, fn: salvarFuncionario },
@@ -274,7 +275,9 @@ function verificarAdmin(pin) {
   if (bloqueado('falhas_admin', MAX_FALHAS_ADMIN)) {
     throw new Error('Muitas tentativas erradas. Aguarde 10 minutos.');
   }
-  if (String(pin || '') !== lerConfig('admin_pin', ADMIN_PIN_PADRAO)) {
+  const atual = lerConfig('admin_pin', ADMIN_PIN_PADRAO);
+  if (tokenValido_(pin, 'A', 0, atual)) return;
+  if (String(pin || '') !== atual) {
     contarFalha('falhas_admin', MAX_FALHAS_ADMIN);
     throw new Error('PIN do administrador incorreto');
   }
@@ -446,7 +449,7 @@ function inserirRegistro(f, tipo, momento, editado, extra) {
 }
 
 function baterPonto(req) {
-  const pin = String(req.pin || '');
+  const pin = pinReal_(req.pin);
   if (bloqueado('falhas_ponto', MAX_FALHAS_PONTO)) {
     throw new Error('Muitas tentativas erradas. Aguarde alguns minutos.');
   }
@@ -507,7 +510,7 @@ function baterPonto(req) {
  * e recebe apenas as próprias batidas. Não permite alterar nada.
  */
 function meuPonto(req) {
-  const pin = String(req.pin || '');
+  const pin = pinReal_(req.pin);
   if (bloqueado('falhas_ponto', MAX_FALHAS_PONTO)) {
     throw new Error('Muitas tentativas erradas. Aguarde alguns minutos.');
   }
@@ -649,7 +652,8 @@ const texto_ = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 300
 /** Funcionário ativo pelo PIN (com limite de tentativas). */
 function funcionarioPorPin(pin) {
   if (bloqueado('falhas_ponto', MAX_FALHAS_PONTO)) throw new Error('Muitas tentativas erradas. Aguarde alguns minutos.');
-  const f = listarFuncionarios().find(x => x.ativo && x.pin === String(pin || ''));
+  const real = pinReal_(pin);
+  const f = listarFuncionarios().find(x => x.ativo && x.pin === real);
   if (!f) {
     contarFalha('falhas_ponto', MAX_FALHAS_PONTO);
     throw new Error('Código de entrada (PIN) não encontrado');
@@ -1249,4 +1253,50 @@ function salvarEscala(req) {
     }
     return { dias: dias.length };
   });
+}
+
+// ------------------------------------------------------------------ Login do app
+
+/**
+ * Token de sessão: "T1.<tipo>.<id>.<assinatura>". A assinatura usa o PIN atual,
+ * então trocar o PIN (ou a senha do administrador) desconecta quem estava logado.
+ */
+function assinarToken_(tipo, id, pin) {
+  const bytes = Utilities.computeHmacSha256Signature('login:' + tipo + ':' + id + ':' + pin, segredoComprovante());
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').slice(0, 32);
+}
+function tokenPara_(tipo, id, pin) { return 'T1.' + tipo + '.' + id + '.' + assinarToken_(tipo, id, pin); }
+function tokenValido_(token, tipo, id, pin) {
+  const t = String(token || '');
+  return t.indexOf('T1.') === 0 && t === tokenPara_(tipo, id, pin);
+}
+/** Aceita o PIN digitado ou o token do funcionário logado; devolve o PIN real. */
+function pinReal_(v) {
+  const t = String(v || '');
+  const m = t.match(/^T1\.F\.(\d+)\./);
+  if (!m) return t;
+  const f = listarFuncionarios().find(x => x.ativo && x.id === Number(m[1]));
+  if (!f || !tokenValido_(t, 'F', f.id, f.pin)) throw new Error('Sessão expirada. Saia e entre novamente com seu código.');
+  return f.pin;
+}
+
+/** Entrada no app: senha do administrador ou código (PIN) do funcionário. */
+function entrar(req) {
+  const pin = String(req.pin || '').trim();
+  if (req.token) {   // confere se a sessão salva ainda vale
+    const t = String(req.token);
+    if (/^T1\.A\./.test(t)) {
+      if (!tokenValido_(t, 'A', 0, lerConfig('admin_pin', ADMIN_PIN_PADRAO))) throw new Error('Sessão expirada');
+      return { papel: 'admin', nome: 'Administrador', id: 0, token: t };
+    }
+    const real = pinReal_(t), f = listarFuncionarios().find(x => x.ativo && x.pin === real);
+    return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: t };
+  }
+  if (!/^\d{1,11}$/.test(pin)) throw new Error('Digite o código de entrada');
+  if (bloqueado('falhas_login', MAX_FALHAS_ADMIN)) throw new Error('Muitas tentativas erradas. Aguarde 10 minutos.');
+  const admin = lerConfig('admin_pin', ADMIN_PIN_PADRAO);
+  if (pin === admin) return { papel: 'admin', nome: 'Administrador', id: 0, token: tokenPara_('A', 0, admin), adminPadrao: admin === ADMIN_PIN_PADRAO };
+  const f = listarFuncionarios().find(x => x.ativo && x.pin === pin);
+  if (!f) { contarFalha('falhas_login', MAX_FALHAS_ADMIN); throw new Error('Código de entrada não encontrado'); }
+  return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: tokenPara_('F', f.id, f.pin) };
 }

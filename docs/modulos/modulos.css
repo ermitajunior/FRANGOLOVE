@@ -114,3 +114,14 @@
 .esc-chip.c-extra { background: #E3F2FD; color: #1565C0; }
 .esc-chip.c-prev { background: #ECEFED; color: var(--texto2); }
 .esc-linha { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+/* Login */
+#tela-login { min-height: 80vh; display: grid; place-items: center; }
+#tela-login.oculto { display: none; }
+.login-caixa { width: 100%; max-width: 360px; background: var(--cartao); border-radius: 18px; padding: 26px 22px; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,.08); }
+.login-caixa .logo { width: 150px; margin: 0 auto 6px; display: block; }
+.login-caixa h2 { margin: 4px 0 6px; }
+.login-caixa input { font-size: 26px; text-align: center; letter-spacing: 6px; margin: 10px 0 4px; }
+.login-caixa .erro { color: var(--vermelho); min-height: 20px; font-weight: 600; margin: 4px 0 8px; }
+.barra-usuario { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--cartao); border-radius: 12px; padding: 8px 8px 8px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); font-weight: 700; }
+.barra-usuario .btn { padding: 6px 14px; }

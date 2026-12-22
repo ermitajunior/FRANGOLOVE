@@ -12,6 +12,7 @@ async function abrirInformarProblema() {
     $("manEquip").innerHTML = '<option value="">Escolha o equipamento</option>' + manEquip.map(e => '<option value="' + e.id + '">' + esc(e.equipamento + (e.setor ? " — " + e.setor : "")) + "</option>").join("");
     if (!manEquip.length) aviso("Nenhum equipamento cadastrado. O administrador cadastra em Manutenção → Controle.");
     await preencherSelectFuncionarios("manQuem", "Quem está informando (opcional)");
+    preencherComLogin("manQuem");
   } catch (e) { aviso(e.message); }
 }
 function mostrarFotoManut() {
