@@ -40,8 +40,7 @@ function app_() {
     } catch (e) { info.erro = 'Sem acesso ao GitHub (' + e.message + '); usando a última cópia boa.'; }
   }
   let app = fonte ? compilar_(fonte, info) : null;
-  if (app && origem === 'GitHub') { gravarCache_(cache, fonte); salvarCopia_(fonte); }
-  else if (app) { gravarCache_(cache, fonte); }
+  if (app && origem === 'GitHub') { gravarCache_(cache, fonte); salvarCopia_(fonte); }   // a cópia do cache vence sozinha
   if (!app) {
     if (fonte && !info.erro) info.erro = 'O código novo do GitHub tem erro; usando a última cópia boa.';
     const copia = lerCopia_();

@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 22; // 22 = check list do estoque manda itens em risco/falta para a lista de compras
+const VERSAO_CODIGO = 23; // 23 = carregador renova o código do GitHub a cada 5 minutos mesmo com uso contínuo
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -72,10 +72,12 @@ const MAX_MINIATURA = 45000;                 // caracteres (limite de célula: 5
 // ------------------------------------------------------------------ Entrada do App da Web
 
 function doGet() {
+  renovarCodigo_();
   return responder({ ok: true, app: 'Ponto FRANGOLOVE', versao: VERSAO_CODIGO, mensagem: 'Backend funcionando' });
 }
 
 function doPost(e) {
+  renovarCodigo_();
   let req;
   try {
     req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
@@ -1323,6 +1325,15 @@ function adminFuncionario_(v) {
 // Na planilha fica só o "carregador" (Carregador.gs). Ele busca ESTE arquivo no GitHub,
 // guarda uma cópia e roda. Assim, toda mudança publicada no GitHub chega sozinha em poucos minutos.
 const INFO_CARREGADOR = (typeof CARREGADOR !== 'undefined' && CARREGADOR) || null;
+/** Com uso contínuo a cópia em cache não vencia: a cada 5 minutos pede ao carregador para buscar de novo. */
+function renovarCodigo_() {
+  if (!INFO_CARREGADOR) return;
+  try {
+    const c = CacheService.getScriptCache(), agora = Date.now(), visto = Number(c.get('cod_renovado') || 0);
+    if (!visto) { c.put('cod_renovado', String(agora), 21600); return; }
+    if (agora - visto > 5 * 60 * 1000) { INFO_CARREGADOR.limpar(); c.put('cod_renovado', String(agora), 21600); }
+  } catch (e) { /* segue com a cópia atual */ }
+}
 function atualizarDoGithub() {
   if (!INFO_CARREGADOR) throw new Error('A planilha ainda não usa o carregador automático (Carregador.gs).');
   INFO_CARREGADOR.limpar();
