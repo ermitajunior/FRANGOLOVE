@@ -16,6 +16,7 @@ import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -48,6 +49,8 @@ public class MainActivity extends Activity {
 
     private static final int REQ_SALVAR = 1;
     private static final int REQ_PERMISSOES = 2;
+    private static final int REQ_ARQUIVO = 3;
+    private ValueCallback<Uri[]> escolhaArquivoPendente;
 
     /** Pacote usado pelas primeiras versões do app (antes da troca para com.frangolove.ponto). */
     private static final String PACOTE_ANTIGO = "com.empresa.ponto";
@@ -225,6 +228,24 @@ public class MainActivity extends Activity {
     }
 
     private class ClienteChrome extends WebChromeClient {
+        /** Permite anexar arquivos/fotos da galeria (<input type="file">), inclusive vários de uma vez. */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (escolhaArquivoPendente != null) escolhaArquivoPendente.onReceiveValue(null);
+            escolhaArquivoPendente = callback;
+            try {
+                Intent intent = params.createIntent();
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                startActivityForResult(Intent.createChooser(intent, "Escolher foto"), REQ_ARQUIVO);
+                return true;
+            } catch (Exception e) {
+                escolhaArquivoPendente = null;
+                return false;
+            }
+        }
+
         @Override
         public void onPermissionRequest(final PermissionRequest request) {
             runOnUiThread(() -> {
@@ -347,6 +368,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int codigo, int resultado, Intent dados) {
         super.onActivityResult(codigo, resultado, dados);
+        if (codigo == REQ_ARQUIVO) {
+            if (escolhaArquivoPendente == null) return;
+            Uri[] escolhidos = null;
+            if (resultado == RESULT_OK && dados != null) {
+                ClipData clip = dados.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    escolhidos = new Uri[clip.getItemCount()];
+                    for (int i = 0; i < clip.getItemCount(); i++) escolhidos[i] = clip.getItemAt(i).getUri();
+                } else if (dados.getData() != null) {
+                    escolhidos = new Uri[] { dados.getData() };
+                }
+            }
+            escolhaArquivoPendente.onReceiveValue(escolhidos);
+            escolhaArquivoPendente = null;
+            return;
+        }
         if (codigo != REQ_SALVAR || resultado != RESULT_OK || dados == null || dados.getData() == null
                 || arquivoPendente == null) {
             return;

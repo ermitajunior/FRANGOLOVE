@@ -133,3 +133,13 @@
 .bola-mini svg { width: 18px; height: 18px; fill: #fff; }
 .grupo-admin .grade { margin-bottom: 6px; }
 .login-caixa input::placeholder { letter-spacing: 0; font-size: 18px; }
+
+/* Fotos de comprovante (até 5 por gasto) */
+.botoes-foto { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.botoes-foto .btn { flex: 1; min-width: 110px; }
+.botoes-foto .btn:disabled { opacity: .45; }
+.botoes-foto [data-contador] { font-size: 12px; width: 100%; text-align: right; }
+.fotos-gasto { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; }
+.foto-mini { position: relative; }
+.foto-mini img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
+.foto-mini .btn-x { position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; padding: 0; font-size: 14px; }

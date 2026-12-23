@@ -68,7 +68,7 @@ function cxSalvarRascunhoJa() {
   clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
   if (!cxfAberto || cxfRestaurando) return;
   const d = cxDadosRascunho();
-  const vazio = !Object.keys(d.fotos).length && CATEGORIAS_GASTO.every(c => !d.gastos[c] || d.gastos[c].gasto === null) &&
+  const vazio = !Object.keys(d.fotos).some(c => (d.fotos[c] || []).length) && CATEGORIAS_GASTO.every(c => !d.gastos[c] || d.gastos[c].gasto === null) &&
     ![d.outroDesc, d.outroValor, d.outroForma, d.maquininha, d.dinheiro, d.valor, d.obs].some(x => String(x || "").trim());
   if (vazio) return cxApagarRascunho(d.caixaId).catch(() => {});   // nada preenchido: não guarda
   return cxRascunhoOp("readwrite", st => st.put(d, String(d.caixaId))).then(() => {
@@ -82,9 +82,16 @@ function cxSalvarRascunho() {
 function marcarForma(bloco, forma) {
   bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", !!forma && x.dataset.forma === forma));
 }
-function mostrarFotoGasto(cat, f) {
+const MAX_FOTOS_GASTO = 5;
+const fotosDe = cat => { const f = cxfFotos[cat]; return Array.isArray(f) ? f : (f ? [f] : []); };
+function mostrarFotoGasto(cat) {
+  const lista = fotosDe(cat);
   const prev = document.querySelector('[data-previa="' + cat + '"]');
-  if (prev) prev.innerHTML = f ? '<img class="foto-previa" style="max-height:140px" src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '">✕ remover foto</button>' : "";
+  if (prev) prev.innerHTML = lista.length ? '<div class="fotos-gasto">' + lista.map((f, i) =>
+    '<div class="foto-mini"><img src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '" data-idx="' + i + '" title="Remover">✕</button></div>').join("") + "</div>" : "";
+  const cont = document.querySelector('[data-contador="' + cat + '"]');
+  if (cont) cont.textContent = lista.length + "/" + MAX_FOTOS_GASTO + " foto(s)";
+  document.querySelectorAll('[data-foto="' + cat + '"],[data-anexo="' + cat + '"]').forEach(b => { b.disabled = lista.length >= MAX_FOTOS_GASTO; });
 }
 function cxAplicarRascunho(r) {
   cxfRestaurando = true;
@@ -99,8 +106,9 @@ function cxAplicarRascunho(r) {
       d.querySelector(".gasto-valor").value = g.valor || "";
       marcarForma(d, g.forma);
     });
-    cxfFotos = Object.assign({}, r.fotos || {});
-    Object.keys(cxfFotos).forEach(cat => mostrarFotoGasto(cat, cxfFotos[cat]));
+    cxfFotos = {};
+    Object.keys(r.fotos || {}).forEach(cat => { const f = r.fotos[cat]; cxfFotos[cat] = Array.isArray(f) ? f : (f ? [f] : []); });
+    Object.keys(cxfFotos).forEach(cat => mostrarFotoGasto(cat));
     $("cxfOutroDesc").value = r.outroDesc || ""; $("cxfOutroValor").value = r.outroValor || "";
     cxfOutroForma = r.outroForma || ""; marcarForma($("cxfOutroForma"), cxfOutroForma);
     $("cxfMaquininha").value = r.maquininha || ""; $("cxfDinheiro").value = r.dinheiro || "";
@@ -157,7 +165,7 @@ function montarGastos() {
       '<button class="afz-sim gasto-btn" data-g="0">Não gasto</button></div></div>' +
       '<div class="gasto-detalhe oculto">' + '<div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div>' +
       '<div class="linha" style="margin-top:8px"><div><input class="gasto-valor" inputmode="decimal" placeholder="Valor gasto R$"></div>' +
-      '<div><button class="btn largo" data-foto="' + esc(cat) + '">📷 Comprovante</button></div></div><div class="gasto-foto" data-previa="' + esc(cat) + '"></div></div>';
+      "</div>" + botoesFotos(cat) + '<div class="gasto-foto" data-previa="' + esc(cat) + '"></div></div>';
     d.querySelectorAll(".gasto-btn").forEach(b => b.onclick = () => {
       const gasto = b.dataset.g === "1";
       cxfGastos[cat].gasto = gasto;
@@ -176,13 +184,57 @@ function montarGastos() {
   $("cxfOutroForma").querySelectorAll(".forma-btn").forEach(b => b.classList.remove("ativo"));
   ligarFormaPagamento($("cxfOutroForma"), f => { cxfOutroForma = f; });
   document.querySelectorAll('[data-previa]').forEach(p => { p.innerHTML = ""; });
+  $("cxfOutroFotos").innerHTML = botoesFotos("Outro");
+  CATEGORIAS_GASTO.concat(["Outro"]).forEach(cat => mostrarFotoGasto(cat));
+}
+function botoesFotos(cat) {
+  return '<div class="botoes-foto"><button class="btn" data-foto="' + esc(cat) + '">📷 Tirar foto</button>' +
+    '<button class="btn" data-anexo="' + esc(cat) + '">📎 Anexar</button><span class="t2" data-contador="' + esc(cat) + '">0/' + MAX_FOTOS_GASTO + " foto(s)</span></div>";
+}
+function adicionarFotos(cat, novas) {
+  const lista = fotosDe(cat).slice();
+  const cabem = MAX_FOTOS_GASTO - lista.length;
+  if (novas.length > cabem) aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto: " + (cabem > 0 ? "só " + cabem + " foram adicionadas" : "nenhuma foi adicionada"));
+  cxfFotos[cat] = lista.concat(novas.slice(0, Math.max(cabem, 0)));
+  mostrarFotoGasto(cat);
+  cxSalvarRascunhoJa();
 }
 async function fotoComprovante(cat) {
+  if (fotosDe(cat).length >= MAX_FOTOS_GASTO) { aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto"); return; }
   const f = await tirarFotoTraseira();
-  if (!f) return;
-  cxfFotos[cat] = f;
-  mostrarFotoGasto(cat, f);
-  cxSalvarRascunhoJa();
+  if (f) adicionarFotos(cat, [f]);
+}
+/** Reduz a foto escolhida na galeria (até 1280 px, JPEG) para não pesar no envio. */
+function comprimirImagem(arquivo) {
+  return new Promise((ok, falha) => {
+    const url = URL.createObjectURL(arquivo), img = new Image();
+    img.onload = () => {
+      const esc = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * esc); c.height = Math.round(img.naturalHeight * esc);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); falha(new Error("Não consegui abrir a imagem " + arquivo.name)); };
+    img.src = url;
+  });
+}
+function anexarComprovante(cat) {
+  const cabem = MAX_FOTOS_GASTO - fotosDe(cat).length;
+  if (cabem <= 0) { aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto"); return; }
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.style.display = "none";
+  inp.onchange = async () => {
+    const arquivos = [...(inp.files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+    inp.remove();
+    if (!arquivos.length) return;
+    aviso("Preparando " + Math.min(arquivos.length, cabem) + " foto(s)…");
+    const novas = [];
+    for (const a of arquivos.slice(0, cabem)) { try { novas.push(await comprimirImagem(a)); } catch (e) { aviso(e.message); } }
+    if (arquivos.length > cabem) aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto: só " + cabem + " foram adicionadas");
+    if (novas.length) { cxfFotos[cat] = fotosDe(cat).concat(novas); mostrarFotoGasto(cat); cxSalvarRascunhoJa(); }
+  };
+  document.body.appendChild(inp); inp.click();
 }
 function totalGastosDigitados(forma) {
   let t = 0;
@@ -259,15 +311,15 @@ async function confirmarFechamento() {
       const v = lerMoeda(g.valor);
       if (!g.forma) { aviso("Marque se foi pago em DINHEIRO ou CARTÃO em: " + cat); document.querySelector('[data-cat="' + cat + '"]').scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       if (isNaN(v) || v <= 0) { aviso("Digite o valor gasto em: " + cat); document.querySelector('[data-cat="' + cat + '"] .gasto-valor').focus(); return; }
-      gastos.push({ categoria: cat, gasto: true, valor: v, forma: g.forma, foto: cxfFotos[cat] || "" });
+      gastos.push({ categoria: cat, gasto: true, valor: v, forma: g.forma, fotos: fotosDe(cat) });
     } else gastos.push({ categoria: cat, gasto: false });
   }
   const od = $("cxfOutroDesc").value.trim(), ov = lerMoeda($("cxfOutroValor").value);
-  if (od || $("cxfOutroValor").value.trim() || cxfFotos["Outro"]) {
+  if (od || $("cxfOutroValor").value.trim() || fotosDe("Outro").length) {
     if (!od) { aviso("Descreva o outro gasto"); $("cxfOutroDesc").focus(); return; }
     if (isNaN(ov) || ov <= 0) { aviso("Digite o valor do outro gasto"); $("cxfOutroValor").focus(); return; }
     if (!cxfOutroForma) { aviso("Marque se o outro gasto foi pago em DINHEIRO ou CARTÃO"); return; }
-    gastos.push({ categoria: "Outro", gasto: true, valor: ov, descricao: od, forma: cxfOutroForma, foto: cxfFotos["Outro"] || "" });
+    gastos.push({ categoria: "Outro", gasto: true, valor: ov, descricao: od, forma: cxfOutroForma, fotos: fotosDe("Outro") });
   }
   const maq = lerMoeda($("cxfMaquininha").value), din = lerMoeda($("cxfDinheiro").value);
   if (isNaN(maq) || maq < 0) { aviso("Informe o valor recebido na maquininha (pode ser 0)"); $("cxfMaquininha").focus(); return; }
@@ -367,7 +419,7 @@ function htmlVendasGastos(c) {
     (c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>em dinheiro ' + moeda(c.gastosDinheiro) + " • no cartão " + moeda(c.gastosCartao) + "</span></div>" : "") +
     gastos.map(g => '<div class="linha-cx t2" style="font-size:13px"><span>• ' + esc(g.categoria + (g.descricao ? " — " + g.descricao : "")) +
       (g.forma ? ' <span class="chip-mini">' + (g.forma === "Cartão" ? "💳 Cartão" : "💵 Dinheiro") + "</span>" : "") + " " +
-      (g.comprovante ? '<a href="' + esc(g.comprovante) + '" target="_blank" rel="noopener" style="color:var(--azul)">📷 comprovante</a>' : '<span style="color:var(--vermelho)">(sem comprovante)</span>') +
+      (g.comprovante ? String(g.comprovante).split(/\s+/).filter(Boolean).map((u, i, a) => '<a href="' + esc(u) + '" target="_blank" rel="noopener" style="color:var(--azul)">📷 ' + (a.length > 1 ? "foto " + (i + 1) : "comprovante") + "</a>").join(" ") : '<span style="color:var(--vermelho)">(sem comprovante)</span>') +
       "</span><span>" + moeda(g.valor) + "</span></div>").join("") +
     (nao.length ? '<div class="t2" style="font-size:12px;margin-top:2px">Não gasto: ' + esc(nao.map(g => g.categoria).join(", ")) + "</div>" : "") +
     (c.status === "Fechado" && c.vendasDinheiro !== null ? (() => {
@@ -501,7 +553,8 @@ registrarModulo({
         <div class="gasto-topo"><strong>Outro gasto (opcional)</strong></div>
         <div class="campo"><input id="cxfOutroDesc" maxlength="200" placeholder="Descrição (ex.: gás, conserto)"></div>
         <div id="cxfOutroForma"><div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div></div>
-        <div class="linha"><div><input id="cxfOutroValor" inputmode="decimal" placeholder="Valor R$"></div><div><button class="btn largo" data-foto="Outro">📷 Foto</button></div></div>
+        <div class="linha"><div><input id="cxfOutroValor" inputmode="decimal" placeholder="Valor R$"></div></div>
+        <div id="cxfOutroFotos"></div>
         <div class="gasto-foto" data-previa="Outro"></div>
       </div>
       <h3 class="secao-titulo">💰 Recebimentos de vendas</h3>
@@ -546,9 +599,14 @@ document.addEventListener("input", e => {
   if (["cxfMaquininha", "cxfDinheiro", "cxfOutroValor"].includes(e.target.id)) atualizarResumoCaixa();
 });
 document.addEventListener("click", e => {
-  const t = e.target && e.target.closest ? e.target.closest("[data-foto],[data-remover-foto]") : null;
+  const t = e.target && e.target.closest ? e.target.closest("[data-foto],[data-anexo],[data-remover-foto]") : null;
   if (!t) return;
   if (t.dataset.foto) fotoComprovante(t.dataset.foto);
-  if (t.dataset.removerFoto) { delete cxfFotos[t.dataset.removerFoto]; mostrarFotoGasto(t.dataset.removerFoto, ""); cxSalvarRascunhoJa(); }
+  if (t.dataset.anexo) anexarComprovante(t.dataset.anexo);
+  if (t.dataset.removerFoto) {
+    const cat = t.dataset.removerFoto, lista = fotosDe(cat).slice();
+    lista.splice(Number(t.dataset.idx) || 0, 1); cxfFotos[cat] = lista;
+    mostrarFotoGasto(cat); cxSalvarRascunhoJa();
+  }
 });
 document.addEventListener("change", e => { if (e.target && ["cxhDe", "cxhAte", "cxhFunc", "cxhStatus"].includes(e.target.id)) carregarCaixaAdmin(); });

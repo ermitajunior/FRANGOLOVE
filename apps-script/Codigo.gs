@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 24; // 24 = exclusão de caixa pelo administrador (com motivo e cópia na aba CaixaExcluidos)
+const VERSAO_CODIGO = 25; // 25 = até 5 fotos de comprovante por gasto no fechamento de caixa
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -1003,6 +1003,7 @@ function validarGastos_(lista) {
   const porCat = {};
   (lista || []).forEach(g => { porCat[String(g.categoria)] = g; });
   const saida = [];
+  const fotosDo = g => (Array.isArray(g.fotos) ? g.fotos : (g.foto ? [g.foto] : [])).filter(Boolean).slice(0, 5);
   CATEGORIAS_GASTO.forEach(cat => {
     const g = porCat[cat];
     if (!g || (g.gasto !== true && g.gasto !== false)) throw new Error('Marque "Gasto" ou "Não gasto" em: ' + cat);
@@ -1010,18 +1011,18 @@ function validarGastos_(lista) {
       const v = Number(g.valor);
       if (!(v > 0)) throw new Error('Informe o valor gasto em: ' + cat);
       if (g.forma !== 'Dinheiro' && g.forma !== 'Cartão') throw new Error('Marque se foi pago em DINHEIRO ou CARTÃO em: ' + cat);
-      saida.push({ categoria: cat, gasto: true, valor: Math.round(v * 100) / 100, descricao: '', foto: g.foto || '', forma: g.forma });
+      saida.push({ categoria: cat, gasto: true, valor: Math.round(v * 100) / 100, descricao: '', fotos: fotosDo(g), forma: g.forma });
     } else {
-      saida.push({ categoria: cat, gasto: false, valor: 0, descricao: '', foto: '', forma: '' });
+      saida.push({ categoria: cat, gasto: false, valor: 0, descricao: '', fotos: [], forma: '' });
     }
   });
   const outro = porCat['Outro'];
-  if (outro && (outro.descricao || outro.valor || outro.foto)) {
+  if (outro && (outro.descricao || outro.valor || fotosDo(outro).length)) {
     const v = Number(outro.valor);
     if (!texto_(outro.descricao, 200)) throw new Error('Descreva o outro gasto');
     if (!(v > 0)) throw new Error('Informe o valor do outro gasto');
     if (outro.forma !== 'Dinheiro' && outro.forma !== 'Cartão') throw new Error('Marque se o outro gasto foi pago em DINHEIRO ou CARTÃO');
-    saida.push({ categoria: 'Outro', gasto: true, valor: Math.round(v * 100) / 100, descricao: texto_(outro.descricao, 200), foto: outro.foto || '', forma: outro.forma });
+    saida.push({ categoria: 'Outro', gasto: true, valor: Math.round(v * 100) / 100, descricao: texto_(outro.descricao, 200), fotos: fotosDo(outro), forma: outro.forma });
   }
   return saida;
 }
@@ -1041,11 +1042,12 @@ function caixaFechar(req) {
   // Fotos dos comprovantes vão para o Drive antes de travar a planilha
   const agora = Date.now();
   gastos.forEach(g => {
-    if (g.foto) {
-      const bytes = Utilities.base64Decode(base64DeDataUrl(g.foto));
-      g.url = pastaComprovantes_().createFile(Utilities.newBlob(bytes, 'image/jpeg',
-        formatar(agora, 'yyyy-MM-dd_HH-mm') + '_' + x0.f.nome + '_' + g.categoria + '.jpg')).getUrl();
-    }
+    const urls = (g.fotos || []).map((foto, i) => {
+      const bytes = Utilities.base64Decode(base64DeDataUrl(foto));
+      return pastaComprovantes_().createFile(Utilities.newBlob(bytes, 'image/jpeg',
+        formatar(agora, 'yyyy-MM-dd_HH-mm') + '_' + x0.f.nome + '_' + g.categoria + (g.fotos.length > 1 ? '_' + (i + 1) : '') + '.jpg')).getUrl();
+    });
+    g.url = urls.join('\n');   // várias fotos: um link por linha na célula
   });
   const total = Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100;
   const emDinheiro = Math.round(gastos.filter(g => g.forma === 'Dinheiro').reduce((s, g) => s + g.valor, 0) * 100) / 100;
