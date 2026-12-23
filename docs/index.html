@@ -454,7 +454,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-22 v22 (atualização automática da planilha)";
+const VERSAO_SITE = "2026-12-22 v23 (carregador automático da planilha)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -1585,9 +1585,9 @@ async function carregarStatusAtualizacao() {
   try {
     const r = await api("statusAtualizacao");
     el.innerHTML = "Versão da planilha: <strong>" + r.versao + "</strong><br>" +
-      (r.ligada ? "✅ Ligada: confere o GitHub a cada 15 minutos." : "⚠ Desligada. No Apps Script, rode uma vez a função <strong>instalarAtualizacaoAutomatica</strong>.") +
-      (r.ultima ? "<br>Última atualização: " + esc(r.ultima) : "") + (r.verificada ? "<br>Última verificação: " + esc(r.verificada) : "") +
-      (r.erro ? '<br><span style="color:var(--vermelho)">Erro: ' + esc(r.erro) + "</span>" : "");
+      (r.ligada ? "✅ Ligada: a planilha usa sempre o código mais novo do GitHub (chega em até ~10 minutos)." : "⚠ Desligada: cole o <strong>Carregador.gs</strong> no Apps Script e faça Nova versão.") +
+      (r.ultima ? "<br>" + esc(r.ultima.charAt(0).toUpperCase() + r.ultima.slice(1)) : "") + (r.verificada ? " em " + esc(r.verificada) : "") +
+      (r.erro ? '<br><span style="color:var(--vermelho)">Aviso: ' + esc(r.erro) + "</span>" : "");
   } catch (e) {
     el.textContent = /desconhecida/i.test(e.message) ? "A planilha ainda não tem a atualização automática (precisa da versão 18 colada uma vez)." : e.message;
   }

@@ -141,9 +141,4 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 - **Vários administradores**: em Funcionários, marque "Administrador" no cadastro da pessoa. Ela entra no app com o próprio código e tem acesso total (e continua batendo ponto como funcionária). Desmarcando, a sessão dela é encerrada.
 
 ## Atualização automática da planilha (Apps Script)
-Configuração feita uma única vez:
-1. Ligue a **API do Google Apps Script** em https://script.google.com/home/usersettings.
-2. No editor do Apps Script: ⚙️ Configurações do projeto → marque **Mostrar o arquivo de manifesto "appsscript.json"**; cole o conteúdo de `apps-script/appsscript.json` (mantenha o seu `timeZone`) e cole o `Codigo.gs`.
-3. Escolha a função **instalarAtualizacaoAutomatica** e clique em **▶ Executar** (autorize as permissões).
-
-Depois disso, a cada 15 minutos a planilha confere o GitHub: se o `Codigo.gs` tiver `VERSAO_CODIGO` maior, ela troca o próprio código e atualiza a implantação (o endereço /exec não muda). Em Administrador → Configurações Gerais dá para ver o status e tocar em **Atualizar planilha agora**.
+No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova versão"). Ele busca o `apps-script/Codigo.gs` deste repositório, guarda uma cópia (cache de 5 min + arquivo no Google Drive) e roda. Toda mudança publicada aqui chega sozinha em até ~10 minutos, sem colar código e sem nova implantação. Se o GitHub estiver fora do ar ou o código novo tiver erro, a planilha continua com a última cópia boa. Em Administrador → Configurações Gerais aparecem o status e o botão **Atualizar planilha agora** (limpa a cópia em cache).
