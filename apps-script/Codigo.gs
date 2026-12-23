@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 20; // 20 = código carregado automaticamente do GitHub (Carregador.gs)
+const VERSAO_CODIGO = 21; // 21 = teste do carregador automático (sem mudança de funcionamento)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
