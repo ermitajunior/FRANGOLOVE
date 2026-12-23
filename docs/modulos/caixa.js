@@ -347,10 +347,12 @@ async function carregarCaixaAdmin() {
       '<div class="barra-acoes" style="margin-bottom:0">' +
       (aberto ? '<button class="btn" data-acao="fechar" style="background:var(--vermelho);color:#fff">🔒 Fechar caixa</button>' : "") +
       '<button class="btn" data-acao="corrigir">✏ Corrigir valores</button>' +
-      (aberto ? "" : '<button class="btn principal" data-acao="conferir">' + (c.conferido ? "✔ Conferir de novo" : "✔ Conferir (check)") + "</button>") + "</div>";
+      (aberto ? "" : '<button class="btn principal" data-acao="conferir">' + (c.conferido ? "✔ Conferir de novo" : "✔ Conferir (check)") + "</button>") +
+      '<button class="btn perigo" data-acao="excluir">🗑 Excluir</button>' + "</div>";
     d.querySelector('[data-acao="corrigir"]').onclick = () => corrigirCaixa(c);
     const bc = d.querySelector('[data-acao="conferir"]'); if (bc) bc.onclick = () => conferirCaixa(c);
     const bf = d.querySelector('[data-acao="fechar"]'); if (bf) bf.onclick = () => fecharCaixaAdmin(c);
+    d.querySelector('[data-acao="excluir"]').onclick = () => excluirCaixa(c);
     div.appendChild(d);
   });
 }
@@ -414,6 +416,21 @@ function fecharCaixaAdmin(c) {
     if (menor) $("mCxFecharDif").textContent = "⚠ Valor " + moeda(c.valorAbertura - v) + " menor que a abertura. A justificativa é obrigatória.";
     $("mCxFecharRot").textContent = menor ? "Justificativa (obrigatória)" : "Observação (opcional)";
   });
+}
+
+function excluirCaixa(c) {
+  modal("Excluir caixa — " + c.funcionario,
+    '<p>Caixa aberto em <strong>' + esc(c.abertura) + "</strong> (" + moeda(c.valorAbertura) + ")" +
+    (c.status === "Fechado" ? ", fechado em <strong>" + esc(c.fechamento) + "</strong> (" + moeda(c.valorFechamento) + ")" : ", ainda aberto") + ".</p>" +
+    '<div class="alerta-caixa">⚠ O caixa e os gastos dele saem do histórico. Uma cópia completa fica guardada na aba <strong>CaixaExcluidos</strong> da planilha e a exclusão é registrada no Histórico.</div>' +
+    '<div class="campo"><label>Motivo da exclusão (obrigatório)</label><textarea id="mCxExcMotivo" rows="3" maxlength="500" placeholder="Ex.: caixa aberto por engano / lançamento duplicado"></textarea></div>',
+    [{ texto: "Cancelar" },
+     { texto: "🗑 Excluir caixa", classe: "perigo", acao: async () => {
+        const motivo = $("mCxExcMotivo").value.trim();
+        if (motivo.length < 5) throw new Error("Escreva o motivo da exclusão (mínimo 5 letras)");
+        await api("caixaExcluir", { id: c.id, motivo: motivo });
+        aviso("Caixa excluído"); carregarCaixaAdmin();
+     } }]);
 }
 
 function conferirCaixa(c) {

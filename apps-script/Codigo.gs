@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 23; // 23 = carregador renova o código do GitHub a cada 5 minutos mesmo com uso contínuo
+const VERSAO_CODIGO = 24; // 24 = exclusão de caixa pelo administrador (com motivo e cópia na aba CaixaExcluidos)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -56,6 +56,7 @@ const CABECALHOS = {
     'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções',
     'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão'],
   CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
+  CaixaExcluidos: ['Excluído em', 'Caixa ID', 'Funcionário', 'Abertura', 'Fechamento', 'Motivo', 'Dados completos (para recuperar)'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -146,6 +147,7 @@ const ACOES = {
   caixaCorrigir: { admin: true, fn: caixaCorrigir },
   caixaConferir: { admin: true, fn: caixaConferir },
   caixaFecharAdmin: { admin: true, fn: caixaFecharAdmin },
+  caixaExcluir: { admin: true, fn: caixaExcluir },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -1128,6 +1130,30 @@ function caixaFecharAdmin(req) {
     aba(ABA_HIST).appendRow([formatar(agora, 'dd/MM/yyyy HH:mm:ss'), 'Fechamento de caixa pelo administrador', 'Caixa ' + c.id,
       c.funcionario, c.abertura, '', obs || '(sem observação)', 'Abertura ' + moedaTxt_(c.valorAbertura) + ' → fechamento ' + moedaTxt_(valor)]);
     return { diferenca: Math.round((valor - c.valorAbertura) * 100) / 100 };
+  });
+}
+
+/** Administrador exclui um caixa (motivo obrigatório). Os dados completos ficam guardados na aba CaixaExcluidos. */
+function caixaExcluir(req) {
+  const motivo = validarMotivo(req.motivo);
+  return comTrava(() => {
+    const linha = linhaDoId('Caixa', req.id);
+    if (linha < 0) throw new Error('Caixa não encontrado');
+    const sh = aba('Caixa');
+    const bruto = sh.getRange(linha, 1, 1, CABECALHOS.Caixa.length).getValues()[0];
+    const c = lerCaixa_(bruto);
+    const shG = aba('CaixaGastos'), gastos = linhas('CaixaGastos');
+    const linhasGastos = [];
+    gastos.forEach((l, i) => { if (Number(l[0]) === c.id) linhasGastos.push({ n: i + 2, dados: l }); });
+    const agora = Date.now();
+    const copia = JSON.stringify({ caixa: bruto, gastos: linhasGastos.map(g => g.dados) });
+    aba('CaixaExcluidos').appendRow([formatar(agora, 'dd/MM/yyyy HH:mm:ss'), c.id, c.funcionario, c.abertura + ' — ' + moedaTxt_(c.valorAbertura),
+      c.fechamento ? c.fechamento + ' — ' + moedaTxt_(c.valorFechamento) : '(aberto)', motivo, copia.slice(0, 49000)]);
+    aba(ABA_HIST).appendRow([formatar(agora, 'dd/MM/yyyy HH:mm:ss'), 'Exclusão de caixa', 'Caixa ' + c.id, c.funcionario, c.abertura, '', motivo,
+      'Abertura ' + moedaTxt_(c.valorAbertura) + (c.fechamento ? ' • fechamento ' + c.fechamento + ' ' + moedaTxt_(c.valorFechamento) : ' • estava aberto') + ' • ' + linhasGastos.length + ' linha(s) de gastos']);
+    for (let i = linhasGastos.length - 1; i >= 0; i--) shG.deleteRow(linhasGastos[i].n);
+    sh.deleteRow(linha);
+    return { id: c.id };
   });
 }
 
