@@ -104,6 +104,12 @@ function mostrarResultadoChecklist(r) {
       '<div class="t1">' + (x.situacao === "Falta" ? "FALTA" : x.situacao === "Não verificado" ? "—" : numBR(x.quantidade) + " " + esc(x.unidade)) + "</div>";
     ul.appendChild(li);
   });
+  const cp = r.compras || [];
+  let caixa = $("ckFinalCompras");
+  if (!caixa) { $("ckFinalLista").insertAdjacentHTML("beforebegin", '<div id="ckFinalCompras" class="alerta-caixa" style="background:#FFF3E0;border-color:#FB8C00;color:#5D4037;margin:10px 0"></div>'); caixa = $("ckFinalCompras"); }
+  caixa.classList.toggle("oculto", !cp.length);
+  caixa.innerHTML = cp.length ? "<strong>🛒 " + cp.length + " item(ns) enviado(s) para a Lista de Compras</strong> (quantidade para voltar ao estoque normal):<br>" +
+    cp.map(x => (x.situacao === "Falta" ? "⛔ " : "🔴 ") + esc(x.item) + " — <strong>" + esc(x.quantidade) + "</strong>" + (x.atualizado ? " <small>(já estava na lista: quantidade atualizada)</small>" : "")).join("<br>") : "";
 }
 
 /** Texto do WhatsApp: o WhatsApp não aceita cores, então cada situação vai com o emoji correspondente. */
@@ -122,6 +128,7 @@ function textoChecklist(r, quem, quando) {
     if ((x.categoria || "") !== categoria) { categoria = x.categoria || ""; t += "\n" + (categoria ? "_" + categoria + "_\n" : ""); }
     t += (SITUACOES[x.situacao] || SITUACOES["Não verificado"]).emoji + " " + x.item + " — " + valor(x) + "\n";
   });
+  if (r.compras && r.compras.length) t += "\n*🛒 ENVIADO PARA A LISTA DE COMPRAS*\n" + r.compras.map(x => "• " + x.item + " — " + x.quantidade).join("\n") + "\n";
   const c = contagemSituacoes(lista);
   t += "\n*Resumo:* " + ORDEM_SIT.map(s => SITUACOES[s].emoji + " " + (c[s] || 0)).join(" | ");
   return t;

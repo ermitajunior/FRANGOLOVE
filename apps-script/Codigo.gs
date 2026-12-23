@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 21; // 21 = teste do carregador automático (sem mudança de funcionamento)
+const VERSAO_CODIGO = 22; // 22 = check list do estoque manda itens em risco/falta para a lista de compras
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -898,7 +898,8 @@ function salvarChecklist(req) {
     const sh = aba('EstoqueChecklists');
     const novas = resultado.map(x => [cid, quando, f.nome, x.id, x.item, x.quantidade === null ? '' : x.quantidade, x.situacao, agora]);
     sh.getRange(sh.getLastRow() + 1, 1, novas.length, novas[0].length).setValues(novas);
-    return { checklistId: cid, funcionario: f.nome, momento: agora, resultado: resultado };
+    const compras = comprasDoChecklist_(resultado, f.nome, agora);
+    return { checklistId: cid, funcionario: f.nome, momento: agora, resultado: resultado, compras: compras };
   });
 }
 
@@ -1331,4 +1332,36 @@ function statusAtualizacao_() {
   return { ligada: !!INFO_CARREGADOR, versao: VERSAO_CODIGO,
     verificada: INFO_CARREGADOR ? INFO_CARREGADOR.carregadoEm : '', ultima: INFO_CARREGADOR ? INFO_CARREGADOR.origem : '',
     erro: INFO_CARREGADOR ? INFO_CARREGADOR.erro || '' : 'Cole o Carregador.gs no Apps Script para ligar.' };
+}
+
+// ------------------------------------------------------------------ Estoque → Lista de compras
+const numTxt_ = n => String(Math.round(n * 100) / 100).replace('.', ',');
+/**
+ * Itens em RISCO ou FALTA vão sozinhos para a Lista de Compras, com a quantidade sugerida
+ * para voltar ao estoque NORMAL (normal − quantidade contada). Se o item já está pendente na
+ * lista, só atualiza a quantidade sugerida (não duplica).
+ */
+function comprasDoChecklist_(resultado, quem, agora) {
+  const precisam = resultado.filter(x => x.situacao === 'Risco' || x.situacao === 'Falta');
+  if (!precisam.length) return [];
+  const sh = aba('Compras');
+  const pendentes = {};
+  linhas('Compras').forEach((l, i) => { if (String(l[4]) !== 'Comprado' && l[1] !== '') pendentes[String(l[1]).trim().toLowerCase()] = { linha: i + 2, obs: String(l[3] || '') }; });
+  let proximo = proximoId('Compras');
+  const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
+  return precisam.map(x => {
+    const tem = x.situacao === 'Falta' ? 0 : (Number(x.quantidade) || 0);
+    const alvo = x.normal !== null && x.normal !== undefined ? Number(x.normal) : (x.maximo || 0);
+    const sugerido = Math.max(alvo - tem, 0) || 1;
+    const qtd = numTxt_(sugerido) + ' ' + (x.unidade || 'un');
+    const obs = 'Estoque: ' + (x.situacao === 'Falta' ? 'FALTA' : 'risco (tem ' + numTxt_(tem) + ' ' + (x.unidade || 'un') + ')') +
+      ' • normal ' + numTxt_(alvo) + ' • check list ' + quando;
+    const existente = pendentes[String(x.item).trim().toLowerCase()];
+    if (existente) {
+      sh.getRange(existente.linha, 3, 1, 2).setValues([[qtd, obs]]);
+      return { item: x.item, quantidade: qtd, situacao: x.situacao, atualizado: true };
+    }
+    sh.appendRow([proximo++, x.item, qtd, obs, 'Pendente', 'Check list (' + quem + ')', quando, '']);
+    return { item: x.item, quantidade: qtd, situacao: x.situacao, atualizado: false };
+  });
 }

@@ -142,3 +142,4 @@ index.html + .nojekyll                 Fazem o endereço principal abrir o site
 
 ## Atualização automática da planilha (Apps Script)
 No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova versão"). Ele busca o `apps-script/Codigo.gs` deste repositório, guarda uma cópia (cache de 5 min + arquivo no Google Drive) e roda. Toda mudança publicada aqui chega sozinha em até ~10 minutos, sem colar código e sem nova implantação. Se o GitHub estiver fora do ar ou o código novo tiver erro, a planilha continua com a última cópia boa. Em Administrador → Configurações Gerais aparecem o status e o botão **Atualizar planilha agora** (limpa a cópia em cache).
+- **Check list → Lista de Compras**: ao finalizar o check list, itens em **risco** ou **falta** entram sozinhos na Lista de Compras com a quantidade sugerida para voltar ao estoque **normal** (normal − quantidade contada). Se o item já estiver pendente na lista, só atualiza a quantidade.
