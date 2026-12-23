@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 25; // 25 = até 5 fotos de comprovante por gasto no fechamento de caixa
+const VERSAO_CODIGO = 26; // 26 = histórico geral de atividades (quem fez o quê e quando)
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -57,6 +57,7 @@ const CABECALHOS = {
     'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão'],
   CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
   CaixaExcluidos: ['Excluído em', 'Caixa ID', 'Funcionário', 'Abertura', 'Fechamento', 'Motivo', 'Dados completos (para recuperar)'],
+  Atividades: ['Data e hora', 'Quem', 'Área', 'Ação', 'Detalhes', 'Momento (ms)'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -89,7 +90,10 @@ function doPost(e) {
     const acao = ACOES[req.acao];
     if (!acao) throw new Error('Ação desconhecida: ' + req.acao);
     if (acao.admin) verificarAdmin(req.admin);
-    return responder(Object.assign({ ok: true }, acao.fn(req)));
+    const contexto = antesDaAtividade_(req);
+    const resultado = acao.fn(req);
+    registrarAtividade_(req, resultado || {}, contexto);
+    return responder(Object.assign({ ok: true }, resultado));
   } catch (err) {
     return responder({ ok: false, erro: err.message });
   }
@@ -148,6 +152,7 @@ const ACOES = {
   caixaConferir: { admin: true, fn: caixaConferir },
   caixaFecharAdmin: { admin: true, fn: caixaFecharAdmin },
   caixaExcluir: { admin: true, fn: caixaExcluir },
+  atividades: { admin: true, fn: listarAtividades },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -1403,4 +1408,101 @@ function comprasDoChecklist_(resultado, quem, agora) {
     sh.appendRow([proximo++, x.item, qtd, obs, 'Pendente', 'Check list (' + quem + ')', quando, '']);
     return { item: x.item, quantidade: qtd, situacao: x.situacao, atualizado: false };
   });
+}
+
+// ------------------------------------------------------------------ Histórico geral (quem fez o quê e quando)
+
+/** Descobre quem está fazendo a ação: sessão do app (token), senha do administrador ou código do funcionário. */
+function quemFez_(req) {
+  const tentar = v => {
+    const t = String(v || '');
+    if (!t) return '';
+    if (/^T1\.A\./.test(t)) return 'Administrador';
+    if (/^T1\.[FG]\./.test(t)) {
+      try { const real = pinReal_(t); const f = listarFuncionarios().find(x => x.pin === real); return f ? f.nome : ''; } catch (e) { return ''; }
+    }
+    if (!/^\d{1,11}$/.test(t)) return '';
+    if (t === lerConfig('admin_pin', ADMIN_PIN_PADRAO)) return 'Administrador';
+    const f = listarFuncionarios().find(x => x.ativo && x.pin === t);
+    return f ? f.nome : '';
+  };
+  return tentar(req.pin) || tentar(req.sessao) || tentar(req.admin) || texto_(req.quem || req.informadoPor, 80) || 'Não identificado';
+}
+const nomeFunc_ = id => { const f = listarFuncionarios().find(x => x.id === Number(id)); return f ? f.nome : 'funcionário ' + id; };
+function caixaPorId_(id) {
+  const l = linhaDoId('Caixa', id);
+  return l < 0 ? null : lerCaixa_(aba('Caixa').getRange(l, 1, 1, CABECALHOS.Caixa.length).getValues()[0]);
+}
+/** Algumas ações apagam ou mudam o dado: guarda antes o que for preciso para descrever. */
+function antesDaAtividade_(req) {
+  try {
+    switch (req.acao) {
+      case 'caixaCorrigir': case 'caixaConferir': case 'caixaFecharAdmin': case 'caixaExcluir': return { caixa: caixaPorId_(req.id) };
+      case 'excluirRegistro': {
+        const l = linhaDoId(ABA_REG, req.id);
+        return l < 0 ? {} : { reg: lerRegistro(aba(ABA_REG).getRange(l, 1, 1, CABECALHOS[ABA_REG].length).getValues()[0]) };
+      }
+      case 'marcarCompra': case 'excluirCompra': {
+        const l = linhaDoId('Compras', req.id);
+        return l < 0 ? {} : { item: String(aba('Compras').getRange(l, 2).getValue()) };
+      }
+      default: return {};
+    }
+  } catch (e) { return {}; }
+}
+const ACOES_LOG_ = {
+  entrar: (q, r) => q.token ? null : ['Acesso', 'Entrou no app', r.papel === 'admin' ? 'como administrador' : 'como funcionário'],
+  baterPonto: (q, r) => r.duplicado ? null : ['Ponto', r.tipo === 'SAIDA' ? 'Bateu ponto de SAÍDA' : 'Bateu ponto de ENTRADA', r.gps ? 'com GPS' : 'sem GPS'],
+  salvarFuncionario: q => ['Funcionários', (q.funcionario || {}).id ? 'Alterou o cadastro do funcionário' : 'Cadastrou funcionário',
+    (q.funcionario || {}).nome + ((q.funcionario || {}).admin ? ' (administrador)' : '') + ((q.funcionario || {}).ativo === false ? ' (inativo)' : '')],
+  salvarRegistro: q => ['Ponto', (q.registro || {}).id ? 'Corrigiu batida de ponto' : 'Incluiu batida de ponto manualmente',
+    nomeFunc_((q.registro || {}).funcionarioId) + ' — ' + ((q.registro || {}).tipo === 'SAIDA' ? 'Saída' : 'Entrada') + ' ' + formatar(Number((q.registro || {}).momento) || Date.now(), 'dd/MM/yyyy HH:mm') + ' — motivo: ' + (q.registro || {}).motivo],
+  excluirRegistro: (q, r, c) => ['Ponto', 'Excluiu batida de ponto', (c.reg ? c.reg.nome + ' — ' + descreverBatida(c.reg) + ' — ' : '') + 'motivo: ' + q.motivo],
+  alterarAdmin: () => ['Configurações', 'Alterou a senha do administrador', ''],
+  salvarNomeEmpresa: q => ['Configurações', 'Alterou o nome da empresa', q.nome],
+  salvarOpcoes: q => ['Configurações', 'Alterou as opções do ponto', 'foto ' + (q.exigirFoto ? 'obrigatória' : 'opcional') + ', GPS ' + (q.exigirGps ? 'obrigatório' : 'opcional') + (q.tolerancia !== undefined ? ', tolerância ' + q.tolerancia + ' min' : '')],
+  salvarEscala: (q, r) => ['Escala', 'Lançou a escala', nomeFunc_(q.funcionarioId) + ' — ' + q.mes.slice(5, 7) + '/' + q.mes.slice(0, 4) + ' — ' + r.dias + ' dia(s)'],
+  marcarRotina: (q, r) => ['Tarefas', r.desfeita ? 'Desmarcou tarefa' : 'Marcou tarefa como feita', 'tarefa nº ' + q.rotinaId],
+  salvarRotina: q => ['Tarefas', 'Salvou tarefa', (q.rotina || {}).tarefa],
+  salvarAfazer: (q, r) => ['Tarefas', 'Finalizou o Afazer ' + r.tipo, 'formulário nº ' + r.id + ' — ' + (q.respostas || []).length + ' item(ns)'],
+  salvarCompras: q => ['Lista de Compras', 'Adicionou à lista de compras', (q.itens || []).map(i => i.item + (i.quantidade ? ' (' + i.quantidade + ')' : '')).join(', ')],
+  marcarCompra: (q, r, c) => ['Lista de Compras', q.comprado ? 'Marcou como comprado' : 'Desmarcou comprado', c.item || 'item nº ' + q.id],
+  excluirCompra: (q, r, c) => ['Lista de Compras', 'Excluiu item da lista de compras', c.item || 'item nº ' + q.id],
+  limparComprados: (q, r) => ['Lista de Compras', 'Limpou os itens comprados', r.removidos + ' item(ns)'],
+  salvarEstoqueItem: q => ['Estoque', (q.item || {}).id ? 'Alterou item do estoque' : 'Cadastrou item do estoque', (q.item || {}).item],
+  salvarChecklist: (q, r) => {
+    const n = s => (r.resultado || []).filter(x => x.situacao === s).length;
+    return ['Estoque', 'Fez o check list do estoque', 'nº ' + r.checklistId + ' — ' + n('Risco') + ' em risco, ' + n('Falta') + ' em falta' + ((r.compras || []).length ? ' — ' + r.compras.length + ' item(ns) enviados para a lista de compras' : '')];
+  },
+  caixaAbrir: (q, r) => ['Caixa', 'Abriu o caixa', 'valor de abertura ' + moedaTxt_(r.valor)],
+  caixaFechar: (q, r) => ['Caixa', 'Fechou o caixa', 'abertura ' + moedaTxt_(r.valorAbertura) + ' → fechamento ' + moedaTxt_(r.valorFechamento) + ' — gastos ' + moedaTxt_(r.totalGastos)],
+  caixaCorrigir: (q, r, c) => ['Caixa', 'Corrigiu valores do caixa', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — motivo: ' + q.motivo],
+  caixaConferir: (q, r, c) => ['Caixa', 'Conferiu o caixa (check)', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — contado ' + moedaTxt_(q.valorConferido)],
+  caixaFecharAdmin: (q, r, c) => ['Caixa', 'Fechou o caixa pelo administrador', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — ' + moedaTxt_(q.valor)],
+  caixaExcluir: (q, r, c) => ['Caixa', 'Excluiu lançamento de caixa', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ', ' + moedaTxt_(c.caixa.valorAbertura) + ')' : 'caixa nº ' + q.id) + ' — motivo: ' + q.motivo],
+  salvarEquipamento: q => ['Manutenção', (q.equipamento || {}).id ? 'Alterou equipamento' : 'Cadastrou equipamento', (q.equipamento || {}).equipamento],
+  informarProblema: (q, r) => ['Manutenção', 'Informou problema em equipamento', r.equipamento + ' — ' + r.problema],
+  atualizarCodigo: () => ['Configurações', 'Atualizou a planilha pelo botão', ''],
+};
+function registrarAtividade_(req, res, contexto) {
+  const desc = ACOES_LOG_[req.acao];
+  if (!desc) return;
+  try {
+    const d = desc(req, res, contexto || {});
+    if (!d) return;
+    let quem = quemFez_(req);
+    // ações do funcionário que dizem para quem foi (ex.: caixa) usam o nome que veio na resposta
+    if (quem === 'Não identificado' && (res.funcionario || res.nome)) quem = res.funcionario || res.nome;
+    const agora = Date.now();
+    aba('Atividades').appendRow([formatar(agora, 'dd/MM/yyyy HH:mm'), quem, d[0], d[1], texto_(d[2], 1000), agora]);
+  } catch (e) { /* o histórico nunca impede a ação */ }
+}
+function listarAtividades(req) {
+  const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();
+  const quem = String(req.quem || ''), area = String(req.area || '');
+  const lista = linhas('Atividades').filter(l => l[5] !== '').map(l => ({
+    data: String(l[0]), quem: String(l[1]), area: String(l[2]), acao: String(l[3]), detalhes: String(l[4] || ''), momento: Number(l[5]) || 0,
+  })).filter(a => a.momento >= inicio && a.momento <= fim && (!quem || a.quem === quem) && (!area || a.area === area))
+    .sort((a, b) => b.momento - a.momento);
+  return { atividades: lista.slice(0, 1000), total: lista.length };
 }

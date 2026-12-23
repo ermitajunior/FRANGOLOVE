@@ -102,7 +102,7 @@ document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target &&
 // ---------------------------------------------------------------- Ícone "Administrador" (tela inicial)
 // Reúne todas as configurações e controles administrativos, separados pela área a que pertencem.
 const GRUPOS_ADMIN = [
-  { nome: "Geral", icone: "config", cor: "#546E7A", telas: ["config"] },
+  { nome: "Geral", icone: "config", cor: "#546E7A", telas: ["historicogeral", "config"] },
   { nome: "Ponto", icone: "ponto", cor: "#E53935", telas: ["funcionarios", "registros", "horas", "escala", "exportar"] },
   { nome: "Tarefas", modulo: "rotinas", telas: ["afazercontrole"] },
   { nome: "Estoque", modulo: "estoque", telas: ["estoqueitens", "checklisthist"] },

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1B5E20">
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=26">
+<link rel="stylesheet" href="modulos/modulos.css?v=27">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -454,7 +454,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-23 v26 (até 5 fotos por gasto no caixa)";
+const VERSAO_SITE = "2026-12-23 v27 (histórico de atividades)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -501,7 +501,7 @@ let carregamentos = 0;
 async function api(acao, dados = {}, opcoes = {}) {
   const url = scriptUrl();
   if (!url) throw new Error("O site ainda não está conectado à planilha.");
-  const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin() }, dados);
+  const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin(), sessao: LOGIN ? LOGIN.token : "" }, dados);
   carregamentos++; $("carregando").classList.remove("oculto");
   try {
     let resp;
@@ -1716,7 +1716,8 @@ function iniciarApp() {
 <script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/login.js?v=21"></script>
+<script src="modulos/historico.js?v=27"></script>
+<script src="modulos/login.js?v=27"></script>
 <script>iniciarApp();</script>
 </body>
 </html>
