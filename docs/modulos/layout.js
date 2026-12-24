@@ -1,0 +1,168 @@
+"use strict";
+// Layout: cartão "Hoje" e avisos na tela inicial, barra fixa embaixo, ícone da área no topo,
+// modo escuro e busca no Administrador. Não muda nenhuma função: só organiza o acesso a elas.
+
+// ---------------------------------------------------------------- Tela inicial: cartão Hoje + avisos
+let resumoHoje = null;
+async function carregarResumoInicio() {
+  const cartao = $("cartaoHoje"), avisos = $("avisosInicio");
+  if (!LOGIN || !scriptUrl()) { cartao.classList.add("oculto"); avisos.innerHTML = ""; return; }
+  try {
+    resumoHoje = await apiSilenciosa("inicio");
+  } catch (e) {
+    cartao.classList.add("oculto"); avisos.innerHTML = "";
+    return;
+  }
+  desenharResumoInicio();
+}
+/** Igual a api(), mas sem a barra de "carregando" (o resumo carrega por trás). */
+async function apiSilenciosa(acao, dados) {
+  const corpo = Object.assign({ acao: acao, admin: adminPin(), sessao: LOGIN ? LOGIN.token : "" }, dados || {});
+  const r = await (await fetch(scriptUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo) })).json();
+  if (!r.ok) throw new Error(r.erro || "Erro");
+  return r;
+}
+function chipAviso(texto, cor, destino) {
+  return '<button class="aviso-chip ' + cor + '"' + (destino ? ' data-ir="' + destino + '"' : "") + ">" + texto + "</button>";
+}
+function desenharResumoInicio() {
+  const r = resumoHoje, cartao = $("cartaoHoje"), avisos = $("avisosInicio");
+  if (!r) return;
+  let html = "";
+  if (r.eu) {
+    const e = r.eu.escala, bat = r.eu.batidas || [];
+    const ultima = bat[bat.length - 1];
+    html += '<div class="hoje-linha"><span>📅 <strong>Hoje:</strong> ' +
+      (e ? esc(e.e1 + "–" + e.s1 + (e.e2 ? " / " + e.e2 + "–" + e.s2 : "")) + (Number(e.int) ? " <small>(intervalo " + textoIntervalo(Number(e.int)) + ")</small>" : "") : "sem escala lançada") + "</span></div>" +
+      '<div class="hoje-batidas">' + (bat.length ? bat.map(b => '<span class="etiqueta ' + (b.tipo === "SAIDA" ? "saida" : "entrada") + '">' + (b.tipo === "SAIDA" ? "Saída " : "Entrada ") + b.hora + "</span>").join(" ") : '<span class="t2">Nenhuma batida hoje</span>') + "</div>" +
+      '<button class="btn principal largo btn-hoje-ponto" data-ir="ponto">⏱️ Registrar ' + (ultima && ultima.tipo === "ENTRADA" ? "saída" : "entrada") + "</button>";
+  }
+  if (r.loja) {
+    const l = r.loja;
+    html += (html ? '<div class="hoje-sep"></div>' : "") + '<div class="hoje-titulo">🏪 Loja hoje</div>' +
+      '<div class="hoje-linha"><span>🟢 <strong>Trabalhando agora:</strong> ' + (l.trabalhando.length ? l.trabalhando.map(t => esc(t.nome.split(" ")[0]) + " <small>(" + t.desde + ")</small>").join(", ") : "ninguém") + "</span></div>" +
+      (l.semPonto.length ? '<div class="hoje-linha"><span>🔴 <strong>Escalados sem ponto:</strong> ' + l.semPonto.map(t => esc(t.nome.split(" ")[0]) + " <small>(" + t.entrada + ")</small>").join(", ") + "</span></div>" : "");
+  }
+  cartao.innerHTML = html;
+  cartao.classList.toggle("oculto", !html);
+  const ch = [];
+  if (r.eu && r.eu.caixaAberto) ch.push(chipAviso("💰 Seu caixa está aberto desde " + esc(r.eu.caixaAberto.slice(-5)), "amarelo", "caixafechar"));
+  if (r.risco) ch.push(chipAviso("📦 " + r.risco + " item(ns) do estoque em risco/falta", "vermelho", "compras"));
+  if (!r.checklistHoje) ch.push(chipAviso("📋 Check list do estoque de hoje não feito", "cinza", "checklist"));
+  if (r.loja) {
+    const l = r.loja;
+    if (l.caixasAbertos.length) ch.push(chipAviso("💰 " + l.caixasAbertos.length + " caixa(s) aberto(s)", "amarelo", "caixaadmin"));
+    if (l.caixasSemConferir) ch.push(chipAviso("✔ " + l.caixasSemConferir + " caixa(s) sem conferência", "azul", "caixaadmin"));
+    if (l.problemas) ch.push(chipAviso("🔧 " + l.problemas + " problema(s) de manutenção (48h)", "vermelho", "manuthist"));
+    if (l.compras) ch.push(chipAviso("🛒 " + l.compras + " item(ns) na lista de compras", "cinza", "compras"));
+  }
+  avisos.innerHTML = ch.join("");
+}
+
+// ---------------------------------------------------------------- Barra fixa embaixo
+function itensNav() {
+  const it = [{ tela: "", rotulo: "Início", icone: "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" },
+    { tela: "pontomenu", rotulo: "Ponto", icone: ICONES.ponto },
+    { tela: "caixa", rotulo: "Caixa", icone: ICONES.caixa || ICONES.ponto }];
+  if (ehAdminLogado()) it.push({ tela: "adminmenu", rotulo: "Admin", icone: ICONES.admin || ICONES.config });
+  else it.push({ tela: "meuponto", rotulo: "Meu Ponto", icone: ICONES.pessoa || ICONES.ponto });
+  return it.filter(i => i.tela === "" || TELAS.some(t => t.tela === i.tela));
+}
+function raizDaTela(nome) {
+  let item = TELAS.find(t => t.tela === nome), passos = 0;
+  while (item && item.pai && passos++ < 6) item = TELAS.find(t => t.tela === item.pai) || null;
+  if (!item) return null;
+  if (MENU.includes(item) && item.tela !== "pontomenu") return TELAS.find(t => t.tela === "pontomenu") || item;
+  if (ADMIN_MENU.includes(item) && item.tela !== "adminmenu") return TELAS.find(t => t.tela === "adminmenu") || item;
+  return item;
+}
+function desenharNav(nome) {
+  const nav = $("navInferior");
+  if (!LOGIN) { nav.classList.add("oculto"); document.body.classList.remove("com-nav"); return; }
+  const raiz = nome === "inicio" ? null : raizDaTela(nome);
+  const ativa = raiz ? raiz.tela : "";
+  nav.innerHTML = itensNav().map(i => {
+    const sel = i.tela === ativa || (i.tela === "meuponto" && nome === "meuponto");
+    return '<button data-ir="' + i.tela + '" class="' + (sel ? "ativo" : "") + '" aria-current="' + (sel ? "page" : "false") + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + i.icone + '"/></svg><span>' + i.rotulo + "</span></button>";
+  }).join("");
+  nav.classList.remove("oculto"); document.body.classList.add("com-nav");
+}
+
+// ---------------------------------------------------------------- Ícone e cor da área no topo das telas
+function marcarAreaNoTopo(nome, item) {
+  const h1 = $("tituloTela");
+  const velho = document.getElementById("areaTopo"); if (velho) velho.remove();
+  if (!item) return;
+  const raiz = raizDaTela(nome) || item;
+  const cor = raiz.cor || "#B71C1C", icone = ICONES[raiz.icone] || "";
+  if (!icone) return;
+  h1.insertAdjacentHTML("beforebegin", '<span id="areaTopo" class="area-topo" title="' + esc(raiz.titulo) + '" style="color:' + cor + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icone + '"/></svg></span>');
+}
+
+// ---------------------------------------------------------------- Modo escuro
+function aplicarTema(t) {
+  if (t === "escuro") document.documentElement.dataset.tema = "escuro"; else delete document.documentElement.dataset.tema;
+  try { localStorage.setItem("tema", t); } catch (e) {}
+  $("btnTema").textContent = t === "escuro" ? "☀️" : "🌙";
+  $("btnTema").setAttribute("aria-label", t === "escuro" ? "Modo claro" : "Modo escuro");
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t === "escuro" ? "#1A1A1A" : "#B71C1C";
+}
+
+// ---------------------------------------------------------------- Busca no Administrador
+function instalarBuscaAdmin() {
+  const c = $("centralAdmin");
+  if (!c || $("buscaAdmin")) return;
+  c.insertAdjacentHTML("beforebegin", '<input id="buscaAdmin" class="busca-admin" placeholder="🔎 Procurar configuração (ex.: caixa, escala, senha)">');
+  $("buscaAdmin").addEventListener("input", filtrarAdmin);
+}
+// palavras extras para achar cada configuração pela busca
+const PALAVRAS_ADMIN = {
+  config: "senha administrador nome empresa foto gps localizacao tolerancia atualizar planilha endereco",
+  funcionarios: "cadastro pin codigo entrada administrador celular desligado ativo",
+  registros: "batidas ponto corrigir incluir excluir motivo",
+  horas: "horas trabalhadas total extras banco",
+  escala: "escala folga horario intervalo atraso falta",
+  exportar: "relatorio pdf jpeg imprimir compartilhar",
+  historicogeral: "historico atividades quem fez log",
+  afazercontrole: "tarefas semanal mensal controle",
+  estoqueitens: "estoque itens politica maximo normal risco",
+  checklisthist: "check list historico estoque",
+  caixaadmin: "caixa conferir corrigir excluir fechar administracao",
+  manutequip: "equipamentos manutencao cadastro",
+  manuthist: "problemas manutencao historico",
+};
+function filtrarAdmin() {
+  const t = $("buscaAdmin").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  document.querySelectorAll("#centralAdmin .grupo-admin").forEach(g => {
+    const grupo = g.querySelector("h3").textContent.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    let algum = false;
+    g.querySelectorAll(".card-icone").forEach(card => {
+      const nome = (card.textContent + " " + (PALAVRAS_ADMIN[card.dataset.tela] || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const mostra = !t || nome.includes(t) || grupo.includes(t);
+      card.classList.toggle("oculto", !mostra); algum = algum || mostra;
+    });
+    g.classList.toggle("oculto", !algum);
+  });
+}
+
+// ---------------------------------------------------------------- Ganchos
+function aoMudarTela(nome, item) {
+  desenharNav(nome);
+  marcarAreaNoTopo(nome, item);
+  if (nome === "inicio") carregarResumoInicio();
+  if (nome === "adminmenu") { instalarBuscaAdmin(); if ($("buscaAdmin").value) filtrarAdmin(); }
+}
+document.addEventListener("click", e => {
+  const alvo = e.target && e.target.closest ? e.target.closest("[data-ir]") : null;
+  if (alvo && (alvo.closest("#navInferior") || alvo.closest("#tela-inicio"))) {
+    const destino = alvo.dataset.ir;
+    const item = TELAS.find(t => t.tela === destino);
+    if (item && item.admin && !ehAdminLogado()) return;
+    if (location.hash.slice(1) === destino) rota(); else location.hash = destino;
+  }
+  if (e.target && e.target.id === "btnTema") aplicarTema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro");
+});
+aplicarTema(document.documentElement.dataset.tema === "escuro" ? "escuro" : "claro");
+// login/logout: a barra embaixo acompanha
+window.addEventListener("hashchange", () => { if (!LOGIN) desenharNav(""); });

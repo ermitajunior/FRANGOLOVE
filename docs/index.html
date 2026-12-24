@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1B5E20">
+<meta name="theme-color" content="#B71C1C">
+<script>try { if (localStorage.getItem("tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=27">
+<link rel="stylesheet" href="modulos/modulos.css?v=29">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20,7 +21,10 @@
 <meta name="format-detection" content="telephone=no">
 <style>
   :root {
-    --primaria: #1B5E20;
+    --primaria: #B71C1C;      /* vermelho Frango Love (cor principal) */
+    --marca: #B71C1C;
+    --marca-escura: #8E1515;
+    --marca-clara: #FDECEA;
     --verde: #2E7D32;
     --azul: #1565C0;
     --vermelho: #C62828;
@@ -82,13 +86,13 @@
   .linha > * { flex: 1 1 160px; }
   label { display: block; font-size: 13px; color: var(--texto2); margin-bottom: 4px; }
   textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 10px; font: inherit; resize: vertical; }
-  textarea:focus { outline: 2px solid var(--verde); border-color: transparent; }
+  textarea:focus { outline: 2px solid var(--marca); border-color: transparent; }
   .obs { font-size: 13px; color: #8A4B00; margin-top: 3px; }
   input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; color: var(--texto); }
-  input:focus, select:focus { outline: 2px solid var(--verde); border-color: transparent; }
-  .btn { border: 0; border-radius: 10px; padding: 12px 16px; font-weight: 600; cursor: pointer; background: #E8F0E9; color: var(--primaria); }
+  input:focus, select:focus { outline: 2px solid var(--marca); border-color: transparent; }
+  .btn { border: 0; border-radius: 10px; padding: 12px 16px; min-height: 46px; font-weight: 600; cursor: pointer; background: var(--marca-clara); color: var(--marca); }
   .btn:hover { filter: brightness(.96); }
-  .btn.principal { background: var(--verde); color: #fff; }
+  .btn.principal { background: var(--marca); color: #fff; }
   .btn.perigo { background: #FDECEA; color: var(--vermelho); }
   .btn.largo { width: 100%; }
   .btn:disabled { opacity: .55; cursor: default; }
@@ -110,8 +114,6 @@
 
   /* Bater ponto */
   .ponto { text-align: center; max-width: 440px; margin: 0 auto; }
-  .hora-inicio { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 2px; line-height: 1.1; }
-  .fuso-inicio { font-size: 12px; opacity: .75; margin: 2px 0 0; }
   .relogio { font-size: clamp(48px, 15vw, 72px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 6px; }
   .data-extenso { color: var(--texto2); margin-bottom: 8px; }
   .status { min-height: 104px; display: grid; place-items: center; font-size: 22px; font-weight: 700; white-space: pre-line; padding: 8px; border-radius: var(--raio); transition: background .2s; }
@@ -210,13 +212,29 @@
 <main>
   <!-- INÍCIO -->
   <section id="tela-inicio">
-    <div class="cabecalho">
-      <img src="logo.png" alt="Frango Love" class="logo">
-      <h2 id="nomeEmpresa">Frango Love</h2>
-      <p id="dataHoje"></p>
-      <div id="horaHoje" class="hora-inicio">--:--:--</div>
-      <p class="fuso-inicio">Horário de Rondônia</p>
+    <div class="topo-inicio">
+      <div class="topo-linha">
+        <img src="logo_contorno.png" alt="Frango Love" class="logo-mini" onerror="this.src='logo.png'">
+        <div class="topo-txt">
+          <div id="dataHoje" class="topo-data"></div>
+          <div id="saudacao" class="topo-ola">Olá!</div>
+          <div id="nomeEmpresa" class="topo-empresa">Frango Love</div>
+        </div>
+        <div class="topo-hora">
+          <div id="horaHoje" class="hora-inicio">--:--</div>
+          <div class="fuso-inicio">Horário de Rondônia</div>
+        </div>
+      </div>
+      <div class="topo-usuario">
+        <span id="usuarioNome"></span>
+        <span>
+          <button id="btnTema" class="topo-btn" aria-label="Modo escuro">🌙</button>
+          <button id="btnSair" class="topo-btn">Sair</button>
+        </span>
+      </div>
     </div>
+    <div id="cartaoHoje" class="cartao-hoje oculto"></div>
+    <div id="avisosInicio" class="avisos-inicio"></div>
     <div id="instalarIos" class="instalar-ios oculto">
       <button class="fechar" id="fecharInstalarIos" aria-label="Fechar">×</button>
       <strong>📱 Instale no seu iPhone/iPad</strong>
@@ -390,6 +408,7 @@
     <button class="btn perigo largo" id="btnSairAdmin">Sair do modo administrador</button>
   </section>
 </main>
+<nav id="navInferior" class="nav-inferior oculto" aria-label="Navegação principal"></nav>
 
 <div id="fundoModal" class="fundo-modal oculto">
   <div class="modal" role="dialog" aria-modal="true">
@@ -458,7 +477,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-23 v28 (hora de Rondônia no início)";
+const VERSAO_SITE = "2026-12-24 v29 (layout novo)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -612,6 +631,7 @@ function rota() {
   $("tela-" + nome).classList.remove("oculto");
   if (typeof atualizarBarraUsuario === "function") atualizarBarraUsuario();
   $("barra").classList.toggle("oculto", nome === "inicio");
+  if (typeof aoMudarTela === "function") aoMudarTela(nome, item);
   if (telaAtual === "ponto" && nome !== "ponto") sairPonto();
   if (telaAtual === "meuponto" && nome !== "meuponto") sairMeuPonto();
   const telaAnterior = TELAS.find(m => m.tela === telaAtual);
@@ -648,6 +668,7 @@ function montarGrade(idGrade, lista) {
     if (item.admin && (!ehAdminLogado() || (item.tela !== "adminmenu" && !idGrade.startsWith("gradeCentral")))) return;
     const b = document.createElement("button");
     b.className = "card-icone";
+    b.dataset.tela = item.tela;
     b.innerHTML = '<div class="bola" style="background:' + item.cor + '"><svg viewBox="0 0 24 24"><path d="' + ICONES[item.icone] + '"/></svg></div><span>' + esc(item.titulo) + "</span>";
     b.onclick = () => irPara(item);
     g.appendChild(b);
@@ -1745,7 +1766,8 @@ function iniciarApp() {
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
 <script src="modulos/historico.js?v=27"></script>
-<script src="modulos/login.js?v=27"></script>
+<script src="modulos/login.js?v=29"></script>
+<script src="modulos/layout.js?v=29"></script>
 <script>iniciarApp();</script>
 </body>
 </html>

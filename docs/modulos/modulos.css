@@ -148,3 +148,95 @@
 .hist-item { display: block !important; line-height: 1.5; }
 .hist-area { font-size: 12px; font-weight: 700; color: var(--texto2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
 .hist-det { font-size: 13px; margin-top: 2px; }
+
+/* ===================== Layout novo (v29) ===================== */
+/* Topo da tela inicial */
+.topo-inicio { background: var(--marca); color: #fff; border-radius: 18px; padding: 14px 14px 10px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(183,28,28,.25); }
+.topo-linha { display: flex; align-items: center; gap: 12px; }
+.logo-mini { width: 64px; height: 64px; object-fit: contain; flex: none; background: #fff; border-radius: 50%; padding: 4px; }
+.topo-txt { flex: 1; min-width: 0; }
+.topo-data { font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-ola { font-size: 21px; font-weight: 700; line-height: 1.2; }
+.topo-empresa { font-size: 13px; opacity: .85; }
+.topo-hora { text-align: right; flex: none; }
+.topo-inicio .hora-inicio { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.topo-inicio .fuso-inicio { font-size: 11px; opacity: .85; }
+.topo-usuario { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid rgba(255,255,255,.25); margin-top: 10px; padding-top: 8px; font-size: 14px; font-weight: 600; }
+.topo-btn { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; margin-left: 4px; min-height: 34px; }
+.topo-btn:hover { background: rgba(255,255,255,.28); }
+/* Cartão Hoje */
+.cartao-hoje { background: var(--cartao); border-radius: var(--raio); padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 10px; }
+.hoje-linha { font-size: 15px; margin-bottom: 6px; line-height: 1.45; }
+.hoje-batidas { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.btn-hoje-ponto { font-size: 17px; padding: 14px; }
+.hoje-sep { border-top: 1px solid var(--borda); margin: 12px 0; }
+.hoje-titulo { font-weight: 700; margin-bottom: 6px; }
+/* Avisos */
+.avisos-inicio { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.avisos-inicio:empty { display: none; }
+.aviso-chip { border: 0; border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.aviso-chip.amarelo { background: #FFF3E0; color: #8A4B00; }
+.aviso-chip.vermelho { background: #FDECEA; color: #B71C1C; }
+.aviso-chip.azul { background: #E3F2FD; color: #0D47A1; }
+.aviso-chip.cinza { background: #ECEFED; color: #444; }
+/* Ícones da tela inicial um pouco mais compactos */
+#grade .card-icone { padding: 20px 10px 16px; }
+#grade .card-icone .bola { width: 60px; height: 60px; }
+/* Barra fixa embaixo */
+.nav-inferior { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; background: var(--cartao); border-top: 1px solid var(--borda);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+.nav-inferior button { flex: 1; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; color: var(--texto2); font-size: 12px; font-weight: 600; cursor: pointer; border-radius: 10px; }
+.nav-inferior svg { width: 24px; height: 24px; fill: currentColor; }
+.nav-inferior button.ativo { color: var(--marca); background: var(--marca-clara); }
+body.com-nav main { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+body.com-nav .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+/* Ícone da área no topo das telas */
+.area-topo { width: 32px; height: 32px; border-radius: 50%; background: #fff; display: grid; place-items: center; flex: none; }
+.area-topo svg { width: 20px; height: 20px; fill: currentColor; }
+/* Busca no Administrador */
+.busca-admin { margin-bottom: 12px; }
+/* Leitura */
+.lista li { font-size: 16px; }
+.dica { font-size: 14.5px; }
+
+/* ===================== Modo escuro ===================== */
+html[data-tema="escuro"] { --fundo: #121212; --cartao: #1E1E1E; --texto: #ECECEC; --texto2: #A9A9A9; --borda: #333; --marca-clara: #3A1D1D; color-scheme: dark; }
+html[data-tema="escuro"] input, html[data-tema="escuro"] select, html[data-tema="escuro"] textarea { background: #262626; color: var(--texto); border-color: #3A3A3A; }
+html[data-tema="escuro"] .btn { color: #FFB4A9; }
+html[data-tema="escuro"] .btn.principal { color: #fff; }
+html[data-tema="escuro"] .lista li.clicavel:hover { background: #262626; }
+html[data-tema="escuro"] .topo-inicio { background: #7F1414; box-shadow: none; }
+html[data-tema="escuro"] .barra { background: #7F1414; }
+html[data-tema="escuro"] .aviso-chip.amarelo { background: #3B2A12; color: #FFCC80; }
+html[data-tema="escuro"] .aviso-chip.vermelho { background: #3A1D1D; color: #FF9E9E; }
+html[data-tema="escuro"] .aviso-chip.azul { background: #13283F; color: #90CAF9; }
+html[data-tema="escuro"] .aviso-chip.cinza { background: #2A2A2A; color: #CCC; }
+html[data-tema="escuro"] .etiqueta.entrada { background: #1B3A1E; color: #A5D6A7; }
+html[data-tema="escuro"] .etiqueta.saida { background: #13283F; color: #90CAF9; }
+html[data-tema="escuro"] .cal-dia { background: #1E1E1E; }
+html[data-tema="escuro"] .cal-dia.on { background: #3A1F2C; color: #F8BBD0; }
+html[data-tema="escuro"] .cal-dia b { color: var(--texto); }
+html[data-tema="escuro"] .esc-totais > div, html[data-tema="escuro"] .grupo-admin, html[data-tema="escuro"] .login-caixa { background: var(--cartao); }
+html[data-tema="escuro"] .modal { background: var(--cartao); color: var(--texto); }
+html[data-tema="escuro"] .afz-botoes button, html[data-tema="escuro"] .forma-btn { background: #262626; }
+html[data-tema="escuro"] .gasto-linha, html[data-tema="escuro"] .bloco-vg { background: #1A1A1A; }
+html[data-tema="escuro"] .resumo-caixa { background: #1C2A17; }
+html[data-tema="escuro"] .sit-normal, html[data-tema="escuro"] .sit-normal .nome { color: #1C1C1C !important; }
+html[data-tema="escuro"] .sit-normal .t2, html[data-tema="escuro"] .sit-normal .pol { color: #555 !important; }
+html[data-tema="escuro"] .sit-nao { background: #262626 !important; }
+/* Fechamento de caixa em etapas */
+.etapas-caixa { display: flex; gap: 6px; margin: 4px 0 12px; }
+.etapas-caixa button { flex: 1; border: 1px solid var(--borda); background: var(--cartao); color: var(--texto2); border-radius: 12px; padding: 8px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; }
+.etapas-caixa b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--borda); color: var(--texto); font-size: 13px; }
+.etapas-caixa button.ativa { border-color: var(--marca); color: var(--marca); }
+.etapas-caixa button.ativa b { background: var(--marca); color: #fff; }
+.etapas-caixa button.feita b { background: #2E7D32; color: #fff; }
+.botoes-etapa { display: flex; gap: 8px; margin-top: 12px; }
+.botoes-etapa .btn { flex: 1; }
+.rodape-caixa { position: sticky; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 3; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: #1B5E20; color: #fff; border-radius: 12px; padding: 10px 14px; margin-top: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.rodape-caixa strong { font-size: 19px; }
+body:not(.com-nav) .rodape-caixa { bottom: calc(8px + env(safe-area-inset-bottom)); }
+.resumo-caixa .linha-cx { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 3px 0; }
+.resumo-caixa .linha-cx small { display: block; }
+.topo-ola { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 27; // 27 = horário de Rondônia (America/Porto_Velho) fixo + ação 'hora' para sincronizar o app
+const VERSAO_CODIGO = 28; // 28 = resumo do dia para a nova tela inicial (cartão Hoje e avisos)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -103,6 +103,7 @@ function doPost(e) {
 const ACOES = {
   info: { fn: info },
   hora: { fn: () => ({ agora: Date.now(), fuso: FUSO }) },
+  inicio: { fn: resumoInicio },
   baterPonto: { fn: baterPonto },
   meuPonto: { fn: meuPonto },
   entrar: { fn: entrar },
@@ -1507,4 +1508,60 @@ function listarAtividades(req) {
   })).filter(a => a.momento >= inicio && a.momento <= fim && (!quem || a.quem === quem) && (!area || a.area === area))
     .sort((a, b) => b.momento - a.momento);
   return { atividades: lista.slice(0, 1000), total: lista.length };
+}
+
+// ------------------------------------------------------------------ Resumo do dia (tela inicial)
+/** Cartão "Hoje" do funcionário logado e, para o administrador, o resumo da loja + pendências. */
+function resumoInicio(req) {
+  const t = String(req.sessao || '');
+  if (!/^T1\./.test(t)) throw new Error('Entre no app para ver o resumo');
+  const agora = Date.now(), hoje = dia_(agora);
+  const funcs = listarFuncionarios().filter(f => f.ativo);
+  let admin = false, eu = null;
+  if (/^T1\.A\./.test(t)) {
+    if (!tokenValido_(t, 'A', 0, lerConfig('admin_pin', ADMIN_PIN_PADRAO))) throw new Error('Sessão expirada');
+    admin = true;
+  } else {
+    const real = pinReal_(t);
+    eu = funcs.find(f => f.pin === real) || null;
+    if (!eu) throw new Error('Sessão expirada');
+    admin = /^T1\.G\./.test(t) && eu.admin;
+  }
+  const regsHoje = todosRegistros().filter(r => dia_(r.momento) === hoje).sort((a, b) => a.momento - b.momento);
+  const caixas = linhas('Caixa').map(lerCaixa_);
+  const ultimoCk = checklistsAgrupados_()[0] || null;
+  const riscoCk = ultimoCk ? ultimoCk.itens.filter(i => i.situacao === 'Risco' || i.situacao === 'Falta').length : 0;
+  const ckHoje = !!(ultimoCk && dia_(ultimoCk.momento) === hoje);
+  const saida = { hoje: hoje, agora: agora, risco: riscoCk, checklistHoje: ckHoje, ultimoChecklist: ultimoCk ? ultimoCk.quando : '' };
+  if (eu) {
+    const esc = lerEscalas_(eu.id).find(d => d.dia === hoje) || null;
+    const aberto = caixas.filter(c => c.funcionarioId === eu.id && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
+    saida.eu = { nome: eu.nome, escala: esc,
+      batidas: regsHoje.filter(r => r.funcionarioId === eu.id).map(r => ({ tipo: r.tipo, hora: formatar(r.momento, 'HH:mm') })),
+      caixaAberto: aberto ? aberto.abertura : '' };
+  }
+  if (admin) {
+    const tol = Number(lerConfig('tolerancia_min', '10')) || 0;
+    const agoraMin = Number(formatar(agora, 'HH')) * 60 + Number(formatar(agora, 'mm'));
+    const trabalhando = [], semPonto = [];
+    funcs.forEach(f => {
+      const meus = regsHoje.filter(r => r.funcionarioId === f.id);
+      const ult = meus[meus.length - 1];
+      if (ult && ult.tipo === 'ENTRADA') trabalhando.push({ nome: f.nome, desde: formatar(ult.momento, 'HH:mm') });
+      const esc = lerEscalas_(f.id).find(d => d.dia === hoje);
+      if (esc && esc.e1 && !meus.length) {
+        const [h, m] = esc.e1.split(':').map(Number);
+        if (agoraMin > h * 60 + m + tol) semPonto.push({ nome: f.nome, entrada: esc.e1 });
+      }
+    });
+    const limiteManut = agora - 48 * 3600 * 1000;
+    saida.loja = {
+      trabalhando: trabalhando, semPonto: semPonto,
+      caixasAbertos: caixas.filter(c => c.status === 'Aberto').map(c => ({ funcionario: c.funcionario, abertura: c.abertura })),
+      caixasSemConferir: caixas.filter(c => c.status === 'Fechado' && !c.conferido).length,
+      problemas: linhas('Manutencoes').filter(l => Number(l[7]) >= limiteManut).length,
+      compras: linhas('Compras').filter(l => l[1] !== '' && String(l[4]) !== 'Comprado').length,
+    };
+  }
+  return saida;
 }

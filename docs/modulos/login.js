@@ -14,8 +14,6 @@ document.querySelector("main").insertAdjacentHTML("afterbegin", `
       <button class="btn principal largo" id="loginEntrar">Entrar</button>
     </div>
   </section>`);
-document.getElementById("tela-inicio").insertAdjacentHTML("afterbegin",
-  '<div id="barraUsuario" class="barra-usuario oculto"><span id="usuarioNome"></span><button class="btn" id="btnSair">Sair</button></div>');
 
 function salvarLogin(dados) {
   LOGIN = dados;
@@ -25,13 +23,15 @@ function mostrarLogin() {
   document.querySelectorAll("main > section").forEach(s => s.classList.add("oculto"));
   $("tela-login").classList.remove("oculto");
   $("barra").classList.add("oculto");
+  if (typeof desenharNav === "function") desenharNav("");
   $("loginErro").textContent = "";
   document.title = "Entrar — Frango Love";
   setTimeout(() => $("loginPin").focus(), 100);
 }
 function atualizarBarraUsuario() {
-  const b = $("barraUsuario"); if (!b) return;
-  b.classList.toggle("oculto", !LOGIN);
+  if (!LOGIN) return;
+  const primeiro = String(LOGIN.nome || "").split(" ")[0];
+  $("saudacao").textContent = LOGIN.id > 0 || !ehAdminLogado() ? "Olá, " + primeiro + "!" : "Olá, Admin!";
   if (LOGIN) $("usuarioNome").textContent = (ehAdminLogado() ? "🛡️ " : "👤 ") + LOGIN.nome + (ehAdminLogado() ? (LOGIN.id > 0 ? " (administrador)" : " (acesso total)") : "");
 }
 async function entrarNoApp() {

@@ -147,3 +147,10 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Fotos no fechamento de caixa**: até **5 fotos por gasto** (inclusive "Outro"), tirando foto (📷) ou anexando da galeria (📎, várias de uma vez). Fotos da galeria são reduzidas antes do envio. No Drive, cada foto vira um arquivo; na planilha, a célula Comprovante tem um link por linha.
 - **Histórico geral** (Administrador → Geral → Histórico): cada ação feita no app (ponto, caixa, estoque, compras, tarefas, escala, funcionários, configurações, entradas no app) fica registrada na aba **Atividades** com quem fez, o que fez, quando e detalhes. Filtros por período, pessoa, área e busca; envio pelo WhatsApp.
 - **Horário de Rondônia**: a tela inicial mostra a data e o relógio ao vivo. Todo o app (telas, comprovantes, relatórios e planilha) usa o horário de Rondônia (America/Porto_Velho, UTC−4, sem horário de verão), mesmo que o celular esteja em outro fuso; o relógio é acertado pelo servidor do Google a cada 10 minutos.
+
+## Layout (v29)
+- Vermelho Frango Love como cor principal (verde só para "deu certo").
+- Tela inicial: topo com logo, "Olá, Nome", data e relógio de Rondônia; cartão **Hoje** (escala do dia, batidas e botão Registrar entrada/saída) e, para o administrador, **Loja hoje** (quem está trabalhando e quem está escalado sem ponto); avisos clicáveis de pendências (caixa aberto, estoque em risco, check list do dia, caixas sem conferência, manutenção, lista de compras).
+- Barra fixa embaixo: Início, Ponto, Caixa e Admin (administrador) ou Meu Ponto (funcionário).
+- Ícone colorido da área no topo de cada tela; busca de configurações no Administrador; modo escuro (botão 🌙 no topo da tela inicial).
+- Fechamento de caixa em 3 etapas (Gastos → Recebimentos → Conferir e fechar) com o dinheiro esperado sempre visível.
