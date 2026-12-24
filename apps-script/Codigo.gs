@@ -29,7 +29,8 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 26; // 26 = histórico geral de atividades (quem fez o quê e quando)
+const VERSAO_CODIGO = 27; // 27 = horário de Rondônia (America/Porto_Velho) fixo + ação 'hora' para sincronizar o app
+const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
 const ABA_REG = 'Registros';
@@ -101,6 +102,7 @@ function doPost(e) {
 
 const ACOES = {
   info: { fn: info },
+  hora: { fn: () => ({ agora: Date.now(), fuso: FUSO }) },
   baterPonto: { fn: baterPonto },
   meuPonto: { fn: meuPonto },
   entrar: { fn: entrar },
@@ -236,7 +238,7 @@ function linhaDoId(nome, id) {
 }
 
 function formatar(ms, padrao) {
-  return Utilities.formatDate(new Date(ms), Session.getScriptTimeZone(), padrao);
+  return Utilities.formatDate(new Date(ms), FUSO, padrao);
 }
 
 function comTrava(fn) {
@@ -1244,13 +1246,13 @@ function manutencaoHistorico(req) {
 // ------------------------------------------------------------------ Escala mensal
 
 function hora_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm');
+  if (v instanceof Date) return Utilities.formatDate(v, FUSO, 'HH:mm');
   const s = String(v || '').trim();
   const m = s.match(/^(\d{1,2}):(\d{2})/);
   return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
 }
 function diaTexto_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (v instanceof Date) return Utilities.formatDate(v, FUSO, 'yyyy-MM-dd');
   return String(v || '').slice(0, 10);
 }
 

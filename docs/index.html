@@ -110,6 +110,8 @@
 
   /* Bater ponto */
   .ponto { text-align: center; max-width: 440px; margin: 0 auto; }
+  .hora-inicio { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 2px; line-height: 1.1; }
+  .fuso-inicio { font-size: 12px; opacity: .75; margin: 2px 0 0; }
   .relogio { font-size: clamp(48px, 15vw, 72px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-top: 6px; }
   .data-extenso { color: var(--texto2); margin-bottom: 8px; }
   .status { min-height: 104px; display: grid; place-items: center; font-size: 22px; font-weight: 700; white-space: pre-line; padding: 8px; border-radius: var(--raio); transition: background .2s; }
@@ -212,6 +214,8 @@
       <img src="logo.png" alt="Frango Love" class="logo">
       <h2 id="nomeEmpresa">Frango Love</h2>
       <p id="dataHoje"></p>
+      <div id="horaHoje" class="hora-inicio">--:--:--</div>
+      <p class="fuso-inicio">Horário de Rondônia</p>
     </div>
     <div id="instalarIos" class="instalar-ios oculto">
       <button class="fechar" id="fecharInstalarIos" aria-label="Fechar">×</button>
@@ -454,25 +458,34 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-23 v27 (histórico de atividades)";
+const VERSAO_SITE = "2026-12-23 v28 (hora de Rondônia no início)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
 const dois = n => String(n).padStart(2, "0");
-const fmtData = ms => { const d = new Date(ms); return dois(d.getDate()) + "/" + dois(d.getMonth() + 1) + "/" + d.getFullYear(); };
-const fmtHora = ms => { const d = new Date(ms); return dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds()); };
+// Horário de Rondônia (America/Porto_Velho): UTC−4 o ano todo, sem horário de verão.
+// Todas as datas e horas do app são mostradas nesse fuso, mesmo que o celular esteja em outro.
+const FUSO_RONDONIA_MS = -4 * 3600000;
+const emRondonia = ms => new Date(Number(ms) + FUSO_RONDONIA_MS);   // ler com getUTC...
+// Diferença entre o relógio do celular e o do servidor do Google (o app mostra a hora certa mesmo com o celular errado)
+let ajusteRelogio = 0;
+try { ajusteRelogio = Number(localStorage.getItem("ajuste_relogio")) || 0; } catch (e) { ajusteRelogio = 0; }
+const agoraCerta = () => Date.now() + ajusteRelogio;
+const fmtData = ms => { const d = emRondonia(ms); return dois(d.getUTCDate()) + "/" + dois(d.getUTCMonth() + 1) + "/" + d.getUTCFullYear(); };
+const fmtHora = ms => { const d = emRondonia(ms); return dois(d.getUTCHours()) + ":" + dois(d.getUTCMinutes()) + ":" + dois(d.getUTCSeconds()); };
 const fmtHoraCurta = ms => fmtHora(ms).slice(0, 5);
-const diaChave = ms => { const d = new Date(ms); return d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate()); };
+const diaChave = ms => { const d = emRondonia(ms); return d.getUTCFullYear() + "-" + dois(d.getUTCMonth() + 1) + "-" + dois(d.getUTCDate()); };
 const diaExibir = chave => chave.slice(8, 10) + "/" + chave.slice(5, 7) + "/" + chave.slice(0, 4);
 function dataExtenso(ms) {
-  const s = new Date(ms).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const s = emRondonia(ms).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 function duracao(ms) { const m = Math.floor(Math.max(0, ms) / 60000); return Math.floor(m / 60) + "h" + dois(m % 60); }
 function duracaoHHMM(ms) { const m = Math.floor(Math.max(0, ms) / 60000); return dois(Math.floor(m / 60)) + ":" + dois(m % 60); }
 function duracaoDecimal(ms) { return (Math.max(0, ms) / 3600000).toFixed(2).replace(".", ","); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-const inputParaData = v => { const [a, m, d] = v.split("-").map(Number); return new Date(a, m - 1, d); };
+// Meia-noite (horário de Rondônia) do dia "aaaa-mm-dd"
+const inputParaData = v => { const [a, m, d] = v.split("-").map(Number); return new Date(Date.UTC(a, m - 1, d) - FUSO_RONDONIA_MS); };
 
 // ================================================================ Comunicação com a planilha
 function scriptUrl() {
@@ -640,8 +653,22 @@ function montarGrade(idGrade, lista) {
     g.appendChild(b);
   });
 }
+let relogioInicio = null;
+function tickInicio() { const a = agoraCerta(); $("dataHoje").textContent = dataExtenso(a); $("horaHoje").textContent = fmtHora(a); }
+/** Acerta o relógio do app pelo horário do servidor do Google. */
+async function sincronizarRelogio() {
+  const url = scriptUrl(); if (!url) return;
+  try {
+    const t0 = Date.now();
+    const r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ acao: "hora" }) })).json();
+    const t1 = Date.now();
+    if (!r.ok || !r.agora) return;
+    ajusteRelogio = Math.round(r.agora + (t1 - t0) / 2 - t1);
+    try { localStorage.setItem("ajuste_relogio", String(ajusteRelogio)); } catch (e) {}
+  } catch (e) { /* sem internet: usa o último ajuste */ }
+}
 async function abrirInicio() {
-  $("dataHoje").textContent = dataExtenso(Date.now());
+  tickInicio(); clearInterval(relogioInicio); relogioInicio = setInterval(tickInicio, 1000);
   const semUrl = !scriptUrl();
   $("avisoConfig").classList.toggle("oculto", !semUrl);
   if (semUrl) return;
@@ -682,7 +709,7 @@ async function abrirPonto() {
   $("teclado").classList.toggle("oculto", logado); $("pinPonto").classList.toggle("oculto", logado);
   $("btnPontoLogado").classList.toggle("oculto", !logado);
   if (logado) $("btnPontoLogado").textContent = "✅ Registrar ponto — " + LOGIN.nome;
-  const tick = () => { const a = Date.now(); $("relogio").textContent = fmtHora(a); $("dataPonto").textContent = dataExtenso(a); };
+  const tick = () => { const a = agoraCerta(); $("relogio").textContent = fmtHora(a); $("dataPonto").textContent = dataExtenso(a); };
   tick(); clearInterval(relogioTimer); relogioTimer = setInterval(tick, 1000);
   if (!scriptUrl()) { status("O site ainda não está conectado à planilha", "erro"); return; }
   ligarCamera();
@@ -1667,6 +1694,7 @@ async function verificarAtualizacao() {
 }
 verificarAtualizacao();
 setInterval(verificarAtualizacao, 2 * 60 * 1000);
+sincronizarRelogio(); setInterval(sincronizarRelogio, 10 * 60 * 1000);
 // Ao voltar para o app/aba, confere na hora
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verificarAtualizacao(); });
 
