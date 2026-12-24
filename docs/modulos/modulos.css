@@ -240,3 +240,38 @@ body:not(.com-nav) .rodape-caixa { bottom: calc(8px + env(safe-area-inset-bottom
 .resumo-caixa .linha-cx { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 3px 0; }
 .resumo-caixa .linha-cx small { display: block; }
 .topo-ola { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Painel do Caixa */
+.pc-frase { background: var(--cartao); border-radius: var(--raio); padding: 14px; line-height: 1.55; font-size: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 10px; }
+.pc-pos { color: #2E7D32; } .pc-neg { color: #C62828; }
+.pc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pc-card { background: var(--cartao); border-radius: 14px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); display: flex; flex-direction: column; gap: 2px; border-top: 4px solid var(--borda); }
+.pc-card span { font-size: 13px; color: var(--texto2); font-weight: 600; }
+.pc-card strong { font-size: 20px; }
+.pc-card small { font-size: 12px; color: var(--texto2); }
+.pc-card.entrou { border-top-color: #1565C0; } .pc-card.saiu { border-top-color: #E65100; }
+.pc-card.sobrou { border-top-color: #2E7D32; } .pc-card.sobrou strong { color: #2E7D32; }
+.pc-card.faltou { border-top-color: #C62828; } .pc-card.faltou strong { color: #C62828; }
+.pc-var { font-size: 12px; font-weight: 700; color: var(--texto2); }
+.pc-var.sobe { color: #2E7D32; } .pc-var.desce { color: #C62828; }
+.pc-card.saiu .pc-var.sobe { color: #C62828; } .pc-card.saiu .pc-var.desce { color: #2E7D32; }
+.pc-comp { margin: 6px 2px 12px; font-size: 12.5px; }
+.pc-bloco h3 { margin: 0 0 10px; font-size: 16px; }
+.pc-barra-h { margin-bottom: 10px; }
+.pc-rot { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 4px; }
+.pc-trilho { height: 12px; background: var(--borda); border-radius: 99px; overflow: hidden; }
+.pc-trilho div { height: 100%; background: #FB8C00; border-radius: 99px; }
+.pc-barra-h.topo .pc-trilho div { background: #E65100; }
+.pc-barra-h.topo .pc-rot span:first-child { font-weight: 700; }
+.pc-divisao { display: flex; height: 22px; border-radius: 99px; overflow: hidden; background: var(--borda); }
+.pc-divisao .maq, .pc-legenda i.maq { background: #1565C0; }
+.pc-divisao .din, .pc-legenda i.din { background: #43A047; }
+.pc-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 8px; color: var(--texto2); }
+.pc-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: 0; }
+.pc-legenda i.v { background: #1565C0; } .pc-legenda i.g { background: #FB8C00; }
+.pc-colunas { display: flex; align-items: flex-end; gap: 2px; height: 150px; padding-bottom: 2px; }
+.pc-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; }
+.pc-par { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 1px; }
+.pc-par .v, .pc-par .g { width: 45%; max-width: 16px; border-radius: 3px 3px 0 0; min-height: 0; }
+.pc-par .v { background: #1565C0; } .pc-par .g { background: #FB8C00; }
+.pc-col small { font-size: 10px; color: var(--texto2); margin-top: 2px; white-space: nowrap; }

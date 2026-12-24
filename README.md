@@ -154,3 +154,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - Barra fixa embaixo: Início, Ponto, Caixa e Admin (administrador) ou Meu Ponto (funcionário).
 - Ícone colorido da área no topo de cada tela; busca de configurações no Administrador; modo escuro (botão 🌙 no topo da tela inicial).
 - Fechamento de caixa em 3 etapas (Gastos → Recebimentos → Conferir e fechar) com o dinheiro esperado sempre visível.
+- **Painel do Caixa** (Administrador → Caixa): escolha o período (este mês, mês passado, 7/30 dias, este ano, ano passado ou datas) e veja quanto entrou (vendas), quanto saiu (gastos), quanto sobrou, comparação com o mesmo período anterior, onde mais gastou (barras por categoria), como recebeu (maquininha × dinheiro) e o gráfico dia a dia ou mês a mês. Resumo também pelo WhatsApp.

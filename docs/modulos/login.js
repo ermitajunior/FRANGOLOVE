@@ -106,7 +106,7 @@ const GRUPOS_ADMIN = [
   { nome: "Ponto", icone: "ponto", cor: "#E53935", telas: ["funcionarios", "registros", "horas", "escala", "exportar"] },
   { nome: "Tarefas", modulo: "rotinas", telas: ["afazercontrole"] },
   { nome: "Estoque", modulo: "estoque", telas: ["estoqueitens", "checklisthist"] },
-  { nome: "Caixa", modulo: "caixa", telas: ["caixaadmin"] },
+  { nome: "Caixa", modulo: "caixa", telas: ["caixapainel", "caixaadmin"] },
   { nome: "Equipamento p/ Manutenção", modulo: "manut", telas: ["manutequip", "manuthist"] },
 ];
 const TITULOS_ADMIN = { config: "Configurações Gerais", afazercontrole: "Controle de Tarefas", caixaadmin: "Administração do Caixa", exportar: "Exportar Relatórios" };

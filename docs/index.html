@@ -7,7 +7,7 @@
 <script>try { if (localStorage.getItem("tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=29">
+<link rel="stylesheet" href="modulos/modulos.css?v=30">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -477,7 +477,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-24 v29 (layout novo)";
+const VERSAO_SITE = "2026-12-24 v30 (painel do caixa)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -1766,7 +1766,8 @@ function iniciarApp() {
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
 <script src="modulos/historico.js?v=27"></script>
-<script src="modulos/login.js?v=29"></script>
+<script src="modulos/painelcaixa.js?v=30"></script>
+<script src="modulos/login.js?v=30"></script>
 <script src="modulos/layout.js?v=29"></script>
 <script>iniciarApp();</script>
 </body>

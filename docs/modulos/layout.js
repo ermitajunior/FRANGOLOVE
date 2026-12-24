@@ -129,6 +129,7 @@ const PALAVRAS_ADMIN = {
   estoqueitens: "estoque itens politica maximo normal risco",
   checklisthist: "check list historico estoque",
   caixaadmin: "caixa conferir corrigir excluir fechar administracao",
+  caixapainel: "painel grafico resumo vendas gastos lucro mes ano caixa ganho",
   manutequip: "equipamentos manutencao cadastro",
   manuthist: "problemas manutencao historico",
 };
