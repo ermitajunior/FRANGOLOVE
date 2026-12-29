@@ -303,7 +303,7 @@ function desenharPagamentoPdv() {
     sel.innerHTML = '<option value="">Escolha o bairro / local</option>' + TAXAS_DELIVERY.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[0]) + " — " + moeda(t[1]) + "</option>").join("");
   }
   sel.value = pdvBairro;
-  if (typeof preencherListaMotoboys === "function") preencherListaMotoboys();
+  if (typeof htmlChipsMotoboys === "function") $("pdvMotoChips").innerHTML = htmlChipsMotoboys("pdvMotoboy", "pdvMotoboyTel");
   $("pdvMotoboy").value = pdvMotoboy;
   document.querySelectorAll("[data-moto-pag]").forEach(b => b.classList.toggle("ativo", pdvMotoPago !== null && String(pdvMotoPago) === b.dataset.motoPag));
   atualizarTotaisPdv();
@@ -717,7 +717,8 @@ registrarModulo({
         <button class="btn largo perigo" id="pdvLimpar" style="margin-top:6px">Limpar pedido</button></div>
       <div class="painel">
         <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
-        <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select><div class="linha" style="margin-top:6px"><div><input id="pdvMotoboy" list="listaMotoboys" maxlength="40" autocomplete="off" placeholder="🛵 Nome do motoboy"></div><div><input id="pdvMotoboyTel" type="tel" inputmode="tel" maxlength="20" placeholder="📞 Telefone (obrigatório)"></div></div>
+        <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select><div class="linha" style="margin-top:6px"><div><input id="pdvMotoboy" maxlength="40" autocomplete="off" placeholder="🛵 Nome do motoboy"></div><div><input id="pdvMotoboyTel" type="tel" inputmode="tel" maxlength="20" placeholder="📞 Telefone (obrigatório)"></div></div>
+          <div id="pdvMotoChips"></div>
           <small class="t2">Nome e telefone em branco = definir o motoboy depois.</small>
           <div class="afz-botoes" id="pdvMotoPag" style="margin-top:6px"><span class="t2" style="align-self:center;font-size:13px">Taxa do motoboy:</span><button class="forma-btn" data-moto-pag="true">✅ Pago na hora</button><button class="forma-btn" data-moto-pag="false">⏳ Fica a pagar</button></div></div>
         <div class="campo" style="margin-top:8px"><label for="pdvCupom">🎟 Cupom de desconto</label>
@@ -846,7 +847,7 @@ document.addEventListener("change", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBairro") { pdvBairro = e.target.value; atualizarTotaisPdv(); }
   if (id === "pdvMotoboy") pdvMotoboy = e.target.value;
-  if (id === "pdvMotoboy" && typeof normNome === "function") { pdvMotoboy = normNome(e.target.value); e.target.value = pdvMotoboy; const t = telefoneDe(pdvMotoboy); if (t && !$("pdvMotoboyTel").value) $("pdvMotoboyTel").value = t; }
+  if (id === "pdvMotoboy" && typeof normNome === "function") { pdvMotoboy = normNome(e.target.value); e.target.value = pdvMotoboy; const t = telefoneDe(pdvMotoboy); if (t && !$("pdvMotoboyTel").value) $("pdvMotoboyTel").value = fmtTel(t); }
   if (id === "vdDia") carregarVendasDia();
   if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); localStorage.removeItem("pdv_margem"); $("pdvMargem").value = String(margemRecibo()); } catch (x) {}
   if (id === "pdvMargem") try { localStorage.setItem("pdv_margem", e.target.value); } catch (x) {}

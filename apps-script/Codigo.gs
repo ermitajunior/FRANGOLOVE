@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 52; // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 53; // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -2110,7 +2110,7 @@ function pagarEntregasNoCaixa_(alvo, caixa, q, forma, sufixo) {
 }
 /** Funcionário só mexe no acerto com o caixa aberto (o administrador sempre pode). */
 function exigirCaixaAcerto_(q) {
-  if (q.id && !caixaAbertoDe_(q.id)) throw new Error('O acerto com motoboys só funciona com o caixa aberto. Abra o seu caixa em Vender.');
+  if (q.id && !caixaAbertoDe_(q.id)) throw new Error('A solicitação de motoboy só funciona com o caixa aberto. Abra o seu caixa em Vender.');
 }
 function caixaAbertoDe_(fid) {
   return fid ? linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === fid && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0] || null : null;

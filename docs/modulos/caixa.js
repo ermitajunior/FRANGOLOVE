@@ -304,7 +304,7 @@ function desenharEntregasFechamento() {
   el.innerHTML = '<div class="linha-cx"><span>🛵 ' + r.qtd + " entrega(s)</span><strong>" + moeda(r.pago + r.pendente) + "</strong></div>" +
     '<div class="linha-cx t2" style="font-size:13px"><span>Pago</span><span>' + moeda(r.pago) + "</span></div>" +
     (r.pendente ? '<div class="linha-cx t2" style="font-size:13px"><span>A pagar</span><span class="falta-cat">' + moeda(r.pendente) + "</span></div>" : "") +
-    (r.pendente ? '<div class="alerta-caixa" style="margin-top:6px">⚠ Faltam <strong>' + moeda(r.pendente) + '</strong> para acertar com os motoboys. <button class="btn" id="cxfIrAcerto" style="margin-top:6px">🛵 Ir para o acerto</button></div>'
+    (r.pendente ? '<div class="alerta-caixa" style="margin-top:6px">⚠ Faltam <strong>' + moeda(r.pendente) + '</strong> para acertar com os motoboys. <button class="btn" id="cxfIrAcerto" style="margin-top:6px">🛵 Ir para Solicitação motoboy</button></div>'
       : '<p class="ok-cat" style="font-size:13px;margin:4px 0 0">✔ Motoboys acertados — o pagamento já está nos gastos (Taxa de motoboy).</p>');
 }
 async function recarregarLancados() {

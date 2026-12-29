@@ -68,11 +68,21 @@ function lembrarMotoboy(nome) {
   nome = String(nome || "").trim(); if (!nome) return;
   try { const u = JSON.parse(localStorage.getItem("motoboys_usados") || "[]").filter(x => x.toLowerCase() !== nome.toLowerCase()); u.unshift(nome); localStorage.setItem("motoboys_usados", JSON.stringify(u.slice(0, 15))); } catch (e) {}
 }
-function preencherListaMotoboys() {
-  let dl = $("listaMotoboys");
-  if (!dl) { dl = document.createElement("datalist"); dl.id = "listaMotoboys"; document.body.appendChild(dl); }
-  dl.innerHTML = nomesMotoboys().map(n => '<option value="' + esc(n) + '">').join("");
+function preencherListaMotoboys() { /* sugestões agora são botões (htmlChipsMotoboys) */ }
+/** Botões com os motoboys já usados: um toque preenche nome e telefone (a lista do Android ficava transparente). */
+function htmlChipsMotoboys(idNome, idTel) {
+  const nomes = nomesMotoboys().slice(0, 8);
+  if (!nomes.length) return "";
+  return '<div class="moto-chips">' + nomes.map(n => '<button type="button" class="chip-moto" data-moto-nome="' + esc(n) + '" data-alvo="' + idNome + '" data-alvo-tel="' + idTel + '">🛵 ' + esc(n) + "</button>").join("") + "</div>";
 }
+document.addEventListener("click", e => {
+  const c = e.target && e.target.closest ? e.target.closest(".chip-moto") : null; if (!c) return;
+  e.preventDefault();
+  const n = $(c.dataset.alvo), t = $(c.dataset.alvoTel); if (!n) return;
+  n.value = c.dataset.motoNome; if (t) t.value = fmtTel(telefoneDe(c.dataset.motoNome)) || t.value;
+  n.dispatchEvent(new Event("change", { bubbles: true }));
+  c.parentNode.querySelectorAll(".chip-moto").forEach(x => x.classList.toggle("ativo", x === c));
+});
 function telefoneDe(nome) {
   const n = String(nome || "").trim().toLowerCase(); if (!n) return "";
   let mapa = {}; try { mapa = JSON.parse(localStorage.getItem("motoboys_tel") || "{}"); } catch (e) {}
@@ -105,7 +115,7 @@ async function abrirAcerto() {
     try { const r = await api("meuCaixa", { pin: LOGIN.token }); aberto = !!r.caixa; } catch (e) { aviso(e.message); }
     if (!aberto) {
       $("acTrava").classList.remove("oculto");
-      $("acTrava").innerHTML = '<div class="pdv-bloq-icone">🔒</div><h3>Abra o seu caixa</h3><p>O acerto com motoboys só funciona com o caixa aberto, porque o pagamento sai da gaveta e entra no fechamento.</p>' +
+      $("acTrava").innerHTML = '<div class="pdv-bloq-icone">🔒</div><h3>Abra o seu caixa</h3><p>A solicitação de motoboy só funciona com o caixa aberto, porque o pagamento sai da gaveta e entra no fechamento.</p>' +
         '<button class="btn principal largo" id="acIrVender">💰 Ir para Vender e abrir o caixa</button>';
       return;
     }
@@ -128,7 +138,7 @@ async function carregarAcerto() {
   div.innerHTML = p.porMotoboy.map(m => {
     const sem = m.nome === "(sem motoboy)";
     return '<div class="ac-moto' + (sem ? " sem" : "") + '"><div class="ac-moto-topo"><h3>' + (sem ? "❓ Sem motoboy definido" : "🛵 " + esc(m.nome)) + "</h3><span>" + m.qtd + " entrega(s)</span></div>" +
-      m.entregas.map(e => linha(e) + (sem ? '<div class="ac-atribuir cupom-linha"><input id="acAtr' + e.id + '" data-ac-nome="' + e.id + '" list="listaMotoboys" maxlength="40" autocomplete="off" placeholder="Quem entregou?"><input id="acTel' + e.id + '" type="tel" inputmode="tel" maxlength="20" placeholder="Telefone" style="max-width:140px"><button class="btn" data-ac-atribuir="' + e.id + '">OK</button></div>' : "")).join("") +
+      m.entregas.map(e => linha(e) + (sem ? '<div class="ac-atribuir cupom-linha"><input id="acAtr' + e.id + '" data-ac-nome="' + e.id + '" maxlength="40" autocomplete="off" placeholder="Quem entregou?"><input id="acTel' + e.id + '" type="tel" inputmode="tel" maxlength="20" placeholder="Telefone" style="max-width:140px"><button class="btn" data-ac-atribuir="' + e.id + '">OK</button></div>' + htmlChipsMotoboys("acAtr" + e.id, "acTel" + e.id) : "")).join("") +
       '<div class="linha-cx" style="margin-top:6px"><strong>A pagar</strong><strong class="dif-neg">' + moeda(m.total) + "</strong></div>" +
       (sem ? "" : '<div class="barra-acoes" style="margin-bottom:0"><button class="btn principal" data-ac-pagar="' + esc(m.nome) + '">💵 Pagar ' + moeda(m.total) + '</button><button class="btn" data-ac-whats="' + esc(m.nome) + '">📲 Extrato</button></div>') + "</div>";
   }).join("");
@@ -136,8 +146,8 @@ async function carregarAcerto() {
 function lancarEntrega() {
   preencherListaMotoboys();
   modal("Lançar entrega",
-    '<div class="linha"><div><label for="mAcMoto">Motoboy</label><input id="mAcMoto" list="listaMotoboys" maxlength="40" autocomplete="off" placeholder="Nome"></div>' +
-    '<div><label for="mAcTel">Telefone (obrigatório)</label><input id="mAcTel" type="tel" inputmode="tel" maxlength="20" placeholder="(69) 99999-9999"></div></div>' +
+    '<div class="linha"><div><label for="mAcMoto">Motoboy</label><input id="mAcMoto" maxlength="40" autocomplete="off" placeholder="Nome"></div>' +
+    '<div><label for="mAcTel">Telefone (obrigatório)</label><input id="mAcTel" type="tel" inputmode="tel" maxlength="20" placeholder="(69) 99999-9999"></div></div>' + htmlChipsMotoboys("mAcMoto", "mAcTel") +
     '<p class="dica" style="margin-top:-4px">Deixe nome e telefone em branco para definir o motoboy depois.</p>' +
     '<div class="campo"><label for="mAcBairro">Bairro / local</label><select id="mAcBairro"><option value="">Escolha</option>' + TAXAS_DELIVERY.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[0]) + " — " + moeda(t[1]) + "</option>").join("") + "</select></div>" +
     '<div class="linha"><div><label for="mAcTaxa">Taxa (R$)</label><input id="mAcTaxa" inputmode="decimal" placeholder="0,00"></div><div><label for="mAcPed">Pedido nº (opcional)</label><input id="mAcPed" inputmode="numeric" maxlength="10"></div></div>' +
@@ -154,7 +164,7 @@ function lancarEntrega() {
       aviso(pg.dataset.forma === "sim" ? "Entrega paga na hora ✔ (lançada no caixa)" : "Entrega lançada — fica a pagar"); carregarAcerto();
     } }]);
   $("mAcPag").querySelectorAll(".forma-btn").forEach(b2 => b2.onclick = () => $("mAcPag").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b2)));
-  $("mAcMoto").onchange = () => { const t = telefoneDe($("mAcMoto").value); if (t && !$("mAcTel").value) $("mAcTel").value = t; };
+  $("mAcMoto").onchange = () => { const t = telefoneDe($("mAcMoto").value); if (t && !$("mAcTel").value) $("mAcTel").value = fmtTel(t); };
   $("mAcBairro").onchange = () => { const t = taxaDoBairro($("mAcBairro").value); $("mAcTaxa").value = t ? String(t.toFixed(2)).replace(".", ",") : ""; };
 }
 function pagarMotoboy(nome) {
@@ -223,7 +233,7 @@ async function atribuirMotoboy(id) {
   try { await api("atribuirEntrega", { pin: LOGIN.token, id: id, motoboy: mb.nome, telefone: mb.telefone }); aviso("Motoboy definido ✔"); } catch (x) { aviso(x.message); }
   carregarAcerto();
 }
-document.addEventListener("change", e => { const n = e.target && e.target.dataset && e.target.dataset.acNome; if (n) { const t = telefoneDe(e.target.value); const c = $("acTel" + n); if (t && c && !c.value) c.value = t; } });
+document.addEventListener("change", e => { const n = e.target && e.target.dataset && e.target.dataset.acNome; if (n) { const t = telefoneDe(e.target.value); const c = $("acTel" + n); if (t && c && !c.value) c.value = fmtTel(t); } });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && /^acAtr\d+$/.test(e.target.id)) { e.preventDefault(); atribuirMotoboy(Number(e.target.id.slice(5))); } });
 
 // ---------------------------------------------------------------- Histórico de corridas
@@ -273,7 +283,7 @@ registrarModulo({
   inicio: { tela: "delivery", titulo: "Delivery", cor: "#F57C00", icone: "delivery", admin: false, abrir: () => {} },
   telas: [
     { tela: "deliverytaxas", titulo: "Taxas de entrega", cor: "#F57C00", icone: "mapa", admin: false, abrir: abrirDelivery, pai: "delivery" },
-    { tela: "acerto", titulo: "Acerto com motoboys", cor: "#2E7D32", icone: "acerto", admin: false, abrir: abrirAcerto, pai: "delivery" },
+    { tela: "acerto", titulo: "Solicitação motoboy", cor: "#2E7D32", icone: "acerto", admin: false, abrir: abrirAcerto, pai: "delivery" },
     { tela: "corridas", titulo: "Histórico de corridas", cor: "#5E35B1", icone: "historico", admin: false, abrir: abrirCorridas, pai: "delivery" },
   ],
   grades: [["gradeDelivery", null]],

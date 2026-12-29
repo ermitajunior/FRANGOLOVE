@@ -459,3 +459,8 @@ html[data-tema="escuro"] .pdv-cats .pdv-pend-tile:not(.zero) { background: #3a2a
 .pend-cancel { color: #C62828 !important; border-color: #C62828 !important; }
 .pend-dev { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .pend-dev .forma-btn { text-align: left; }
+
+.moto-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.chip-moto { border: 1px solid #2E7D32; background: #E8F5E9; color: #1B5E20; border-radius: 16px; padding: 5px 11px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.chip-moto.ativo { background: #2E7D32; color: #fff; }
+html[data-tema="escuro"] .chip-moto { background: #1b2a1c; color: #C8E6C9; }
