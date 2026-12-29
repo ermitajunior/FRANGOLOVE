@@ -678,17 +678,17 @@ registrarModulo({
     <input id="prodBusca" placeholder="🔎 Procurar produto" autocomplete="off" style="margin-bottom:8px">
     <ul id="prodLista" class="lista"></ul>
   </section>`,
-  inicio: { tela: "vendas", titulo: "Vendas (PDV)", cor: "#C62828", icone: "pdv", admin: false, abrir: () => atualizarAvisoFila() },
+  // "Vender" abre direto a Nova venda: abrir caixa, + Gasto e Fechar caixa ficam na barra do caixa
+  inicio: { tela: "pdv", titulo: "Vender", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv },
   telas: [
-    { tela: "pdv", titulo: "Nova venda", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv, pai: "vendas" },
-    { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia, pai: "vendas" },
-    { tela: "cupons", titulo: "Cupons (admin)", cor: "#8E24AA", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirCupons, pai: "vendas" },
-    { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos, pai: "vendas" },
+    { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia },
+    { tela: "cupons", titulo: "Cupons (admin)", cor: "#8E24AA", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirCupons },
+    { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos },
   ],
   telasAdmin: ["produtos", "vendasdia", "cupons"],
 });
 GRADES_EXTRAS.push(["gradeVendas", TELAS.filter(t => t.pai === "vendas")]);
-(function () { const i = MODULOS.findIndex(m => m.tela === "vendas"); if (i > 1) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(1, 0, it); } })();
+(function () { const i = MODULOS.findIndex(m => m.tela === "pdv"); if (i > 0) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(0, 0, it); } })();
 
 document.addEventListener("click", e => {
   const t = e.target && e.target.closest ? e.target.closest("button,li,[data-pdv-add]") : null;

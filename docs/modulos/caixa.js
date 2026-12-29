@@ -272,7 +272,7 @@ async function buscarCaixaAberto(automatico) {
     const r = await api("caixaAberto", { funcionarioId: fid, pin: pin });
     if (!r.caixa && automatico === true) {
       const el = $("cxfPendente"); el.classList.remove("oculto");
-      el.innerHTML = "Você não tem caixa aberto agora. Para abrir, vá em <strong>Caixa → Abertura de Caixa</strong> ou na <strong>Nova venda</strong>.";
+      el.innerHTML = "Você não tem caixa aberto agora. Para abrir, toque em <strong>Vender</strong> e depois em <strong>Abrir caixa</strong>.";
       return;
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
@@ -615,11 +615,10 @@ registrarModulo({
     cadeadoAberto: "M12,17c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6h1.9c0,-1.71 1.39,-3.1 3.1,-3.1 1.71,0 3.1,1.39 3.1,3.1v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM18,20H6V10h12v10z",
     cadeado: "M18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2zM15.1,8H8.9V6c0,-1.71 1.39,-3.1 3.1,-3.1 1.71,0 3.1,1.39 3.1,3.1v2z",
   },
-  inicio: { tela: "caixa", titulo: "Caixa", cor: "#1565C0", icone: "caixa", admin: false, abrir: () => {} },
   telas: [
-    { tela: "caixaabrir", titulo: "Abertura de Caixa", cor: "#2E7D32", icone: "cadeadoAberto", admin: false, abrir: abrirCaixaAbertura, pai: "caixa" },
-    { tela: "caixafechar", titulo: "Fechamento de Caixa", cor: "#C62828", icone: "cadeado", admin: false, abrir: abrirCaixaFechamento, pai: "caixa" },
-    { tela: "caixaadmin", titulo: "Administração", cor: "#37474F", icone: "admin", admin: true, abrir: abrirCaixaAdmin, pai: "caixa" },
+    { tela: "caixaabrir", titulo: "Abertura de Caixa", cor: "#2E7D32", icone: "cadeadoAberto", admin: false, abrir: abrirCaixaAbertura, pai: "pdv" },
+    { tela: "caixafechar", titulo: "Fechamento de Caixa", cor: "#C62828", icone: "cadeado", admin: false, abrir: abrirCaixaFechamento, pai: "pdv" },
+    { tela: "caixaadmin", titulo: "Administração", cor: "#37474F", icone: "admin", admin: true, abrir: abrirCaixaAdmin },
   ],
   telasAdmin: ["caixaadmin"],
   grades: [["gradeCaixa", null]],

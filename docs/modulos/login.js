@@ -106,11 +106,11 @@ const GRUPOS_ADMIN = [
   { nome: "Ponto", icone: "ponto", cor: "#E53935", telas: ["funcionarios", "registros", "horas", "escala", "exportar"] },
   { nome: "Tarefas", modulo: "rotinas", telas: ["afazercontrole"] },
   { nome: "Estoque", modulo: "estoque", telas: ["estoqueitens", "checklisthist"] },
-  { nome: "Vendas (PDV)", modulo: "vendas", telas: ["produtos", "cupons", "vendasdia"] },
-  { nome: "Caixa", modulo: "caixa", telas: ["caixapainel", "caixaadmin"] },
+  { nome: "Caixa e Vendas", modulo: "pdv", telas: ["caixaadmin", "caixapainel", "vendasdia", "produtos", "cupons"] },
   { nome: "Equipamento p/ Manutenção", modulo: "manut", telas: ["manutequip", "manuthist"] },
 ];
-const TITULOS_ADMIN = { config: "Configurações Gerais", afazercontrole: "Controle de Tarefas", caixaadmin: "Administração do Caixa", exportar: "Exportar Relatórios" };
+const TITULOS_ADMIN = { config: "Configurações Gerais", afazercontrole: "Controle de Tarefas", caixaadmin: "Administração do Caixa", exportar: "Exportar Relatórios",
+  vendasdia: "Vendas do dia", produtos: "Produtos e modo teste", cupons: "Cupons de desconto" };
 (function prepararCentralAdmin() {
   const item = TELAS.find(t => t.tela === "adminmenu");
   if (!item) return;

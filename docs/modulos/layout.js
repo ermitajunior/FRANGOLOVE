@@ -46,7 +46,7 @@ function desenharResumoInicio() {
   cartao.innerHTML = html;
   cartao.classList.toggle("oculto", !html);
   const ch = [];
-  if (r.eu && r.eu.caixaAberto) ch.push(chipAviso("💰 Seu caixa está aberto desde " + esc(r.eu.caixaAberto.slice(-5)), "amarelo", "caixafechar"));
+  if (r.eu && r.eu.caixaAberto) ch.push(chipAviso("💰 Seu caixa está aberto desde " + esc(r.eu.caixaAberto.slice(-5)), "amarelo", "pdv"));
   if (r.risco) ch.push(chipAviso("📦 " + r.risco + " item(ns) do estoque em risco/falta", "vermelho", "compras"));
   if (!r.checklistHoje) ch.push(chipAviso("📋 Check list do estoque de hoje não feito", "cinza", "checklist"));
   if (r.loja) {
@@ -64,8 +64,7 @@ function desenharResumoInicio() {
 function itensNav() {
   const it = [{ tela: "", rotulo: "Início", icone: "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" },
     { tela: "pdv", rotulo: "Vender", icone: ICONES.pdv || ICONES.ponto },
-    { tela: "pontomenu", rotulo: "Ponto", icone: ICONES.ponto },
-    { tela: "caixa", rotulo: "Caixa", icone: ICONES.caixa || ICONES.ponto }];
+    { tela: "pontomenu", rotulo: "Ponto", icone: ICONES.ponto }];
   if (ehAdminLogado()) it.push({ tela: "adminmenu", rotulo: "Admin", icone: ICONES.admin || ICONES.config });
   else it.push({ tela: "meuponto", rotulo: "Meu Ponto", icone: ICONES.pessoa || ICONES.ponto });
   return it.filter(i => i.tela === "" || TELAS.some(t => t.tela === i.tela));

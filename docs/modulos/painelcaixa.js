@@ -1,5 +1,5 @@
 "use strict";
-// Painel do Caixa (Administrador → Caixa → Painel do Caixa): quanto entrou, quanto saiu, quanto sobrou,
+// Painel do Caixa (Administrador → Caixa e Vendas → Painel do Caixa): quanto entrou, quanto saiu, quanto sobrou,
 // onde mais gastou e a evolução no período — de forma resumida, com gráficos simples.
 
 const PERIODOS_PAINEL = [
