@@ -367,14 +367,15 @@ function recebimentosOk() {
   if (recebimentosAlterados() && just.length < 5) return irPara_($("cxfJustRec"), "Você alterou os valores do PDV: escreva a justificativa");
   return { din: val.cxfDinheiro, pix: val.cxfPix, deb: val.cxfDebito, cred: val.cxfCredito, maq: Math.round((val.cxfPix + val.cxfDebito + val.cxfCredito) * 100) / 100, just: recebimentosAlterados() ? just : "" };
 }
-async function confirmarFechamento() {
+async function confirmarFechamento(comWhats) {
   if (!cxfAberto) return;
   const naoGasto = gastosRespondidos(); if (!naoGasto) return;
   const rec = recebimentosOk(); if (!rec) return;
   const v = lerMoeda($("cxfValor").value), obs = $("cxfObs").value.trim();
   if (isNaN(v) || v < 0) return irPara_($("cxfValor"), "Conte o dinheiro da gaveta e digite o valor");
   if (cxfAberto.esperado !== undefined && v < cxfAberto.esperado - 0.004 && obs.length < 5) return irPara_($("cxfObs"), "Está faltando dinheiro: escreva a justificativa (mínimo 5 letras)");
-  const b = $("cxfConfirmar"); b.disabled = true;
+  const b = $(comWhats ? "cxfConfirmarWhats" : "cxfConfirmar"), txtB = b.textContent;
+  $("cxfConfirmar").disabled = $("cxfConfirmarWhats").disabled = true;
   try {
     b.textContent = "Enviando…";
     const r = await api("caixaFechar", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, valor: v, obs: obs, usarLancados: true, naoGasto: naoGasto,
@@ -383,9 +384,10 @@ async function confirmarFechamento() {
     clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
     await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
     r.esperado = cxfAberto.esperado; r.obs = obs; r.qtdPdv = null;
-    mostrarCaixaFechado(r);
+    if (comWhats) enviarWhatsApp(textoResumoCaixa(r));
     abrirCaixaFechamento();
-  } catch (e) { aviso(e.message); } finally { b.disabled = false; b.textContent = "🔒 Fechar caixa"; }
+    mostrarCaixaFechado(r);
+  } catch (e) { aviso(e.message); } finally { $("cxfConfirmar").disabled = $("cxfConfirmarWhats").disabled = false; b.textContent = txtB; }
 }
 /** Resumo do turno: tela, impressão na Epson (mesmo caminho do comprovante) e WhatsApp. */
 function linhasResumoCaixa(r) {
@@ -404,35 +406,27 @@ function linhasResumoCaixa(r) {
   if (r.obs) L.push(["-"], ["Obs.: " + r.obs, ""]);
   return L;
 }
-function htmlResumoCaixaCupom(r) {
-  const mm = typeof larguraRecibo === "function" ? larguraRecibo() : 80, mg = typeof margemRecibo === "function" ? margemRecibo() : 6;
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Resumo do caixa</title><style>@page{size:' + mm + "mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}" +
-    "body{width:" + mm + "mm;padding:3mm " + mg + "mm 14mm;font-family:'Courier New',monospace;font-size:" + (mm < 70 ? 10 : 11.5) + "px;line-height:1.35;overflow-wrap:anywhere}" +
-    ".c{text-align:center}.t{font-size:15px;font-weight:bold}.kv{display:flex;justify-content:space-between;gap:4px}.kv span:last-child{white-space:nowrap}.b{font-weight:bold}.sep{border-top:1px dashed #000;margin:2mm 0}</style></head><body>" +
-    '<div class="c b">' + esc($("nomeEmpresa").textContent) + '</div><div class="c t">RESUMO DO CAIXA</div><div class="sep"></div>' +
-    linhasResumoCaixa(r).map(([k, v, b]) => k === "-" ? '<div class="sep"></div>' : '<div class="kv' + (b ? " b" : "") + '"><span>' + esc(k) + "</span><span>" + esc(v || "") + "</span></div>").join("") +
-    "</body></html>";
-}
 function textoResumoCaixa(r) {
   return "*🍗 " + $("nomeEmpresa").textContent + " — Resumo do caixa*\n" +
     linhasResumoCaixa(r).map(([k, v, b]) => k === "-" ? "" : (b ? "*" : "") + k + (v ? ": " + v : "") + (b ? "*" : "")).join("\n").replace(/\n{3,}/g, "\n\n");
 }
-function imprimirResumoCaixa(r) {
-  const html = htmlResumoCaixaCupom(r);
-  if (window.AndroidPonto && window.AndroidPonto.imprimirHtml) { window.AndroidPonto.imprimirHtml("Resumo do caixa", html, typeof larguraRecibo === "function" ? larguraRecibo() : 80); return; }
-  const f = document.createElement("iframe");
-  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
-  document.body.appendChild(f);
-  f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { aviso("Não foi possível abrir a impressão"); } setTimeout(() => f.remove(), 60000); }, 100);
-  f.srcdoc = html;
-}
+/** Depois de fechar: avisa se bateu ou se há divergência (sem valores do PDV) e lembra do ponto de saída. */
 function mostrarCaixaFechado(r) {
-  const L = linhasResumoCaixa(r);
-  modal("Caixa fechado ✔", '<div class="resumo-turno">' + L.map(([k, v, b]) => k === "-" ? "<hr>" : '<div class="linha-cx"' + (b ? ' style="font-weight:700"' : "") + "><span>" + esc(k) + "</span><span>" + esc(v || "") + "</span></div>").join("") + "</div>",
-    [{ texto: "🖨 Imprimir resumo", classe: "principal", acao: () => { imprimirResumoCaixa(r); return false; } },
-     { texto: "WhatsApp", acao: () => { enviarWhatsApp(textoResumoCaixa(r)); return false; } },
-     { texto: "OK" }]);
-  if (typeof imprimirSozinho === "function" && imprimirSozinho()) imprimirResumoCaixa(r);
+  const div = r.divergencias || [], ok = !div.length;
+  const linhaDiv = d => {
+    const v = Number(d.valor) || 0, txt = Math.abs(v) < 0.005 ? "valores diferentes" : (v < 0 ? "faltou " : "passou ") + "<strong>" + moeda(Math.abs(v)) + "</strong>";
+    return '<div class="linha-cx"><span>' + (d.tipo === "vendas" ? "💳 Vendas informadas" : "💵 Dinheiro da gaveta") + '</span><span class="' + (v < 0 ? "dif-neg" : "dif-pos") + '">' + txt + "</span></div>";
+  };
+  modal(ok ? "✅ Fechamento concluído" : "⚠ Divergência de valor",
+    (ok ? '<div class="fech-status ok"><div class="fech-ico">✅</div><p><strong>Tudo certo!</strong><br>O seu fechamento bateu com as vendas.</p></div>'
+        : '<div class="fech-status div"><div class="fech-ico">⚠️</div><p><strong>O fechamento tem diferença:</strong></p>' + div.map(linhaDiv).join("") + '<p class="t2">O caixa foi fechado e o administrador vai conferir. Se lembrar do motivo, avise o administrador.</p></div>') +
+    '<p class="t2" style="text-align:center;font-size:13px">' + esc(r.funcionario) + " • " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento) + "</p>",
+    [{ texto: "OK", classe: "principal" }]);
+  aoFecharModal = () => setTimeout(lembretePontoSaida, 150);
+}
+function lembretePontoSaida() {
+  modal("⏰ Lembrete", '<div class="fech-status lembrete"><div class="fech-ico">🕐</div><p><strong>Não esqueça de bater o ponto de saída</strong> no final do seu turno.</p></div>',
+    [{ texto: "Depois" }, { texto: "🕐 Bater ponto agora", classe: "principal", acao: () => { location.hash = "ponto"; } }]);
 }
 
 // ---------------------------------------------------------------- Administração (histórico)
@@ -674,6 +668,7 @@ registrarModulo({
       <div id="cxfAlerta" class="alerta-caixa oculto"></div>
       <div class="campo"><label id="cxfObsRotulo">Observação (opcional)</label><textarea id="cxfObs" rows="3" maxlength="500"></textarea></div>
       <button class="btn largo" id="cxfConfirmar" style="background:var(--vermelho);color:#fff">🔒 Fechar caixa</button>
+      <button class="btn largo" id="cxfConfirmarWhats" style="margin-top:8px;background:#1B8F4B;color:#fff">🔒 Fechar caixa e enviar no WhatsApp</button>
       <div class="rodape-caixa" id="cxfRodape"><span>Dinheiro esperado na gaveta</span><strong id="cxfRodapeValor">R$ 0,00</strong></div>
       <p class="dica" id="cxfSalvo" style="text-align:center"></p>
       <button class="btn largo" id="cxfLimpar" style="margin-top:4px">🧹 Limpar tudo</button>
@@ -697,7 +692,8 @@ document.addEventListener("click", e => {
   const id = e.target && e.target.id;
   if (id === "cxaConfirmar") confirmarAbertura();
   if (id === "cxfBuscar") buscarCaixaAberto();
-  if (id === "cxfConfirmar") confirmarFechamento();
+  if (id === "cxfConfirmar") confirmarFechamento(false);
+  if (id === "cxfConfirmarWhats") confirmarFechamento(true);
   if (id === "cxfLimpar") limparFechamento();
   if (id === "cxfEditarRec") editarRecebimentos();
   if (id === "cxfEditarVoltar") voltarValoresPdv();

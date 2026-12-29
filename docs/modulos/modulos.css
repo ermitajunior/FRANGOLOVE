@@ -411,3 +411,14 @@ html[data-tema="escuro"] .gasto-linha.pendente { background: #2c2610; }
 .compara-pdv th:first-child, .compara-pdv td:first-child { text-align: left; }
 .compara-pdv th { font-weight: 600; color: var(--texto2, #555); font-size: 12px; }
 .compara-pdv tr.tot td { font-weight: 700; }
+.fech-status { text-align: center; border-radius: 14px; padding: 14px 12px; margin-bottom: 8px; }
+.fech-status p { margin: 6px 0; }
+.fech-status.ok { background: #E8F5E9; color: #1B5E20; }
+.fech-status.div { background: #FFF3E0; color: #BF360C; }
+.fech-status.lembrete { background: #E3F2FD; color: #0D47A1; }
+html[data-tema="escuro"] .fech-status.ok { background: #1b2a1c; color: #C8E6C9; }
+html[data-tema="escuro"] .fech-status.div { background: #3a2a12; color: #FFCC80; }
+html[data-tema="escuro"] .fech-status.lembrete { background: #12243a; color: #BBDEFB; }
+.fech-ico { font-size: 44px; line-height: 1.1; }
+.fech-status .linha-cx { display: flex; justify-content: space-between; gap: 10px; text-align: left; background: rgba(255,255,255,.65); border-radius: 8px; padding: 7px 10px; margin: 5px 0; }
+html[data-tema="escuro"] .fech-status .linha-cx { background: rgba(0,0,0,.25); }

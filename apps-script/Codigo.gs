@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 38; // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 39; // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -1197,7 +1197,10 @@ function caixaFechar(req) {
     return { id: x.aberto.id, gastos: gastos.map(g => ({ categoria: g.categoria, gasto: g.gasto, valor: g.valor, forma: g.forma, descricao: g.descricao })), abertura: x.aberto.abertura, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
       totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro,
-      recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, _pdv: pdv, _alterado: alterado };
+      recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, _pdv: pdv, _alterado: alterado,
+      // só diz ao funcionário SE bateu e onde (sem valores do PDV)
+      divergencias: (pdvEmOperacao_() && alterado ? [{ tipo: 'vendas', valor: moedaNum_(maquininha + dinheiro - pdv.total) }] : [])
+        .concat(usarLancados && Math.abs(valor - moedaNum_(x.aberto.valorAbertura + dinheiro - emDinheiro)) > 0.004 ? [{ tipo: 'gaveta', valor: moedaNum_(valor - (x.aberto.valorAbertura + dinheiro - emDinheiro)) }] : []) };
   });
 }
 
