@@ -106,7 +106,7 @@ const GRUPOS_ADMIN = [
   { nome: "Ponto", icone: "ponto", cor: "#E53935", telas: ["funcionarios", "registros", "horas", "escala", "exportar"] },
   { nome: "Tarefas", modulo: "rotinas", telas: ["afazercontrole"] },
   { nome: "Estoque", modulo: "estoque", telas: ["estoqueitens", "checklisthist"] },
-  { nome: "Vendas (PDV)", modulo: "vendas", telas: ["produtos"] },
+  { nome: "Vendas (PDV)", modulo: "vendas", telas: ["produtos", "vendasdia"] },
   { nome: "Caixa", modulo: "caixa", telas: ["caixapainel", "caixaadmin"] },
   { nome: "Equipamento p/ Manutenção", modulo: "manut", telas: ["manutequip", "manuthist"] },
 ];

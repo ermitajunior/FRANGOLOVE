@@ -24,9 +24,109 @@ async function confirmarAbertura() {
   } catch (e) { aviso(e.message); } finally { b.disabled = false; }
 }
 
+// ---------------------------------------------------------------- Lançar gasto (usado no PDV e no fechamento)
+// Painel próprio (não é modal) para a câmera poder abrir por cima.
+const MAX_FOTOS_GASTO = 5;
+const CATEGORIAS_GASTO = ["Compras mercado", "Compras polpas", "Compras limpeza", "Compras descartáveis", "Compras refrigerantes", "Taxa de motoboy"];
+const NOME_CAT_GASTO = { "Compras mercado": "Mercado", "Compras polpas": "Polpas", "Compras limpeza": "Limpeza", "Compras descartáveis": "Descartáveis",
+  "Compras refrigerantes": "Refrigerantes", "Taxa de motoboy": "Motoboy", "Outro": "Outro" };
+let lgEstado = null;
+function abrirLancarGasto(opts) {
+  lgEstado = { fid: opts.fid, pin: opts.pin, categoria: opts.categoria || "", forma: "", fotos: [], depois: opts.depois };
+  let p = $("gastoPainel");
+  if (!p) { p = document.createElement("div"); p.id = "gastoPainel"; p.className = "gasto-painel"; document.body.appendChild(p); }
+  p.innerHTML = '<div class="gasto-folha"><div class="gasto-folha-topo"><strong>🧾 Lançar gasto</strong><button class="btn-x" id="lgFechar" aria-label="Fechar">✕</button></div>' +
+    '<label>Categoria</label><div class="lg-cats" id="lgCats">' + CATEGORIAS_GASTO.concat(["Outro"]).map(c => '<button data-lg-cat="' + esc(c) + '">' + esc(NOME_CAT_GASTO[c]) + "</button>").join("") + "</div>" +
+    '<div class="campo"><label id="lgDescRot">Descrição (opcional)</label><input id="lgDesc" maxlength="200" placeholder="Ex.: gelo, gás, conserto"></div>' +
+    '<div class="campo"><label>Valor (R$)</label><input id="lgValor" inputmode="decimal" placeholder="0,00" style="font-size:22px;font-weight:700"></div>' +
+    '<label>Pago com</label><div class="afz-botoes forma-pag" id="lgForma"><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro da gaveta</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div>' +
+    '<label style="margin-top:10px;display:block">Comprovante (até ' + MAX_FOTOS_GASTO + ' fotos)</label>' +
+    '<div class="botoes-foto"><button class="btn" id="lgFoto">📷 Tirar foto</button><button class="btn" id="lgAnexo">📎 Anexar</button><span class="t2" id="lgCont">0/' + MAX_FOTOS_GASTO + '</span></div>' +
+    '<div class="fotos-gasto" id="lgFotos"></div>' +
+    '<p class="erro" id="lgErro" style="color:var(--vermelho);min-height:1em"></p>' +
+    '<button class="btn principal largo" id="lgSalvar">Salvar gasto</button>' +
+    '<p class="dica" style="text-align:center">Já entra no fechamento do caixa' + (opts.categoria ? "" : " e, se for em dinheiro, desconta da gaveta") + ".</p></div>";
+  p.classList.remove("oculto");
+  lgMarcarCat(lgEstado.categoria);
+  p.querySelectorAll("#lgForma .forma-btn").forEach(b => b.onclick = () => { lgEstado.forma = b.dataset.forma; marcarForma($("lgForma"), lgEstado.forma); });
+  lgDesenharFotos();
+}
+function lgMarcarCat(cat) {
+  lgEstado.categoria = cat;
+  document.querySelectorAll("#lgCats button").forEach(b => b.classList.toggle("ativo", b.dataset.lgCat === cat));
+  $("lgDescRot").textContent = cat === "Outro" ? "Descrição (obrigatória)" : "Descrição (opcional)";
+}
+function lgDesenharFotos() {
+  $("lgFotos").innerHTML = lgEstado.fotos.map((f, i) => '<div class="foto-mini"><img src="' + f + '" alt=""><button class="btn-x" data-lg-rem="' + i + '" title="Remover">✕</button></div>').join("");
+  $("lgCont").textContent = lgEstado.fotos.length + "/" + MAX_FOTOS_GASTO;
+  $("lgFoto").disabled = $("lgAnexo").disabled = lgEstado.fotos.length >= MAX_FOTOS_GASTO;
+}
+function fecharLancarGasto() { const p = $("gastoPainel"); if (p) p.classList.add("oculto"); lgEstado = null; }
+async function salvarLancarGasto() {
+  const e = lgEstado; if (!e) return;
+  const err = m => { $("lgErro").textContent = m; };
+  const v = lerMoeda($("lgValor").value), desc = $("lgDesc").value.trim();
+  if (!e.categoria) return err("Escolha a categoria");
+  if (e.categoria === "Outro" && !desc) return err("Descreva o outro gasto");
+  if (isNaN(v) || v <= 0) return err("Digite o valor do gasto");
+  if (!e.forma) return err("Marque se foi pago em dinheiro ou cartão");
+  if (!e.fotos.length && !(await confirmar("Salvar sem comprovante?", "Este gasto vai aparecer para o administrador como SEM COMPROVANTE.", "Salvar assim"))) return;
+  const b = $("lgSalvar"); b.disabled = true; b.textContent = e.fotos.length ? "Enviando fotos…" : "Salvando…";
+  try {
+    const r = await api("caixaGastoLancar", { funcionarioId: e.fid, pin: e.pin, categoria: e.categoria, valor: v, forma: e.forma, descricao: desc, fotos: e.fotos });
+    const depois = e.depois; fecharLancarGasto();
+    aviso("Gasto lançado: " + NOME_CAT_GASTO[r.gasto.categoria] + " " + moeda(r.gasto.valor) + " ✔");
+    if (depois) depois(r.gasto);
+  } catch (x) { err(x.message); b.disabled = false; b.textContent = "Salvar gasto"; }
+}
+function comprimirImagem(arquivo) {
+  return new Promise((ok, falha) => {
+    const url = URL.createObjectURL(arquivo), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); falha(new Error("Não consegui abrir a imagem " + arquivo.name)); };
+    img.src = url;
+  });
+}
+async function lgTirarFoto() {
+  if (!lgEstado || lgEstado.fotos.length >= MAX_FOTOS_GASTO) return;
+  const f = await tirarFotoTraseira();
+  if (f && lgEstado) { lgEstado.fotos.push(f); lgDesenharFotos(); }
+}
+function lgAnexar() {
+  if (!lgEstado) return;
+  const cabem = MAX_FOTOS_GASTO - lgEstado.fotos.length; if (cabem <= 0) return;
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.style.display = "none";
+  inp.onchange = async () => {
+    const arquivos = [...(inp.files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name)); inp.remove();
+    for (const a of arquivos.slice(0, cabem)) { try { if (lgEstado) lgEstado.fotos.push(await comprimirImagem(a)); } catch (x) { aviso(x.message); } }
+    if (arquivos.length > cabem) aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto");
+    if (lgEstado) lgDesenharFotos();
+  };
+  document.body.appendChild(inp); inp.click();
+}
+document.addEventListener("click", e => {
+  const t = e.target; if (!t || !t.closest || !t.closest("#gastoPainel")) return;
+  if (t.id === "lgFechar") fecharLancarGasto();
+  else if (t.id === "lgSalvar") salvarLancarGasto();
+  else if (t.id === "lgFoto") lgTirarFoto();
+  else if (t.id === "lgAnexo") lgAnexar();
+  else if (t.dataset.lgCat) lgMarcarCat(t.dataset.lgCat);
+  else if (t.dataset.lgRem !== undefined) { lgEstado.fotos.splice(Number(t.dataset.lgRem), 1); lgDesenharFotos(); }
+});
+function marcarForma(bloco, forma) {
+  bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", !!forma && x.dataset.forma === forma));
+}
+
 // ---------------------------------------------------------------- Rascunho do fechamento
-// Tudo que o funcionário preenche (textos, valores, botões e fotos) fica salvo neste aparelho,
-// separado por caixa aberto. Só é apagado pelo botão "Limpar" ou quando o caixa é fechado.
+// Os gastos já ficam gravados na planilha ao serem lançados; aqui guardamos neste aparelho
+// o resto (não gastei, valores, justificativas) até fechar o caixa ou tocar em "Limpar".
 const RASCUNHO_DB = "frangolove_rascunhos", RASCUNHO_STORE = "caixa";
 function cxBancoRascunho() {
   return new Promise((ok, falha) => {
@@ -46,7 +146,6 @@ async function cxRascunhoOp(modo, fn) {
       tx.oncomplete = () => { db.close(); ok(res); }; tx.onerror = () => { db.close(); falha(tx.error); };
     });
   } catch (e) {
-    // sem IndexedDB: guarda no localStorage (fotos podem não caber)
     const k = "rascunho_caixa", todos = JSON.parse(localStorage.getItem(k) || "{}");
     const st = { get: id => ({ result: todos[id] }), put: (v, id) => { todos[id] = v; }, delete: id => { delete todos[id]; }, getAll: () => ({ result: Object.values(todos) }) };
     const r = fn(st); try { localStorage.setItem(k, JSON.stringify(todos)); } catch (x) { /* cheio */ }
@@ -60,19 +159,16 @@ let cxfRestaurando = false, cxfTimerRascunho = null, cxfRecuperado = false;
 function cxDadosRascunho() {
   return {
     caixaId: cxfAberto.caixa.id, fid: cxfAberto.fid, funcionario: cxfAberto.funcionario, abertura: cxfAberto.caixa.abertura, salvoEm: Date.now(),
-    gastos: JSON.parse(JSON.stringify(cxfGastos)), fotos: Object.assign({}, cxfFotos),
-    outroDesc: $("cxfOutroDesc").value, outroValor: $("cxfOutroValor").value, outroForma: cxfOutroForma,
+    naoGasto: Object.keys(cxfNao).filter(c => cxfNao[c]),
     pix: $("cxfPix").value, debito: $("cxfDebito").value, credito: $("cxfCredito").value, justRec: $("cxfJustRec").value, recEditado: cxfRecEditado, dinheiro: $("cxfDinheiro").value, valor: $("cxfValor").value, obs: $("cxfObs").value,
-    etapa: cxfEtapa,
   };
 }
 function cxSalvarRascunhoJa() {
   clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
   if (!cxfAberto || cxfRestaurando) return;
   const d = cxDadosRascunho();
-  const vazio = !Object.keys(d.fotos).some(c => (d.fotos[c] || []).length) && CATEGORIAS_GASTO.every(c => !d.gastos[c] || d.gastos[c].gasto === null) &&
-    ![d.outroDesc, d.outroValor, d.outroForma, d.maquininha, d.dinheiro, d.valor, d.obs].some(x => String(x || "").trim());
-  if (vazio) return cxApagarRascunho(d.caixaId).catch(() => {});   // nada preenchido: não guarda
+  const vazio = !d.naoGasto.length && ![d.dinheiro, d.pix, d.debito, d.credito, d.valor, d.obs, d.justRec].some(x => String(x || "").trim());
+  if (vazio) return cxApagarRascunho(d.caixaId).catch(() => {});
   return cxRascunhoOp("readwrite", st => st.put(d, String(d.caixaId))).then(() => {
     const el = $("cxfSalvo"); if (el) el.textContent = (cxfRecuperado ? "📝 Preenchimento recuperado • " : "") + "💾 Salvo neste aparelho às " + fmtHoraCurta(d.salvoEm);
   }).catch(() => {});
@@ -81,53 +177,28 @@ function cxSalvarRascunho() {
   if (!cxfAberto || cxfRestaurando) return;
   clearTimeout(cxfTimerRascunho); cxfTimerRascunho = setTimeout(cxSalvarRascunhoJa, 400);
 }
-function marcarForma(bloco, forma) {
-  bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", !!forma && x.dataset.forma === forma));
-}
-const MAX_FOTOS_GASTO = 5;
-const fotosDe = cat => { const f = cxfFotos[cat]; return Array.isArray(f) ? f : (f ? [f] : []); };
-function mostrarFotoGasto(cat) {
-  const lista = fotosDe(cat);
-  const prev = document.querySelector('[data-previa="' + cat + '"]');
-  if (prev) prev.innerHTML = lista.length ? '<div class="fotos-gasto">' + lista.map((f, i) =>
-    '<div class="foto-mini"><img src="' + f + '" alt=""><button class="btn-x" data-remover-foto="' + esc(cat) + '" data-idx="' + i + '" title="Remover">✕</button></div>').join("") + "</div>" : "";
-  const cont = document.querySelector('[data-contador="' + cat + '"]');
-  if (cont) cont.textContent = lista.length + "/" + MAX_FOTOS_GASTO + " foto(s)";
-  document.querySelectorAll('[data-foto="' + cat + '"],[data-anexo="' + cat + '"]').forEach(b => { b.disabled = lista.length >= MAX_FOTOS_GASTO; });
-}
 function cxAplicarRascunho(r) {
   cxfRestaurando = true;
   try {
-    CATEGORIAS_GASTO.forEach(cat => {
-      const g = r.gastos && r.gastos[cat]; if (!g) return;
-      cxfGastos[cat] = { gasto: g.gasto, valor: g.valor || "", forma: g.forma || "" };
-      const d = document.querySelector('[data-cat="' + cat + '"]');
-      d.querySelector('[data-g="1"]').classList.toggle("ativo", g.gasto === true);
-      d.querySelector('[data-g="0"]').classList.toggle("ativo", g.gasto === false);
-      d.querySelector(".gasto-detalhe").classList.toggle("oculto", g.gasto !== true);
-      d.querySelector(".gasto-valor").value = g.valor || "";
-      marcarForma(d, g.forma);
-    });
-    cxfFotos = {};
-    Object.keys(r.fotos || {}).forEach(cat => { const f = r.fotos[cat]; cxfFotos[cat] = Array.isArray(f) ? f : (f ? [f] : []); });
-    Object.keys(cxfFotos).forEach(cat => mostrarFotoGasto(cat));
-    $("cxfOutroDesc").value = r.outroDesc || ""; $("cxfOutroValor").value = r.outroValor || "";
-    cxfOutroForma = r.outroForma || ""; marcarForma($("cxfOutroForma"), cxfOutroForma);
+    cxfNao = {}; (r.naoGasto || []).forEach(c => { cxfNao[c] = true; });
+    if (r.gastos) CATEGORIAS_GASTO.forEach(c => { if (r.gastos[c] && r.gastos[c].gasto === false) cxfNao[c] = true; });   // rascunho antigo
     $("cxfPix").value = r.pix || ""; $("cxfDebito").value = r.debito || ""; $("cxfCredito").value = r.credito || ""; $("cxfDinheiro").value = r.dinheiro || "";
     $("cxfJustRec").value = r.justRec || ""; cxfRecEditado = !!r.recEditado;
     $("cxfValor").value = r.valor || ""; $("cxfObs").value = r.obs || "";
   } finally { cxfRestaurando = false; }
   cxfRecuperado = true;
-  irEtapa(Number(r.etapa) || 1, false);
   $("cxfSalvo").textContent = "📝 Preenchimento recuperado (salvo às " + fmtHoraCurta(r.salvoEm) + " de " + fmtData(r.salvoEm) + ")";
 }
 async function limparFechamento() {
   if (!cxfAberto) return;
-  if (!(await confirmar("Limpar o fechamento?", "Todos os valores, textos e fotos preenchidos serão apagados deste aparelho.", "🧹 Limpar", true))) return;
+  if (!(await confirmar("Limpar o fechamento?", "Os valores e marcações preenchidos serão apagados deste aparelho. Os gastos já lançados continuam (para tirar um, use a lixeira ao lado dele).", "🧹 Limpar", true))) return;
   clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
   cxfRestaurando = true;
-  try { montarGastos(); mostrarPdvNoFechamento(); atualizarRecebimentos(); $("cxfValor").value = ""; $("cxfObs").value = ""; verificarDiferenca(); atualizarResumoCaixa(); irEtapa(1, false); }
-  finally { cxfRestaurando = false; }
+  try {
+    cxfNao = {}; cxfRecEditado = false;
+    ["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfJustRec", "cxfValor", "cxfObs"].forEach(id => { $(id).value = ""; });
+    desenharGastosFechamento(); mostrarPdvNoFechamento(); atualizarRecebimentos(); verificarDiferenca(); atualizarResumoCaixa();
+  } finally { cxfRestaurando = false; }
   await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
   cxfRecuperado = false; $("cxfSalvo").textContent = "Formulário limpo.";
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -146,120 +217,42 @@ async function avisoRascunhos() {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && cxfTimerRascunho) cxSalvarRascunhoJa(); });
 window.addEventListener("pagehide", () => { if (cxfTimerRascunho) cxSalvarRascunhoJa(); });
 
-// ---------------------------------------------------------------- Fechamento
-const CATEGORIAS_GASTO = ["Compras mercado", "Compras polpas", "Compras limpeza", "Compras descartáveis", "Compras refrigerantes", "Taxa de motoboy"];
-let cxfAberto = null, cxfGastos = {}, cxfFotos = {}, cxfOutroForma = "";
-
-/** Liga os botões Dinheiro / Cartão de um bloco. */
-function ligarFormaPagamento(bloco, aoEscolher) {
-  bloco.querySelectorAll(".forma-btn").forEach(b => b.onclick = () => {
-    bloco.querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b));
-    aoEscolher(b.dataset.forma);
-    atualizarResumoCaixa();
-  });
+// ---------------------------------------------------------------- Fechamento (uma tela: gastos → recebimentos → gaveta)
+let cxfAberto = null, cxfLancados = [], cxfNao = {};
+const linksFotos = (txt, rot) => String(txt || "").split(/\s+/).filter(Boolean);
+function desenharGastosFechamento() {
+  const div = $("cxfGastos"); if (!div || !cxfAberto) return;
+  const linhaLanc = g => '<div class="lanc-linha"><div class="lanc-info"><span><strong>' + moeda(g.valor) + "</strong> " +
+      '<span class="chip-mini">' + (g.forma === "Cartão" ? "💳 Cartão" : "💵 Dinheiro") + "</span>" + (g.descricao ? " " + esc(g.descricao) : "") + "</span>" +
+      '<span class="t2" style="font-size:12px">' + (linksFotos(g.comprovante).length ? linksFotos(g.comprovante).map((u, i) => '<a href="' + esc(u) + '" target="_blank" rel="noopener">📷 foto ' + (i + 1) + "</a>").join(" ")
+        : '<span style="color:var(--vermelho)">sem comprovante</span>') + " • " + esc(String(g.data || "").slice(-5)) + "</span></div>" +
+      '<button class="btn-x" data-lanc-excluir="' + g.id + '" title="Excluir este gasto" aria-label="Excluir gasto">🗑</button></div>';
+  div.innerHTML = CATEGORIAS_GASTO.concat(["Outro"]).map(cat => {
+    const lanc = cxfLancados.filter(g => g.categoria === cat), nao = !!cxfNao[cat], outro = cat === "Outro";
+    const estado = lanc.length ? '<span class="ok-cat">✔ ' + moeda(lanc.reduce((s, g) => s + g.valor, 0)) + "</span>"
+      : nao ? '<span class="t2">não gastei</span>' : outro ? '<span class="t2">opcional</span>' : '<span class="falta-cat">falta responder</span>';
+    return '<div class="gasto-linha' + (!lanc.length && !nao && !outro ? " pendente" : "") + '" data-cat="' + esc(cat) + '">' +
+      '<div class="gasto-topo"><strong>' + esc(outro ? "Outro gasto" : cat) + "</strong>" + estado + "</div>" +
+      lanc.map(linhaLanc).join("") +
+      '<div class="afz-botoes" style="margin-top:6px"><button class="btn" data-lanc-novo="' + esc(cat) + '">+ ' + (lanc.length ? "Outro em " + esc(NOME_CAT_GASTO[cat]) : "Lançar gasto") + "</button>" +
+      (!lanc.length && !outro ? '<button class="afz-sim gasto-btn' + (nao ? " ativo" : "") + '" data-nao-gasto="' + esc(cat) + '">Não gastei</button>' : "") + "</div></div>";
+  }).join("");
 }
-
-function montarGastos() {
-  cxfGastos = {}; cxfFotos = {};
-  const div = $("cxfGastos"); div.innerHTML = "";
-  CATEGORIAS_GASTO.forEach(cat => {
-    cxfGastos[cat] = { gasto: null, valor: "", forma: "" };
-    const d = document.createElement("div"); d.className = "gasto-linha"; d.dataset.cat = cat;
-    d.innerHTML = '<div class="gasto-topo"><strong>' + esc(cat) + '</strong><div class="afz-botoes"><button class="afz-nao gasto-btn" data-g="1">💸 Gasto</button>' +
-      '<button class="afz-sim gasto-btn" data-g="0">Não gasto</button></div></div>' +
-      '<div class="gasto-detalhe oculto">' + '<div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div>' +
-      '<div class="linha" style="margin-top:8px"><div><input class="gasto-valor" inputmode="decimal" placeholder="Valor gasto R$"></div>' +
-      "</div>" + botoesFotos(cat) + '<div class="gasto-foto" data-previa="' + esc(cat) + '"></div></div>';
-    d.querySelectorAll(".gasto-btn").forEach(b => b.onclick = () => {
-      const gasto = b.dataset.g === "1";
-      cxfGastos[cat].gasto = gasto;
-      d.querySelector('[data-g="1"]').classList.toggle("ativo", gasto);
-      d.querySelector('[data-g="0"]').classList.toggle("ativo", !gasto);
-      d.querySelector(".gasto-detalhe").classList.toggle("oculto", !gasto);
-      if (gasto) d.querySelector(".gasto-valor").focus();
-      atualizarResumoCaixa();
-    });
-    d.querySelector(".gasto-valor").addEventListener("input", e => { cxfGastos[cat].valor = e.target.value; atualizarResumoCaixa(); });
-    ligarFormaPagamento(d, f => { cxfGastos[cat].forma = f; });
-    div.appendChild(d);
-  });
-  ["cxfOutroDesc", "cxfOutroValor", "cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfJustRec"].forEach(id => { $(id).value = ""; });
-  cxfRecEditado = false;
-  cxfOutroForma = "";
-  $("cxfOutroForma").querySelectorAll(".forma-btn").forEach(b => b.classList.remove("ativo"));
-  ligarFormaPagamento($("cxfOutroForma"), f => { cxfOutroForma = f; });
-  document.querySelectorAll('[data-previa]').forEach(p => { p.innerHTML = ""; });
-  $("cxfOutroFotos").innerHTML = botoesFotos("Outro");
-  CATEGORIAS_GASTO.concat(["Outro"]).forEach(cat => mostrarFotoGasto(cat));
-}
-function botoesFotos(cat) {
-  return '<div class="botoes-foto"><button class="btn" data-foto="' + esc(cat) + '">📷 Tirar foto</button>' +
-    '<button class="btn" data-anexo="' + esc(cat) + '">📎 Anexar</button><span class="t2" data-contador="' + esc(cat) + '">0/' + MAX_FOTOS_GASTO + " foto(s)</span></div>";
-}
-function adicionarFotos(cat, novas) {
-  const lista = fotosDe(cat).slice();
-  const cabem = MAX_FOTOS_GASTO - lista.length;
-  if (novas.length > cabem) aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto: " + (cabem > 0 ? "só " + cabem + " foram adicionadas" : "nenhuma foi adicionada"));
-  cxfFotos[cat] = lista.concat(novas.slice(0, Math.max(cabem, 0)));
-  mostrarFotoGasto(cat);
-  cxSalvarRascunhoJa();
-}
-async function fotoComprovante(cat) {
-  if (fotosDe(cat).length >= MAX_FOTOS_GASTO) { aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto"); return; }
-  const f = await tirarFotoTraseira();
-  if (f) adicionarFotos(cat, [f]);
-}
-/** Reduz a foto escolhida na galeria (até 1280 px, JPEG) para não pesar no envio. */
-function comprimirImagem(arquivo) {
-  return new Promise((ok, falha) => {
-    const url = URL.createObjectURL(arquivo), img = new Image();
-    img.onload = () => {
-      const esc = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.naturalWidth * esc); c.height = Math.round(img.naturalHeight * esc);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.75));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); falha(new Error("Não consegui abrir a imagem " + arquivo.name)); };
-    img.src = url;
-  });
-}
-function anexarComprovante(cat) {
-  const cabem = MAX_FOTOS_GASTO - fotosDe(cat).length;
-  if (cabem <= 0) { aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto"); return; }
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.style.display = "none";
-  inp.onchange = async () => {
-    const arquivos = [...(inp.files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
-    inp.remove();
-    if (!arquivos.length) return;
-    aviso("Preparando " + Math.min(arquivos.length, cabem) + " foto(s)…");
-    const novas = [];
-    for (const a of arquivos.slice(0, cabem)) { try { novas.push(await comprimirImagem(a)); } catch (e) { aviso(e.message); } }
-    if (arquivos.length > cabem) aviso("Limite de " + MAX_FOTOS_GASTO + " fotos por gasto: só " + cabem + " foram adicionadas");
-    if (novas.length) { cxfFotos[cat] = fotosDe(cat).concat(novas); mostrarFotoGasto(cat); cxSalvarRascunhoJa(); }
-  };
-  document.body.appendChild(inp); inp.click();
-}
-function totalGastosDigitados(forma) {
-  let t = 0;
-  CATEGORIAS_GASTO.forEach(cat => { const g = cxfGastos[cat]; if (g && g.gasto && (!forma || g.forma === forma)) { const v = lerMoeda(g.valor); if (!isNaN(v)) t += v; } });
-  const vo = lerMoeda($("cxfOutroValor").value); if (!isNaN(vo) && (!forma || cxfOutroForma === forma)) t += vo;
-  return t;
-}
+function totalLancados(forma) { return cxfLancados.filter(g => !forma || g.forma === forma).reduce((s, g) => s + g.valor, 0); }
 function atualizarResumoCaixa() {
   if (!cxfAberto) return;
-  const gastos = totalGastosDigitados();
+  const gastos = totalLancados(), gDin = totalLancados("Dinheiro"), gCar = totalLancados("Cartão");
   const maq = maquininhaDigitada(), din = lerMoeda($("cxfDinheiro").value);
   const vendas = (isNaN(maq) ? 0 : maq) + (isNaN(din) ? 0 : din);
-  const gDin = totalGastosDigitados("Dinheiro"), gCar = totalGastosDigitados("Cartão");
   const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gDin;
-  $("cxfResumo").innerHTML = '<div class="linha-cx"><span>Total de gastos</span><strong class="dif-neg">' + moeda(gastos) + "</strong></div>" +
-    '<div class="linha-cx t2" style="font-size:13px"><span>• pagos em dinheiro</span><span>' + moeda(gDin) + "</span></div>" +
-    '<div class="linha-cx t2" style="font-size:13px"><span>• pagos no cartão</span><span>' + moeda(gCar) + "</span></div>" +
-    '<div class="linha-cx"><span>Total de vendas</span><strong class="dif-pos">' + moeda(vendas) + "</strong></div>" +
-    '<div class="linha-cx"><span>Dinheiro esperado no caixa<br><small class="t2">abertura + vendas em dinheiro − gastos em dinheiro</small></span><strong>' + moeda(esperado) + "</strong></div>";
+  cxfAberto.esperado = esperado;
+  $("cxfResumo").innerHTML = '<div class="linha-cx"><span>Troco inicial</span><strong>' + moeda(cxfAberto.caixa.valorAbertura) + "</strong></div>" +
+    '<div class="linha-cx"><span>+ Vendas em dinheiro</span><strong class="dif-pos">' + moeda(isNaN(din) ? 0 : din) + "</strong></div>" +
+    '<div class="linha-cx"><span>− Gastos pagos em dinheiro</span><strong class="dif-neg">' + moeda(gDin) + "</strong></div>" +
+    '<div class="linha-cx" style="border-top:1px dashed var(--borda);padding-top:4px"><span><strong>Dinheiro esperado na gaveta</strong></span><strong>' + moeda(esperado) + "</strong></div>" +
+    '<div class="linha-cx t2" style="font-size:13px"><span>Total de vendas ' + moeda(vendas) + " • gastos " + moeda(gastos) + " (cartão " + moeda(gCar) + ")</span></div>";
   if ($("cxfRodapeValor")) $("cxfRodapeValor").textContent = moeda(esperado);
+  verificarDiferenca();
   cxSalvarRascunho();
 }
 async function abrirCaixaFechamento() {
@@ -279,34 +272,50 @@ async function buscarCaixaAberto(automatico) {
     const r = await api("caixaAberto", { funcionarioId: fid, pin: pin });
     if (!r.caixa && automatico === true) {
       const el = $("cxfPendente"); el.classList.remove("oculto");
-      el.innerHTML = "Você não tem caixa aberto agora. Para abrir, vá em <strong>Caixa → Abertura de Caixa</strong>.";
+      el.innerHTML = "Você não tem caixa aberto agora. Para abrir, vá em <strong>Caixa → Abertura de Caixa</strong> ou na <strong>Nova venda</strong>.";
       return;
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
     cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null, operacao: !!r.pdvOperacao };
-    $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong><br>Aberto em " + esc(r.caixa.abertura) +
-      '<br>Valor de abertura: <span class="valor-grande" style="font-size:22px">' + moeda(r.caixa.valorAbertura) + "</span>" +
+    cxfLancados = r.gastosLancados || []; cxfNao = {}; cxfRecEditado = false;
+    $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong> • aberto em " + esc(r.caixa.abertura) +
+      '<br>Troco inicial: <strong>' + moeda(r.caixa.valorAbertura) + "</strong>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
     $("cxfPasso1").classList.add("oculto"); $("cxfPasso2").classList.remove("oculto");
-    $("cxfValor").value = ""; $("cxfObs").value = ""; $("cxfSalvo").textContent = ""; cxfRecuperado = false;
-    montarGastos();
-    cxfRestaurando = true; try { irEtapa(1, false); } finally { cxfRestaurando = false; }
+    ["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfJustRec", "cxfValor", "cxfObs"].forEach(id => { $(id).value = ""; });
+    $("cxfSalvo").textContent = ""; cxfRecuperado = false;
     let rasc = null;
     try { rasc = await cxLerRascunho(r.caixa.id); } catch (e) { /* nada */ }
     if (rasc) cxAplicarRascunho(rasc);
+    desenharGastosFechamento();
     mostrarPdvNoFechamento();
     atualizarRecebimentos();
-    verificarDiferenca();
     atualizarResumoCaixa();
   } catch (e) { aviso(e.message); }
 }
+async function recarregarLancados() {
+  if (!cxfAberto) return;
+  try { const r = await api("caixaAberto", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin }); cxfLancados = r.gastosLancados || []; if (r.pdv) cxfAberto.pdv = r.pdv; }
+  catch (e) { aviso(e.message); }
+  desenharGastosFechamento(); mostrarPdvNoFechamento(); atualizarRecebimentos(); atualizarResumoCaixa();
+}
+async function excluirLancado(id) {
+  const g = cxfLancados.find(x => x.id === id); if (!g) return;
+  if (!(await confirmar("Excluir este gasto?", NOME_CAT_GASTO[g.categoria] + " — " + moeda(g.valor) + ". Fica registrado no Histórico.", "🗑 Excluir", true))) return;
+  try { await api("caixaGastoExcluir", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, id: id }); aviso("Gasto excluído"); }
+  catch (e) { aviso(e.message); }
+  recarregarLancados();
+}
 function verificarDiferenca() {
   if (!cxfAberto) return;
-  const v = lerMoeda($("cxfValor").value);
-  const menor = !isNaN(v) && v < cxfAberto.caixa.valorAbertura;
+  const v = lerMoeda($("cxfValor").value), esp = cxfAberto.esperado;
+  const menor = !isNaN(v) && esp !== undefined && v < esp - 0.004;
+  const difEsp = !isNaN(v) && esp !== undefined ? v - esp : null;
+  $("cxfConfere").innerHTML = difEsp === null ? "" : Math.abs(difEsp) < 0.005 ? '<span class="ok-cat">✔ Bateu com o esperado</span>'
+    : '<span class="falta-cat">' + (difEsp > 0 ? "Sobrando " : "Faltando ") + moeda(Math.abs(difEsp)) + " em relação ao esperado</span>";
   $("cxfAlerta").classList.toggle("oculto", !menor);
-  if (menor) $("cxfAlerta").textContent = "⚠ Valor " + moeda(cxfAberto.caixa.valorAbertura - v) + " menor que a abertura. A justificativa é obrigatória.";
-  $("cxfObsRotulo").textContent = menor ? "Justificativa (obrigatória) — por que o valor é menor que a abertura?" : "Observação (opcional)";
+  if (menor) $("cxfAlerta").textContent = "⚠ Faltando " + moeda(esp - v) + " na gaveta. A justificativa é obrigatória.";
+  $("cxfObsRotulo").textContent = menor ? "Justificativa (obrigatória) — por que está faltando dinheiro?" : "Observação (opcional)";
   $("cxfObs").style.borderColor = menor ? "var(--vermelho)" : "";
 }
 /** Recebimentos: em operação vêm das vendas do PDV deste caixa (travados); alterar exige justificativa. */
@@ -315,37 +324,18 @@ const CAMPOS_REC = [["cxfDinheiro", "dinheiro"], ["cxfPix", "pix"], ["cxfDebito"
 const fmtCampo = v => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
 function pdvDoCaixa() { const t = cxfAberto && cxfAberto.pdv; return t || { qtd: 0, total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0 }; }
 function maquininhaDigitada() { return ["cxfPix", "cxfDebito", "cxfCredito"].reduce((s, id) => { const v = lerMoeda($(id).value); return s + (isNaN(v) ? 0 : v); }, 0); }
-function recebimentosAlterados() {
-  if (!cxfAberto || !cxfAberto.operacao) return false;
-  const t = pdvDoCaixa();
-  return CAMPOS_REC.some(([id, k]) => { const v = lerMoeda($(id).value); return Math.abs((isNaN(v) ? 0 : v) - t[k]) > 0.009; });
-}
+function recebimentosAlterados() { return false; }   // o funcionário informa as vendas; só o administrador compara com o PDV
 function mostrarPdvNoFechamento() {
-  const el = $("cxfPdv"), op = cxfAberto && cxfAberto.operacao, t = pdvDoCaixa();
+  const el = $("cxfPdv");
   el.classList.remove("oculto");
-  if (!op) {
-    el.innerHTML = "🧪 A Nova venda está em <strong>modo teste</strong>: digite os valores conferidos na maquininha e no dinheiro.";
-    CAMPOS_REC.forEach(([id]) => { $(id).readOnly = false; $(id + "Pdv").textContent = ""; });
-    $("cxfEditarRec").classList.add("oculto"); $("cxfEditarVoltar").classList.add("oculto"); $("cxfJustRecBox").classList.add("oculto");
-    return;
-  }
-  el.innerHTML = "🧾 <strong>Vendas do PDV neste caixa:</strong> " + t.qtd + " pedido(s) — " + moeda(t.total) +
-    '<br><small>Os valores abaixo vieram das vendas. Confira com a maquininha e a gaveta.</small>' +
+  el.innerHTML = "Digite <strong>quanto foi vendido</strong> em cada forma de pagamento. Confira na maquininha (relatório do dia) e no dinheiro recebido." +
     (typeof pdvFila === "function" && pdvFila().length ? '<br><strong style="color:var(--vermelho)">⚠ Há ' + pdvFila().length + " venda(s) guardada(s) neste aparelho sem internet — conecte para enviar antes de fechar.</strong>" : "");
-  if (!cxfRecEditado) CAMPOS_REC.forEach(([id, k]) => { $(id).value = fmtCampo(t[k]); });
-  CAMPOS_REC.forEach(([id, k]) => { $(id).readOnly = !cxfRecEditado; $(id + "Pdv").textContent = "PDV: " + moeda(t[k]); });
-  $("cxfEditarRec").classList.toggle("oculto", cxfRecEditado);
-  $("cxfEditarVoltar").classList.toggle("oculto", !cxfRecEditado);
+  CAMPOS_REC.forEach(([id]) => { $(id).readOnly = false; $(id + "Pdv").textContent = ""; });
+  $("cxfEditarRec").classList.add("oculto"); $("cxfEditarVoltar").classList.add("oculto"); $("cxfJustRecBox").classList.add("oculto");
 }
 function atualizarRecebimentos() {
   if (!cxfAberto) return;
-  const op = cxfAberto.operacao, t = pdvDoCaixa(), alt = recebimentosAlterados();
-  CAMPOS_REC.forEach(([id, k]) => {
-    const v = lerMoeda($(id).value), mudou = op && Math.abs((isNaN(v) ? 0 : v) - t[k]) > 0.009;
-    $(id + "Pdv").classList.toggle("mudou", mudou);
-    if (op) $(id + "Pdv").textContent = "PDV: " + moeda(t[k]) + (mudou ? " • alterado" : "");
-  });
-  $("cxfJustRecBox").classList.toggle("oculto", !alt);
+  $("cxfJustRecBox").classList.add("oculto");
   $("cxfMaqTotal").textContent = moeda(maquininhaDigitada());
 }
 function editarRecebimentos() {
@@ -359,89 +349,90 @@ function voltarValoresPdv() {
   cxfRecEditado = false; $("cxfJustRec").value = ""; $("cxfEditarVoltar").classList.add("oculto");
   mostrarPdvNoFechamento(); atualizarRecebimentos(); atualizarResumoCaixa();
 }
-
-// ---------------------------------------------------------------- Etapas do fechamento
-let cxfEtapa = 1;
-function irEtapa(n, rolar) {
-  cxfEtapa = n;
-  document.querySelectorAll("#cxfPasso2 [data-etapa]").forEach(d => d.classList.toggle("oculto", Number(d.dataset.etapa) !== n));
-  document.querySelectorAll("#cxfEtapas button").forEach(b => {
-    const k = Number(b.dataset.etapaIr);
-    b.classList.toggle("ativa", k === n); b.classList.toggle("feita", k < n);
-  });
-  if (rolar !== false) $("cxfEtapas").scrollIntoView({ behavior: "smooth", block: "start" });
-  cxSalvarRascunho();
-}
-/** Confere os gastos; se faltar algo, volta para a etapa 1 e mostra onde. */
-function coletarGastosTela() {
-  const falha = (msg, el) => { irEtapa(1, false); aviso(msg); if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "center" }), 50); return null; };
-  const gastos = [];
+function irPara_(el, msg) { aviso(msg); if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "center" }), 50); return null; }
+function gastosRespondidos() {
   for (const cat of CATEGORIAS_GASTO) {
-    const g = cxfGastos[cat], linha = document.querySelector('[data-cat="' + cat + '"]');
-    if (g.gasto === null) return falha('Marque "Gasto" ou "Não gasto" em: ' + cat, linha);
-    if (g.gasto) {
-      const v = lerMoeda(g.valor);
-      if (!g.forma) return falha("Marque se foi pago em DINHEIRO ou CARTÃO em: " + cat, linha);
-      if (isNaN(v) || v <= 0) return falha("Digite o valor gasto em: " + cat, linha);
-      gastos.push({ categoria: cat, gasto: true, valor: v, forma: g.forma, fotos: fotosDe(cat) });
-    } else gastos.push({ categoria: cat, gasto: false });
+    if (!cxfLancados.some(g => g.categoria === cat) && !cxfNao[cat]) return irPara_(document.querySelector('[data-cat="' + cat + '"]'), 'Lance o gasto ou marque "Não gastei" em: ' + cat);
   }
-  const od = $("cxfOutroDesc").value.trim(), ov = lerMoeda($("cxfOutroValor").value);
-  if (od || $("cxfOutroValor").value.trim() || fotosDe("Outro").length) {
-    if (!od) return falha("Descreva o outro gasto", $("cxfOutroDesc"));
-    if (isNaN(ov) || ov <= 0) return falha("Digite o valor do outro gasto", $("cxfOutroValor"));
-    if (!cxfOutroForma) return falha("Marque se o outro gasto foi pago em DINHEIRO ou CARTÃO", $("cxfOutroForma"));
-    gastos.push({ categoria: "Outro", gasto: true, valor: ov, descricao: od, forma: cxfOutroForma, fotos: fotosDe("Outro") });
-  }
-  return gastos;
+  return CATEGORIAS_GASTO.filter(c => cxfNao[c] && !cxfLancados.some(g => g.categoria === c));
 }
 function recebimentosOk() {
   const nomes = { cxfDinheiro: "dinheiro", cxfPix: "Pix", cxfDebito: "débito", cxfCredito: "crédito" }, val = {};
   for (const [id] of CAMPOS_REC) {
     const txt = $(id).value.trim(), v = txt === "" ? 0 : lerMoeda(txt);
-    if (isNaN(v) || v < 0) { irEtapa(2, false); aviso("Valor inválido em " + nomes[id]); $(id).focus(); return null; }
+    if (isNaN(v) || v < 0) return irPara_($(id), "Valor inválido em " + nomes[id]);
     val[id] = v;
   }
   const just = $("cxfJustRec").value.trim();
-  if (recebimentosAlterados() && just.length < 5) { irEtapa(2, false); aviso("Você alterou os valores do PDV: escreva a justificativa"); $("cxfJustRec").focus(); return null; }
+  if (recebimentosAlterados() && just.length < 5) return irPara_($("cxfJustRec"), "Você alterou os valores do PDV: escreva a justificativa");
   return { din: val.cxfDinheiro, pix: val.cxfPix, deb: val.cxfDebito, cred: val.cxfCredito, maq: Math.round((val.cxfPix + val.cxfDebito + val.cxfCredito) * 100) / 100, just: recebimentosAlterados() ? just : "" };
 }
-function proximaEtapa(n) {
-  if (n >= 2 && !coletarGastosTela()) return;
-  if (n >= 3 && !recebimentosOk()) return;
-  irEtapa(n);
-}
-
 async function confirmarFechamento() {
   if (!cxfAberto) return;
-  const gastos = coletarGastosTela();
-  if (!gastos) return;
-  const rec = recebimentosOk();
-  if (!rec) return;
-  const maq = rec.maq, din = rec.din;
+  const naoGasto = gastosRespondidos(); if (!naoGasto) return;
+  const rec = recebimentosOk(); if (!rec) return;
   const v = lerMoeda($("cxfValor").value), obs = $("cxfObs").value.trim();
-  if (isNaN(v) || v < 0) { aviso("Digite o valor de fechamento"); return; }
-  if (v < cxfAberto.caixa.valorAbertura && obs.length < 5) { aviso("Escreva a justificativa (mínimo 5 letras)"); $("cxfObs").focus(); return; }
+  if (isNaN(v) || v < 0) return irPara_($("cxfValor"), "Conte o dinheiro da gaveta e digite o valor");
+  if (cxfAberto.esperado !== undefined && v < cxfAberto.esperado - 0.004 && obs.length < 5) return irPara_($("cxfObs"), "Está faltando dinheiro: escreva a justificativa (mínimo 5 letras)");
   const b = $("cxfConfirmar"); b.disabled = true;
   try {
     b.textContent = "Enviando…";
-    const r = await api("caixaFechar", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, valor: v, obs: obs,
-      gastos: gastos, vendasMaquininha: maq, vendasDinheiro: din, recebidoPix: rec.pix, recebidoDebito: rec.deb, recebidoCredito: rec.cred, justificativaRecebimentos: rec.just });
+    const r = await api("caixaFechar", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, valor: v, obs: obs, usarLancados: true, naoGasto: naoGasto,
+      vendasMaquininha: rec.maq, vendasDinheiro: rec.din, recebidoPix: rec.pix, recebidoDebito: rec.deb, recebidoCredito: rec.cred, justificativaRecebimentos: rec.just });
     if (typeof caixaPdvMudou === "function") caixaPdvMudou();
     clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
     await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
-    const cls = r.diferenca < 0 ? "dif-neg" : "dif-pos";
-    modal("Caixa fechado ✔", "<p>" + esc(r.funcionario) + " • " + fmtData(r.momento) + " " + fmtHoraCurta(r.momento) + "</p>" +
-      "<p>Abertura: <strong>" + moeda(r.valorAbertura) + "</strong><br>Fechamento: <strong>" + moeda(r.valorFechamento) + "</strong><br>" +
-      'Diferença: <span class="' + cls + '">' + (r.diferenca >= 0 ? "+" : "") + moeda(r.diferenca) + "</span></p>" +
-      (r.totalGastos !== undefined ? "<p>Gastos: <strong>" + moeda(r.totalGastos) + "</strong>" +
-        (r.gastosDinheiro !== undefined ? " (dinheiro " + moeda(r.gastosDinheiro) + " • cartão " + moeda(r.gastosCartao) + ")" : "") +
-        "<br>Vendas em dinheiro: <strong>" + moeda(r.vendasDinheiro) + "</strong><br>Pix: <strong>" + moeda(r.recebidoPix || 0) + "</strong> • Débito: <strong>" + moeda(r.recebidoDebito || 0) +
-        "</strong> • Crédito: <strong>" + moeda(r.recebidoCredito || 0) + "</strong></p>" +
-        (r.ajustado ? '<p class="dif-neg">⚠ Recebimentos alterados em relação ao PDV (' + moeda(r.vendasPdv) + ").<br>Motivo: " + esc(r.justificativaRecebimentos) + "</p>" : "") : ""),
-      [{ texto: "OK", classe: "principal" }]);
+    r.esperado = cxfAberto.esperado; r.obs = obs; r.qtdPdv = null;
+    mostrarCaixaFechado(r);
     abrirCaixaFechamento();
   } catch (e) { aviso(e.message); } finally { b.disabled = false; b.textContent = "🔒 Fechar caixa"; }
+}
+/** Resumo do turno: tela, impressão na Epson (mesmo caminho do comprovante) e WhatsApp. */
+function linhasResumoCaixa(r) {
+  const L = [], esperado = r.esperado !== undefined ? r.esperado : r.valorAbertura + r.vendasDinheiro - (r.gastosDinheiro || 0);
+  const dif = Math.round((r.valorFechamento - esperado) * 100) / 100;
+  L.push(["Funcionário", r.funcionario], ["Abertura", r.abertura || ""], ["Fechamento", fmtData(r.momento) + " " + fmtHoraCurta(r.momento)], ["-"]);
+  L.push(["VENDAS" + (r.qtdPdv !== null && r.qtdPdv !== undefined ? " (" + r.qtdPdv + " pedidos)" : ""), ""], ["Dinheiro", moeda(r.vendasDinheiro)], ["Pix", moeda(r.recebidoPix || 0)],
+    ["Débito", moeda(r.recebidoDebito || 0)], ["Crédito", moeda(r.recebidoCredito || 0)], ["Total de vendas", moeda((r.vendasDinheiro || 0) + (r.vendasMaquininha || 0)), true], ["-"]);
+  L.push(["GASTOS", ""]);
+  (r.gastos || []).filter(g => g.gasto).forEach(g => L.push([NOME_CAT_GASTO[g.categoria] + (g.descricao ? " (" + g.descricao + ")" : "") + " · " + (g.forma === "Cartão" ? "cartão" : "dinheiro"), moeda(g.valor)]));
+  if (!(r.gastos || []).some(g => g.gasto)) L.push(["Nenhum gasto", ""]);
+  L.push(["Total de gastos", moeda(r.totalGastos || 0), true], ["-"]);
+  L.push(["Troco inicial", moeda(r.valorAbertura)], ["+ Vendas em dinheiro", moeda(r.vendasDinheiro)], ["− Gastos em dinheiro", moeda(r.gastosDinheiro || 0)],
+    ["Esperado na gaveta", moeda(esperado), true], ["Contado na gaveta", moeda(r.valorFechamento), true],
+    [Math.abs(dif) < 0.005 ? "Diferença: bateu ✔" : (dif > 0 ? "Sobrou" : "Faltou"), Math.abs(dif) < 0.005 ? "" : moeda(Math.abs(dif)), true]);
+  if (r.obs) L.push(["-"], ["Obs.: " + r.obs, ""]);
+  return L;
+}
+function htmlResumoCaixaCupom(r) {
+  const mm = typeof larguraRecibo === "function" ? larguraRecibo() : 80, mg = typeof margemRecibo === "function" ? margemRecibo() : 6;
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Resumo do caixa</title><style>@page{size:' + mm + "mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}" +
+    "body{width:" + mm + "mm;padding:3mm " + mg + "mm 14mm;font-family:'Courier New',monospace;font-size:" + (mm < 70 ? 10 : 11.5) + "px;line-height:1.35;overflow-wrap:anywhere}" +
+    ".c{text-align:center}.t{font-size:15px;font-weight:bold}.kv{display:flex;justify-content:space-between;gap:4px}.kv span:last-child{white-space:nowrap}.b{font-weight:bold}.sep{border-top:1px dashed #000;margin:2mm 0}</style></head><body>" +
+    '<div class="c b">' + esc($("nomeEmpresa").textContent) + '</div><div class="c t">RESUMO DO CAIXA</div><div class="sep"></div>' +
+    linhasResumoCaixa(r).map(([k, v, b]) => k === "-" ? '<div class="sep"></div>' : '<div class="kv' + (b ? " b" : "") + '"><span>' + esc(k) + "</span><span>" + esc(v || "") + "</span></div>").join("") +
+    "</body></html>";
+}
+function textoResumoCaixa(r) {
+  return "*🍗 " + $("nomeEmpresa").textContent + " — Resumo do caixa*\n" +
+    linhasResumoCaixa(r).map(([k, v, b]) => k === "-" ? "" : (b ? "*" : "") + k + (v ? ": " + v : "") + (b ? "*" : "")).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+function imprimirResumoCaixa(r) {
+  const html = htmlResumoCaixaCupom(r);
+  if (window.AndroidPonto && window.AndroidPonto.imprimirHtml) { window.AndroidPonto.imprimirHtml("Resumo do caixa", html, typeof larguraRecibo === "function" ? larguraRecibo() : 80); return; }
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  document.body.appendChild(f);
+  f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { aviso("Não foi possível abrir a impressão"); } setTimeout(() => f.remove(), 60000); }, 100);
+  f.srcdoc = html;
+}
+function mostrarCaixaFechado(r) {
+  const L = linhasResumoCaixa(r);
+  modal("Caixa fechado ✔", '<div class="resumo-turno">' + L.map(([k, v, b]) => k === "-" ? "<hr>" : '<div class="linha-cx"' + (b ? ' style="font-weight:700"' : "") + "><span>" + esc(k) + "</span><span>" + esc(v || "") + "</span></div>").join("") + "</div>",
+    [{ texto: "🖨 Imprimir resumo", classe: "principal", acao: () => { imprimirResumoCaixa(r); return false; } },
+     { texto: "WhatsApp", acao: () => { enviarWhatsApp(textoResumoCaixa(r)); return false; } },
+     { texto: "OK" }]);
+  if (typeof imprimirSozinho === "function" && imprimirSozinho()) imprimirResumoCaixa(r);
 }
 
 // ---------------------------------------------------------------- Administração (histórico)
@@ -487,7 +478,7 @@ async function carregarCaixaAdmin() {
       '<div class="linha-cx"><span>🔓 Abertura: ' + esc(c.abertura) + "</span><strong>" + moeda(c.valorAbertura) + "</strong></div>" +
       (c.obsAbertura ? '<div class="obs">Obs. abertura: ' + esc(c.obsAbertura) + "</div>" : "") +
       (aberto ? "" : '<div class="linha-cx"><span>🔒 Fechamento: ' + esc(c.fechamento) + "</span><strong>" + moeda(c.valorFechamento) + "</strong></div>" +
-        '<div class="linha-cx"><span>Diferença</span><span class="' + (dif < 0 ? "dif-neg" : "dif-pos") + '">' + (dif >= 0 ? "+" : "") + moeda(dif) + "</span></div>") +
+        '<div class="linha-cx t2" style="font-size:13px"><span>Fechamento − troco inicial</span><span>' + (dif >= 0 ? "+" : "") + moeda(dif) + "</span></div>") +
       (c.obsFechamento ? '<div class="obs">' + (dif !== null && dif < 0 ? "Justificativa: " : "Obs. fechamento: ") + esc(c.obsFechamento) + "</div>" : "") +
       htmlVendasGastos(c) +
       (c.conferido ? '<div class="linha-cx" style="color:var(--verde)"><span>✔ Conferido em ' + esc(c.conferidoEm) + "</span><strong>" + moeda(c.valorConferido) + "</strong></div>" +
@@ -507,15 +498,28 @@ async function carregarCaixaAdmin() {
   });
 }
 
+/** Administrador: vendas informadas pelo funcionário x vendas registradas no PDV. */
+function htmlComparaPdv(c) {
+  if (c.vendasPdv === null || c.vendasPdv === undefined || c.vendasPdv === "") return "";
+  const temSep = c.recebidoPix !== null && c.recebidoPix !== undefined && c.recebidoPix !== "";
+  const linhas = [["💵 Dinheiro", c.vendasDinheiro, c.pdvDinheiro]].concat(temSep ? [["⚡ Pix", c.recebidoPix, c.pdvPix], ["💳 Débito", c.recebidoDebito, c.pdvDebito], ["💳 Crédito", c.recebidoCredito, c.pdvCredito]]
+    : [["💳 Maquininha", c.vendasMaquininha, (Number(c.pdvPix) || 0) + (Number(c.pdvDebito) || 0) + (Number(c.pdvCredito) || 0)]]);
+  const tInf = (Number(c.vendasDinheiro) || 0) + (Number(c.vendasMaquininha) || 0);
+  linhas.push(["Total", tInf, c.vendasPdv]);
+  const algum = linhas.some(l => Math.abs((Number(l[1]) || 0) - (Number(l[2]) || 0)) > 0.009);
+  return '<table class="compara-pdv"><thead><tr><th>Vendas</th><th>Funcionário informou</th><th>PDV registrou</th><th>Diferença</th></tr></thead><tbody>' +
+    linhas.map((l, i) => { const d = (Number(l[1]) || 0) - (Number(l[2]) || 0), ok = Math.abs(d) < 0.01;
+      return "<tr" + (i === linhas.length - 1 ? ' class="tot"' : "") + "><td>" + l[0] + "</td><td>" + moeda(Number(l[1]) || 0) + "</td><td>" + moeda(Number(l[2]) || 0) + '</td><td class="' + (ok ? "dif-pos" : "dif-neg") + '">' + (ok ? "✔" : (d > 0 ? "+" : "−") + moeda(Math.abs(d))) + "</td></tr>"; }).join("") +
+    "</tbody></table>" + (algum ? '<div class="alerta-caixa" style="margin:4px 0;font-size:13px">⚠ <strong>As vendas informadas não batem com o PDV.</strong></div>' : '<div class="ok-cat" style="font-size:13px">✔ Vendas informadas conferem com o PDV</div>');
+}
 function htmlVendasGastos(c) {
   if (c.vendasMaquininha === null && c.vendasDinheiro === null && !(c.gastos || []).length) return "";
   const gastos = (c.gastos || []).filter(g => g.gasto), nao = (c.gastos || []).filter(g => !g.gasto);
   return '<div class="bloco-vg">' +
     (c.vendasMaquininha !== null || c.vendasDinheiro !== null ? '<div class="linha-cx"><span>💳 Maquininha</span><strong>' + moeda(c.vendasMaquininha) + "</strong></div>" +
       (c.recebidoPix !== null && c.recebidoPix !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>⚡ Pix ' + moeda(c.recebidoPix) + " • débito " + moeda(c.recebidoDebito) + " • crédito " + moeda(c.recebidoCredito) + "</span></div>" : "") +
-      (c.vendasPdv !== null && c.vendasPdv !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>🧾 Vendas no PDV: ' + moeda(c.vendasPdv) + " (dinheiro " + moeda(c.pdvDinheiro) + " • Pix " + moeda(c.pdvPix) +
-        " • débito " + moeda(c.pdvDebito) + " • crédito " + moeda(c.pdvCredito) + ")</span></div>" : "") +
-      (c.justificativaRecebimentos ? '<div class="alerta-caixa" style="margin:4px 0;font-size:13px">⚠ <strong>Recebimentos alterados em relação ao PDV.</strong><br>Motivo: ' + esc(c.justificativaRecebimentos) + "</div>" : "") +
+      htmlComparaPdv(c) +
+      (c.justificativaRecebimentos ? '<div class="obs">Justificativa (versão anterior): ' + esc(c.justificativaRecebimentos) + "</div>" : "") +
       '<div class="linha-cx"><span>💵 Vendas em dinheiro</span><strong>' + moeda(c.vendasDinheiro) + "</strong></div>" : "") +
     '<div class="linha-cx"><span>💸 Gastos</span><strong class="dif-neg">' + moeda(c.totalGastos || 0) + "</strong></div>" +
     (c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>em dinheiro ' + moeda(c.gastosDinheiro) + " • no cartão " + moeda(c.gastosCartao) + "</span></div>" : "") +
@@ -648,27 +652,10 @@ registrarModulo({
     </div>
     <div class="painel oculto" id="cxfPasso2">
       <p id="cxfInfo" style="margin-top:0;line-height:1.6"></p>
-      <div class="etapas-caixa" id="cxfEtapas">
-        <button data-etapa-ir="1" class="ativa"><b>1</b><span>Gastos</span></button>
-        <button data-etapa-ir="2"><b>2</b><span>Recebimentos</span></button>
-        <button data-etapa-ir="3"><b>3</b><span>Conferir e fechar</span></button>
-      </div>
-      <div data-etapa="1">
-      <h3 class="secao-titulo" style="margin-top:6px">💸 Gastos do dia</h3>
-      <p class="dica" style="margin-top:-4px">Marque <strong>Gasto</strong> ou <strong>Não gasto</strong> em cada item (obrigatório).</p>
+      <h3 class="secao-titulo" style="margin-top:6px">1. 💸 Gastos do dia</h3>
+      <p class="dica" style="margin-top:-4px">Cada item precisa de um gasto lançado (com comprovante) ou <strong>Não gastei</strong>. Gastos lançados durante o dia já aparecem aqui.</p>
       <div id="cxfGastos"></div>
-      <div class="gasto-linha">
-        <div class="gasto-topo"><strong>Outro gasto (opcional)</strong></div>
-        <div class="campo"><input id="cxfOutroDesc" maxlength="200" placeholder="Descrição (ex.: gás, conserto)"></div>
-        <div id="cxfOutroForma"><div class="afz-botoes forma-pag" style="margin:8px 0 0"><span class="t2" style="align-self:center;font-size:13px">Pago em:</span><button class="forma-btn" data-forma="Dinheiro">💵 Dinheiro</button><button class="forma-btn" data-forma="Cartão">💳 Cartão</button></div></div>
-        <div class="linha"><div><input id="cxfOutroValor" inputmode="decimal" placeholder="Valor R$"></div></div>
-        <div id="cxfOutroFotos"></div>
-        <div class="gasto-foto" data-previa="Outro"></div>
-      </div>
-      <button class="btn principal largo" data-etapa-proxima="2">Próximo: Recebimentos →</button>
-      </div>
-      <div data-etapa="2" class="oculto">
-      <h3 class="secao-titulo">💰 Recebimentos de vendas</h3>
+      <h3 class="secao-titulo">2. 💰 Recebimentos de vendas</h3>
       <div id="cxfPdv" class="alerta-caixa oculto" style="background:#E3F2FD;border-color:#64B5F6;color:#0D47A1"></div>
       <div class="rec-grade">
         <div><label>💵 Dinheiro</label><input id="cxfDinheiro" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"><div class="rec-pdv" id="cxfDinheiroPdv"></div></div>
@@ -681,18 +668,13 @@ registrarModulo({
       <button class="btn largo oculto" id="cxfEditarVoltar" style="margin-top:8px">↩ Voltar aos valores do PDV</button>
       <div class="campo oculto" id="cxfJustRecBox"><label for="cxfJustRec" style="color:var(--vermelho)">Justificativa da alteração (obrigatória) — por que os valores estão diferentes do PDV?</label>
         <textarea id="cxfJustRec" rows="3" maxlength="500" placeholder="Ex.: cliente pagou no Pix mas foi lançado como débito" style="border-color:var(--vermelho)"></textarea></div>
-      <div class="botoes-etapa"><button class="btn" data-etapa-ir="1">← Voltar</button><button class="btn principal" data-etapa-proxima="3">Próximo: Conferir →</button></div>
-      </div>
-      <div data-etapa="3" class="oculto">
-      <h3 class="secao-titulo">🔒 Conferir e fechar</h3>
+      <h3 class="secao-titulo">3. 🔒 Dinheiro da gaveta</h3>
       <div id="cxfResumo" class="resumo-caixa"></div>
-      <div class="campo"><label>Valor de fechamento — dinheiro no caixa (R$)</label><input id="cxfValor" inputmode="decimal" placeholder="Ex.: 980,50" style="font-size:22px;font-weight:700"></div>
+      <div class="campo"><label for="cxfValor">Conte o dinheiro da gaveta (R$)</label><input id="cxfValor" inputmode="decimal" placeholder="Ex.: 980,50" style="font-size:22px;font-weight:700"><div id="cxfConfere" style="margin-top:4px"></div></div>
       <div id="cxfAlerta" class="alerta-caixa oculto"></div>
       <div class="campo"><label id="cxfObsRotulo">Observação (opcional)</label><textarea id="cxfObs" rows="3" maxlength="500"></textarea></div>
       <button class="btn largo" id="cxfConfirmar" style="background:var(--vermelho);color:#fff">🔒 Fechar caixa</button>
-      <button class="btn largo" data-etapa-ir="2" style="margin-top:8px">← Voltar</button>
-      </div>
-      <div class="rodape-caixa" id="cxfRodape"><span>Dinheiro esperado no caixa</span><strong id="cxfRodapeValor">R$ 0,00</strong></div>
+      <div class="rodape-caixa" id="cxfRodape"><span>Dinheiro esperado na gaveta</span><strong id="cxfRodapeValor">R$ 0,00</strong></div>
       <p class="dica" id="cxfSalvo" style="text-align:center"></p>
       <button class="btn largo" id="cxfLimpar" style="margin-top:4px">🧹 Limpar tudo</button>
     </div>
@@ -719,28 +701,16 @@ document.addEventListener("click", e => {
   if (id === "cxfLimpar") limparFechamento();
   if (id === "cxfEditarRec") editarRecebimentos();
   if (id === "cxfEditarVoltar") voltarValoresPdv();
-  const et = e.target && e.target.closest ? e.target.closest("[data-etapa-ir],[data-etapa-proxima]") : null;
-  if (et && et.closest("#cxfPasso2")) {
-    if (et.dataset.etapaProxima) proximaEtapa(Number(et.dataset.etapaProxima));
-    else { const n = Number(et.dataset.etapaIr); if (n <= cxfEtapa) irEtapa(n); else proximaEtapa(n); }
-  }
+  const t = e.target && e.target.closest ? e.target.closest("[data-lanc-novo],[data-lanc-excluir],[data-nao-gasto]") : null;
+  if (!t || !cxfAberto) return;
+  if (t.dataset.lancNovo) abrirLancarGasto({ fid: cxfAberto.fid, pin: cxfAberto.pin, categoria: t.dataset.lancNovo, depois: () => { delete cxfNao[t.dataset.lancNovo]; recarregarLancados(); } });
+  if (t.dataset.lancExcluir) excluirLancado(Number(t.dataset.lancExcluir));
+  if (t.dataset.naoGasto) { const c = t.dataset.naoGasto; cxfNao[c] = !cxfNao[c]; desenharGastosFechamento(); cxSalvarRascunho(); }
 });
 document.addEventListener("input", e => {
   if (!e.target) return;
   if (e.target.id === "cxfValor") verificarDiferenca();
-  if (["cxfValor", "cxfObs", "cxfOutroDesc", "cxfJustRec"].includes(e.target.id)) cxSalvarRascunho();
-  if (["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro"].includes(e.target.id)) atualizarRecebimentos();
-  if (["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfOutroValor"].includes(e.target.id)) atualizarResumoCaixa();
-});
-document.addEventListener("click", e => {
-  const t = e.target && e.target.closest ? e.target.closest("[data-foto],[data-anexo],[data-remover-foto]") : null;
-  if (!t) return;
-  if (t.dataset.foto) fotoComprovante(t.dataset.foto);
-  if (t.dataset.anexo) anexarComprovante(t.dataset.anexo);
-  if (t.dataset.removerFoto) {
-    const cat = t.dataset.removerFoto, lista = fotosDe(cat).slice();
-    lista.splice(Number(t.dataset.idx) || 0, 1); cxfFotos[cat] = lista;
-    mostrarFotoGasto(cat); cxSalvarRascunhoJa();
-  }
+  if (["cxfValor", "cxfObs", "cxfJustRec"].includes(e.target.id)) cxSalvarRascunho();
+  if (["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro"].includes(e.target.id)) { atualizarRecebimentos(); atualizarResumoCaixa(); }
 });
 document.addEventListener("change", e => { if (e.target && ["cxhDe", "cxhAte", "cxhFunc", "cxhStatus"].includes(e.target.id)) carregarCaixaAdmin(); });

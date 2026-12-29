@@ -74,14 +74,68 @@ function mostrarBloqueioPdv(info) {
   const el = $("pdvBloqueio"), aberto = teste || (info && info.caixa);
   el.classList.toggle("oculto", !!aberto);
   $("pdvVistaProdutos").classList.toggle("oculto", !aberto); if (!aberto) $("pdvVistaPagar").classList.add("oculto");
-  $("pdvCaixaInfo").textContent = !teste && info && info.caixa ? "💰 Caixa aberto desde " + info.caixa.abertura : "";
+  desenharBarraCaixa(info);
   if (aberto) return;
-  el.innerHTML = info && info.administrador
-    ? '<div class="pdv-bloq-icone">🔒</div><h3>Vendas só com caixa aberto</h3><p>Cada venda fica no caixa de quem vendeu. Entre no app com o seu <strong>código de funcionário</strong> e abra o seu caixa para vender.</p>'
-    : '<div class="pdv-bloq-icone">🔒</div><h3>Abra o seu caixa para vender</h3><p>A Nova venda fica liberada quando o seu caixa estiver aberto. Todas as vendas entram sozinhas no seu fechamento (dinheiro, Pix, débito e crédito).</p>' +
-      '<button class="btn principal largo" id="pdvAbrirCaixa">💰 Abrir caixa agora</button>';
-  const b = $("pdvAbrirCaixa"); if (b) b.onclick = () => { location.hash = "caixaabrir"; };
+  if (info && info.administrador) {
+    el.innerHTML = '<div class="pdv-bloq-icone">🔒</div><h3>Vendas só com caixa aberto</h3><p>Cada venda fica no caixa de quem vendeu. Entre no app com o seu <strong>código de funcionário</strong> e abra o seu caixa para vender.</p>';
+    return;
+  }
+  const sug = info && info.sugestaoTroco !== null && info.sugestaoTroco !== undefined ? info.sugestaoTroco : "";
+  el.innerHTML = '<div class="pdv-bloq-icone">🔒</div><h3>Seu caixa está fechado</h3>' +
+    '<p>Abra uma vez no começo do turno e venda o dia todo. As vendas e os gastos entram sozinhos no fechamento.</p>' +
+    '<div class="campo" style="text-align:left"><label for="pdvTroco">Troco inicial na gaveta (R$)</label><input id="pdvTroco" inputmode="decimal" placeholder="0,00" style="font-size:22px;font-weight:700" value="' +
+    (sug !== "" ? esc(String(sug.toFixed(2)).replace(".", ",")) : "") + '">' + (sug !== "" ? '<small class="t2">Sugerido: o que ficou no último fechamento</small>' : "") + "</div>" +
+    '<button class="btn principal largo" id="pdvAbrirCaixa">▶ Abrir e vender</button>';
 }
+async function abrirCaixaPeloPdv(valorTxt, botao) {
+  const v = lerMoeda(valorTxt);
+  if (isNaN(v) || v < 0) { aviso("Digite o troco inicial (pode ser 0)"); return false; }
+  if (botao) botao.disabled = true;
+  try {
+    await api("caixaAbrir", { funcionarioId: LOGIN.id, pin: LOGIN.token, valor: v });
+    caixaPdvMudou(); aviso("Caixa aberto com " + moeda(v) + " ✔ Boas vendas!");
+    await conferirCaixaPdv(); return true;
+  } catch (e) { aviso(e.message); return false; } finally { if (botao) botao.disabled = false; }
+}
+/** Barra do caixa no topo da Nova venda: situação, "+ Gasto" e "Fechar caixa". */
+function desenharBarraCaixa(info) {
+  const bar = $("pdvCaixaBarra"); if (!bar) return;
+  if (!info || info.administrador || !temIdentidade()) { bar.classList.add("oculto"); return; }
+  bar.classList.remove("oculto");
+  const c = info.caixa;
+  if (!c) {
+    bar.className = "pdv-caixa-barra fechado";
+    bar.innerHTML = '<span>🔒 Caixa fechado</span><div class="pdv-cb-bts"><button class="pdv-cb-bt" id="pdvCbAbrir">▶ Abrir caixa</button></div>';
+    return;
+  }
+  const r = c.resumo || {}, hora = String(c.abertura || "").slice(-5);
+  const partes = ["desde " + hora];
+  if (r.vendasQtd !== null && r.vendasQtd !== undefined) partes.push(r.vendasQtd + " venda" + (r.vendasQtd === 1 ? "" : "s") + " · " + moeda(r.vendasTotal || 0));
+  if (r.gastosQtd) partes.push("gastos " + moeda(r.gastosTotal));
+  bar.className = "pdv-caixa-barra";
+  bar.innerHTML = '<span>💰 <strong>Caixa aberto</strong> · ' + esc(partes.join(" · ")) + "</span>" +
+    '<div class="pdv-cb-bts"><button class="pdv-cb-bt" id="pdvCbGasto">+ Gasto</button><button class="pdv-cb-bt fechar" id="pdvCbFechar">🔒 Fechar caixa</button></div>';
+}
+function confirmarFecharCaixaPdv() {
+  const info = caixaPdvGuardado() || {}, c = info.caixa; if (!c) return;
+  const r = c.resumo || {};
+  modal("Fechar o caixa agora?",
+    (r.vendasQtd !== null && r.vendasQtd !== undefined ? "<p>Hoje: <strong>" + r.vendasQtd + " venda(s) · " + moeda(r.vendasTotal || 0) + "</strong>" + (r.gastosQtd ? "<br>Gastos lançados: " + moeda(r.gastosTotal) : "") + "</p>" :
+      "<p>Caixa aberto desde " + esc(c.abertura) + (r.gastosQtd ? "<br>Gastos lançados: " + moeda(r.gastosTotal) : "") + "</p>") +
+    "<p>No fechamento você confere os gastos, a maquininha e conta a gaveta." + (pdvOperacao() ? " Depois disso, novas vendas só com o caixa aberto de novo." : "") + "</p>",
+    [{ texto: "Não, continuar vendendo" }, { texto: "Sim, ir para o fechamento", classe: "principal", acao: () => { location.hash = "caixafechar"; } }]);
+}
+document.addEventListener("click", e => {
+  const id = e.target && e.target.id;
+  if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
+  else if (id === "pdvCbAbrir") {
+    const g = caixaPdvGuardado() || {}, sug = g.sugestaoTroco !== null && g.sugestaoTroco !== undefined ? String(g.sugestaoTroco.toFixed(2)).replace(".", ",") : "";
+    modal("Abrir caixa", '<div class="campo"><label for="mPdvTroco">Troco inicial na gaveta (R$)</label><input id="mPdvTroco" inputmode="decimal" placeholder="0,00" value="' + esc(sug) + '" style="font-size:22px;font-weight:700"></div>',
+      [{ texto: "Cancelar" }, { texto: "▶ Abrir caixa", classe: "principal", acao: async () => { if (!(await abrirCaixaPeloPdv($("mPdvTroco").value))) return false; } }]);
+  }
+  else if (id === "pdvCbGasto") abrirLancarGasto({ fid: LOGIN.id, pin: LOGIN.token, depois: () => conferirCaixaPdv() });
+  else if (id === "pdvCbFechar") confirmarFecharCaixaPdv();
+});
 async function conferirCaixaPdv() {
   const guardado = caixaPdvGuardado();
   if (guardado) mostrarBloqueioPdv(guardado);
@@ -284,6 +338,7 @@ async function finalizarVendaPdv() {
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
   pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = ""; $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
+  if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
   modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
     '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
     (teste ? '<p class="dica" style="color:var(--vermelho)">Modo teste: esta venda <strong>não foi gravada</strong> na planilha nem no caixa.</p>' : "") +
@@ -448,7 +503,8 @@ registrarModulo({
     <div id="pdvTesteFaixa" class="pdv-teste-faixa oculto">🧪 <strong>MODO TESTE</strong> — as vendas não são gravadas na planilha nem no caixa</div>
     <div id="pdvBloqueio" class="pdv-bloqueio oculto"></div>
     <div id="pdvVistaProdutos">
-      <div class="pdv-topo"><span><span id="pdvProxNum" class="t2"></span><br><small id="pdvCaixaInfo" class="t2"></small></span><button class="btn" id="pdvLayoutBtn"></button></div>
+      <div id="pdvCaixaBarra" class="pdv-caixa-barra oculto"></div>
+      <div class="pdv-topo"><span><span id="pdvProxNum" class="t2"></span></span><button class="btn" id="pdvLayoutBtn"></button></div>
       <input id="pdvBusca" placeholder="🔎 Procurar produto ou digitar o código" autocomplete="off">
       <div class="pdv-corpo">
         <div id="pdvCats" class="pdv-cats"></div>
@@ -509,10 +565,10 @@ registrarModulo({
   inicio: { tela: "vendas", titulo: "Vendas (PDV)", cor: "#C62828", icone: "pdv", admin: false, abrir: () => atualizarAvisoFila() },
   telas: [
     { tela: "pdv", titulo: "Nova venda", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv, pai: "vendas" },
-    { tela: "vendasdia", titulo: "Vendas do dia", cor: "#6D4C41", icone: "recibo", admin: false, abrir: abrirVendasDia, pai: "vendas" },
+    { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia, pai: "vendas" },
     { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos, pai: "vendas" },
   ],
-  telasAdmin: ["produtos"],
+  telasAdmin: ["produtos", "vendasdia"],
 });
 GRADES_EXTRAS.push(["gradeVendas", TELAS.filter(t => t.pai === "vendas")]);
 (function () { const i = MODULOS.findIndex(m => m.tela === "vendas"); if (i > 1) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(1, 0, it); } })();

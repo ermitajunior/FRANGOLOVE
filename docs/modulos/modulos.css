@@ -378,3 +378,36 @@ html[data-tema="escuro"] .rec-grade input[readonly] { background: #1f2a1a; color
 .rec-pdv.mudou { color: var(--vermelho, #C62828); font-weight: 700; }
 .pdv-teste-faixa { background: #FFF3E0; border: 2px dashed #FB8C00; color: #E65100; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; text-align: center; font-size: 14px; }
 html[data-tema="escuro"] .pdv-teste-faixa { background: #3a2a12; color: #FFCC80; }
+
+/* Barra do caixa na Nova venda */
+.pdv-caixa-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #E8F5E9; color: #1B5E20; border: 1px solid #A5D6A7; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+.pdv-caixa-barra.fechado { background: #FFF3E0; color: #E65100; border-color: #FFCC80; }
+html[data-tema="escuro"] .pdv-caixa-barra { background: #1b2a1c; color: #C8E6C9; border-color: #2E7D32; }
+html[data-tema="escuro"] .pdv-caixa-barra.fechado { background: #3a2a12; color: #FFCC80; border-color: #8d5a1a; }
+.pdv-cb-bts { display: flex; gap: 6px; }
+.pdv-cb-bt { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.pdv-cb-bt.fechar { background: var(--marca, #B71C1C); border-color: var(--marca, #B71C1C); color: #fff; }
+/* Lançar gasto (painel por cima, abaixo dos avisos) */
+.gasto-painel { position: fixed; inset: 0; z-index: 15; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+.gasto-folha { background: var(--cartao, #fff); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+@media (min-width: 700px) { .gasto-painel { align-items: center; } .gasto-folha { border-radius: 18px; } }
+.gasto-folha-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 17px; }
+.gasto-folha label { font-size: 13px; color: var(--texto2, #555); }
+.lg-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.lg-cats button { border: 1px solid var(--borda, #ccc); background: transparent; color: inherit; border-radius: 18px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+.lg-cats button.ativo { background: #E8F5E9; border-color: #2E7D32; color: #1B5E20; font-weight: 700; }
+/* Fechamento: gastos lançados */
+.gasto-linha.pendente { border-color: #FFB300; background: #FFFDE7; }
+html[data-tema="escuro"] .gasto-linha.pendente { background: #2c2610; }
+.lanc-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--borda, #ddd); }
+.lanc-info { display: flex; flex-direction: column; gap: 2px; }
+.lanc-info a { color: var(--azul, #1565C0); }
+.ok-cat { color: var(--verde, #2E7D32); font-weight: 700; font-size: 14px; }
+.falta-cat { color: #E65100; font-weight: 700; font-size: 13px; }
+.resumo-turno hr { border: 0; border-top: 1px dashed var(--borda, #ccc); margin: 6px 0; }
+.resumo-turno .linha-cx { font-size: 14px; }
+.compara-pdv { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.compara-pdv th, .compara-pdv td { padding: 4px 6px; border-bottom: 1px solid var(--borda, #e0e0e0); text-align: right; }
+.compara-pdv th:first-child, .compara-pdv td:first-child { text-align: left; }
+.compara-pdv th { font-weight: 600; color: var(--texto2, #555); font-size: 12px; }
+.compara-pdv tr.tot td { font-weight: 700; }

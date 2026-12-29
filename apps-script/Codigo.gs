@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 36; // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 38; // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -57,6 +57,7 @@ const CABECALHOS = {
     'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções',
     'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão',
     'Recebido Pix', 'Recebido débito', 'Recebido crédito', 'Vendas PDV (total)', 'PDV dinheiro', 'PDV Pix', 'PDV débito', 'PDV crédito', 'Justificativa ajuste recebimentos'],
+  GastosLancados: ['ID', 'Caixa ID', 'Funcionário ID', 'Funcionário', 'Data', 'Momento (ms)', 'Categoria', 'Valor', 'Forma de pagamento', 'Descrição', 'Comprovante', 'Status'],
   CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
   CaixaExcluidos: ['Excluído em', 'Caixa ID', 'Funcionário', 'Abertura', 'Fechamento', 'Motivo', 'Dados completos (para recuperar)'],
   Atividades: ['Data e hora', 'Quem', 'Área', 'Ação', 'Detalhes', 'Momento (ms)'],
@@ -99,6 +100,7 @@ function doPost(e) {
     const contexto = antesDaAtividade_(req);
     const resultado = acao.fn(req);
     registrarAtividade_(req, resultado || {}, contexto);
+    if (resultado) Object.keys(resultado).forEach(k => { if (k.charAt(0) === '_') delete resultado[k]; });   // dados internos (ex.: PDV) não vão ao funcionário
     return responder(Object.assign({ ok: true }, resultado));
   } catch (err) {
     return responder({ ok: false, erro: err.message });
@@ -160,6 +162,8 @@ const ACOES = {
   caixaAbrir: { fn: caixaAbrir },
   caixaAberto: { fn: caixaAberto },
   caixaFechar: { fn: caixaFechar },
+  caixaGastoLancar: { fn: caixaGastoLancar },
+  caixaGastoExcluir: { fn: caixaGastoExcluir },
   caixaHistorico: { admin: true, fn: caixaHistorico },
   caixaCorrigir: { admin: true, fn: caixaCorrigir },
   caixaConferir: { admin: true, fn: caixaConferir },
@@ -1035,7 +1039,8 @@ function caixaAbrir(req) {
 
 function caixaAberto(req) {
   const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
-  return { funcionario: x.f.nome, caixa: x.aberto, pdvOperacao: pdvEmOperacao_(), pdv: x.aberto && pdvEmOperacao_() ? totaisPdvDoCaixa_(x.aberto.id) : null };
+  return { funcionario: x.f.nome, caixa: x.aberto, pdvOperacao: pdvEmOperacao_(), pdv: null,
+    gastosLancados: x.aberto ? gastosLancados_(x.aberto.id) : [], categorias: CATEGORIAS_GASTO };
 }
 
 const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
@@ -1078,9 +1083,60 @@ function validarGastos_(lista) {
   return saida;
 }
 
+// ---------------------------------------------------------------- Gastos lançados na hora (antes do fechamento)
+function lerLancado_(l) {
+  return { id: Number(l[0]), caixaId: Number(l[1]), funcionarioId: Number(l[2]), funcionario: String(l[3]), data: String(l[4]), momento: Number(l[5]) || 0,
+    categoria: String(l[6]), valor: Number(l[7]) || 0, forma: String(l[8]), descricao: String(l[9] || ''), comprovante: String(l[10] || ''), status: String(l[11] || '') };
+}
+function gastosLancados_(caixaId) {
+  return linhas('GastosLancados').map(lerLancado_).filter(g => g.caixaId === Number(caixaId) && g.status === 'Lançado').sort((a, b) => a.momento - b.momento);
+}
+function caixaGastoLancar(req) {
+  const cats = CATEGORIAS_GASTO.concat(['Outro']), cat = String(req.categoria || '');
+  if (cats.indexOf(cat) < 0) throw new Error('Escolha a categoria do gasto');
+  const valor = valorDinheiro_(req.valor);
+  if (!(valor > 0)) throw new Error('Informe o valor do gasto');
+  if (req.forma !== 'Dinheiro' && req.forma !== 'Cartão') throw new Error('Marque se foi pago em DINHEIRO ou CARTÃO');
+  const desc = texto_(req.descricao, 200);
+  if (cat === 'Outro' && !desc) throw new Error('Descreva o outro gasto (ex.: gás, conserto)');
+  const x0 = caixaDoFuncionario_(req.funcionarioId, req.pin);
+  if (!x0.aberto) throw new Error('Abra o seu caixa antes de lançar gastos.');
+  const fotos = (Array.isArray(req.fotos) ? req.fotos : []).filter(Boolean).slice(0, 5);
+  const agora = Date.now();
+  const urls = fotos.map((foto, i) => pastaComprovantes_().createFile(Utilities.newBlob(Utilities.base64Decode(base64DeDataUrl(foto)), 'image/jpeg',
+    formatar(agora, 'yyyy-MM-dd_HH-mm') + '_' + x0.f.nome + '_' + cat + (fotos.length > 1 ? '_' + (i + 1) : '') + '.jpg')).getUrl());
+  return comTrava(() => {
+    const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
+    if (!x.aberto) throw new Error('Abra o seu caixa antes de lançar gastos.');
+    const id = proximoId('GastosLancados');
+    aba('GastosLancados').appendRow([id, x.aberto.id, x.f.id, x.f.nome, formatar(agora, 'dd/MM/yyyy HH:mm'), agora, cat, valor, req.forma, desc, urls.join('\n'), 'Lançado']);
+    return { gasto: { id: id, categoria: cat, valor: valor, forma: req.forma, descricao: desc, comprovante: urls.join('\n'), data: formatar(agora, 'dd/MM/yyyy HH:mm'), momento: agora, fotos: urls.length } };
+  });
+}
+function caixaGastoExcluir(req) {
+  return comTrava(() => {
+    const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
+    if (!x.aberto) throw new Error('Não há caixa aberto');
+    const linha = linhaDoId('GastosLancados', req.id);
+    if (linha < 0) throw new Error('Gasto não encontrado');
+    const sh = aba('GastosLancados'), g = lerLancado_(sh.getRange(linha, 1, 1, CABECALHOS.GastosLancados.length).getValues()[0]);
+    if (g.caixaId !== x.aberto.id || g.status !== 'Lançado') throw new Error('Este gasto não pertence ao seu caixa aberto');
+    sh.getRange(linha, 12).setValue('Excluído ' + formatar(Date.now(), 'dd/MM/yyyy HH:mm'));
+    return { gasto: g };
+  });
+}
+/** Resumo do caixa aberto (para a barra do PDV e o fechamento). */
+function resumoCaixaAberto_(c) {
+  const g = gastosLancados_(c.id), op = pdvEmOperacao_(), pdv = op ? (totaisPdvDoCaixa_(c.id) || { qtd: 0, total: 0, dinheiro: 0 }) : null;
+  const gDin = moedaNum_(g.filter(x => x.forma === 'Dinheiro').reduce((s, x) => s + x.valor, 0));
+  return { vendasQtd: null, vendasTotal: null, gastosQtd: g.length, gastosTotal: moedaNum_(g.reduce((s, x) => s + x.valor, 0)),
+    gastosDinheiro: gDin };
+}
+
 function caixaFechar(req) {
   const valor = valorDinheiro_(req.valor);
-  const gastos = validarGastos_(req.gastos);
+  const usarLancados = req.usarLancados === true;
+  const gastos = usarLancados ? [] : validarGastos_(req.gastos);
   if (req.vendasMaquininha === undefined || req.vendasMaquininha === null || req.vendasMaquininha === '') throw new Error('Informe o valor recebido na maquininha');
   if (req.vendasDinheiro === undefined || req.vendasDinheiro === null || req.vendasDinheiro === '') throw new Error('Informe o valor recebido em dinheiro');
   const temSeparado = ['recebidoPix', 'recebidoDebito', 'recebidoCredito'].some(k => req[k] !== undefined && req[k] !== null && req[k] !== '');
@@ -1094,14 +1150,24 @@ function caixaFechar(req) {
   const dif_ = (a, b) => Math.abs(moedaNum_(a) - moedaNum_(b)) > 0.009;
   const alterado = temSeparado ? (dif_(pix, pdv.pix) || dif_(deb, pdv.debito) || dif_(cred, pdv.credito) || dif_(dinheiro, pdv.dinheiro))
     : (dif_(maquininha, pdv.pix + pdv.debito + pdv.credito) || dif_(dinheiro, pdv.dinheiro));
-  if (alterado && pdvEmOperacao_() && justRec.length < 5) throw new Error('Os recebimentos estão diferentes das vendas do PDV. Escreva a justificativa da alteração.');
+  // o funcionário informa as vendas sem ver o PDV; a comparação aparece só para o administrador
   const obs = texto_(req.obs, 500);
-  if (valor < x0.aberto.valorAbertura && obs.length < 5) {
+  if (!usarLancados && valor < x0.aberto.valorAbertura && obs.length < 5) {
     throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
+  }
+  if (usarLancados) {
+    // gastos já lançados (fotos já estão no Drive) + categorias marcadas como "não gastei"
+    const lanc = gastosLancados_(x0.aberto.id), nao = (Array.isArray(req.naoGasto) ? req.naoGasto : []).map(String);
+    CATEGORIAS_GASTO.forEach(cat => {
+      if (!lanc.some(g => g.categoria === cat) && nao.indexOf(cat) < 0) throw new Error('Lance o gasto ou marque "Não gastei" em: ' + cat);
+    });
+    lanc.forEach(g => gastos.push({ categoria: g.categoria, gasto: true, valor: g.valor, descricao: g.descricao, forma: g.forma, url: g.comprovante, fotos: [], lancadoId: g.id }));
+    CATEGORIAS_GASTO.forEach(cat => { if (!lanc.some(g => g.categoria === cat)) gastos.push({ categoria: cat, gasto: false, valor: 0, descricao: '', fotos: [], forma: '' }); });
   }
   // Fotos dos comprovantes vão para o Drive antes de travar a planilha
   const agora = Date.now();
   gastos.forEach(g => {
+    if (g.url !== undefined) return;
     const urls = (g.fotos || []).map((foto, i) => {
       const bytes = Utilities.base64Decode(base64DeDataUrl(foto));
       return pastaComprovantes_().createFile(Utilities.newBlob(bytes, 'image/jpeg',
@@ -1112,23 +1178,32 @@ function caixaFechar(req) {
   const total = Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100;
   const emDinheiro = Math.round(gastos.filter(g => g.forma === 'Dinheiro').reduce((s, g) => s + g.valor, 0) * 100) / 100;
   const noCartao = Math.round(gastos.filter(g => g.forma === 'Cartão').reduce((s, g) => s + g.valor, 0) * 100) / 100;
+  if (usarLancados && valor < moedaNum_(x0.aberto.valorAbertura + dinheiro - emDinheiro) - 0.004 && obs.length < 5) {
+    throw new Error('Está faltando dinheiro na gaveta em relação ao esperado. Escreva a justificativa.');
+  }
   return comTrava(() => {
     const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
     if (!x.aberto) throw new Error('Não há caixa aberto para este funcionário');
     atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora,
       18: maquininha, 19: dinheiro, 20: total, 21: emDinheiro, 22: noCartao,
       23: temSeparado ? pix : '', 24: temSeparado ? deb : '', 25: temSeparado ? cred : '',
-      26: pdv.total, 27: pdv.dinheiro, 28: pdv.pix, 29: pdv.debito, 30: pdv.credito, 31: alterado ? justRec : '' });
+      26: pdv.total, 27: pdv.dinheiro, 28: pdv.pix, 29: pdv.debito, 30: pdv.credito, 31: justRec });
     const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
     const linhasGastos = gastos.map(g => [x.aberto.id, quando, x.f.nome, g.categoria, g.gasto ? 'Gasto' : 'Não gasto',
       g.gasto ? g.valor : '', g.descricao, g.url || '', g.forma || '']);
     const sh = aba('CaixaGastos');
     sh.getRange(sh.getLastRow() + 1, 1, linhasGastos.length, linhasGastos[0].length).setValues(linhasGastos);
-    return { id: x.aberto.id, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
+    marcarLancadosFechados_(x.aberto.id);
+    return { id: x.aberto.id, gastos: gastos.map(g => ({ categoria: g.categoria, gasto: g.gasto, valor: g.valor, forma: g.forma, descricao: g.descricao })), abertura: x.aberto.abertura, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
       totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro,
-      recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, vendasPdv: pdv.total, ajustado: alterado, justificativaRecebimentos: alterado ? justRec : '' };
+      recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, _pdv: pdv, _alterado: alterado };
   });
+}
+
+function marcarLancadosFechados_(caixaId) {
+  const sh = aba('GastosLancados'), dados = linhas('GastosLancados');
+  dados.forEach((l, i) => { if (Number(l[1]) === Number(caixaId) && String(l[11]) === 'Lançado') sh.getRange(i + 2, 12).setValue('No fechamento'); });
 }
 
 /** Administrador corrige os valores de abertura e/ou fechamento (motivo obrigatório, tudo fica registrado). */
@@ -1192,6 +1267,15 @@ function caixaFecharAdmin(req) {
     const agora = Date.now();
     const texto = '[Fechado pelo administrador]' + (obs ? ' ' + obs : '');
     sh.getRange(linha, 7, 1, 6).setValues([[formatar(agora, 'dd/MM/yyyy HH:mm'), valor, texto, 'Fechado', c.aberturaMs, agora]]);
+    const lanc = gastosLancados_(c.id);
+    if (lanc.length) {
+      const quando = formatar(agora, 'dd/MM/yyyy HH:mm'), shG = aba('CaixaGastos');
+      const rows = lanc.map(g => [c.id, quando, c.funcionario, g.categoria, 'Gasto', g.valor, g.descricao, g.comprovante, g.forma]);
+      shG.getRange(shG.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+      const tot = moedaNum_(lanc.reduce((s2, g) => s2 + g.valor, 0)), din = moedaNum_(lanc.filter(g => g.forma === 'Dinheiro').reduce((s2, g) => s2 + g.valor, 0));
+      sh.getRange(linha, 20, 1, 3).setValues([[tot, din, moedaNum_(tot - din)]]);
+      marcarLancadosFechados_(c.id);
+    }
     aba(ABA_HIST).appendRow([formatar(agora, 'dd/MM/yyyy HH:mm:ss'), 'Fechamento de caixa pelo administrador', 'Caixa ' + c.id,
       c.funcionario, c.abertura, '', obs || '(sem observação)', 'Abertura ' + moedaTxt_(c.valorAbertura) + ' → fechamento ' + moedaTxt_(valor)]);
     return { diferenca: Math.round((valor - c.valorAbertura) * 100) / 100 };
@@ -1235,7 +1319,7 @@ function caixaHistorico(req) {
   });
   return { caixas: linhas('Caixa').filter(l => l[0] !== '').map(lerCaixa_)
     .filter(c => c.aberturaMs >= inicio && c.aberturaMs <= fim && (!fid || c.funcionarioId === fid))
-    .map(c => { c.gastos = gastosPorCaixa[c.id] || []; return c; })
+    .map(c => { c.gastos = gastosPorCaixa[c.id] || (c.status === 'Aberto' ? gastosLancados_(c.id).map(g => ({ categoria: g.categoria, gasto: true, valor: g.valor, descricao: g.descricao, comprovante: g.comprovante, forma: g.forma })) : []); return c; })
     .sort((a, b) => b.aberturaMs - a.aberturaMs) };
 }
 
@@ -1535,8 +1619,10 @@ const ACOES_LOG_ = {
     return ['Estoque', 'Fez o check list do estoque', 'nº ' + r.checklistId + ' — ' + n('Risco') + ' em risco, ' + n('Falta') + ' em falta' + ((r.compras || []).length ? ' — ' + r.compras.length + ' item(ns) enviados para a lista de compras' : '')];
   },
   caixaAbrir: (q, r) => ['Caixa', 'Abriu o caixa', 'valor de abertura ' + moedaTxt_(r.valor)],
+  caixaGastoLancar: (q, r) => ['Caixa', 'Lançou gasto', r.gasto.categoria + (r.gasto.descricao ? ' (' + r.gasto.descricao + ')' : '') + ' — ' + moedaTxt_(r.gasto.valor) + ' no ' + r.gasto.forma.toLowerCase() + ' — ' + r.gasto.fotos + ' foto(s)'],
+  caixaGastoExcluir: (q, r) => ['Caixa', 'Excluiu gasto lançado', r.gasto.categoria + ' — ' + moedaTxt_(r.gasto.valor)],
   caixaFechar: (q, r) => ['Caixa', 'Fechou o caixa', 'abertura ' + moedaTxt_(r.valorAbertura) + ' → fechamento ' + moedaTxt_(r.valorFechamento) + ' — gastos ' + moedaTxt_(r.totalGastos) +
-    (r.ajustado ? ' — ⚠ recebimentos alterados (PDV ' + moedaTxt_(r.vendasPdv) + ' → ' + moedaTxt_(r.vendasMaquininha + r.vendasDinheiro) + '): ' + r.justificativaRecebimentos : '')],
+    (r._alterado ? ' — ⚠ vendas informadas ' + moedaTxt_(r.vendasMaquininha + r.vendasDinheiro) + ' ≠ PDV ' + moedaTxt_(r._pdv.total) : (r._pdv && r._pdv.qtd ? ' — vendas conferem com o PDV' : ''))],
   caixaCorrigir: (q, r, c) => ['Caixa', 'Corrigiu valores do caixa', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — motivo: ' + q.motivo],
   caixaConferir: (q, r, c) => ['Caixa', 'Conferiu o caixa (check)', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — contado ' + moedaTxt_(q.valorConferido)],
   caixaFecharAdmin: (q, r, c) => ['Caixa', 'Fechou o caixa pelo administrador', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — ' + moedaTxt_(q.valor)],
@@ -1751,7 +1837,11 @@ function meuCaixa_(req) {
   const q = vendedor_(req);
   if (!q.id) return { caixa: null, administrador: true, operacao: pdvEmOperacao_() };
   const c = linhas('Caixa').map(lerCaixa_).filter(x => x.funcionarioId === q.id && x.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
-  return { caixa: c ? { id: c.id, abertura: c.abertura, funcionario: c.funcionario } : null, funcionario: q.nome, operacao: pdvEmOperacao_() };
+  let sugestao = null;
+  if (!c) { const ult = linhas('Caixa').map(lerCaixa_).filter(x => x.funcionarioId === q.id && x.status === 'Fechado').sort((a, b) => b.fechamentoMs - a.fechamentoMs)[0];
+    if (ult && ult.valorFechamento !== null && ult.valorFechamento !== '') sugestao = Number(ult.valorFechamento) || 0; }
+  return { caixa: c ? { id: c.id, abertura: c.abertura, funcionario: c.funcionario, valorAbertura: c.valorAbertura, resumo: resumoCaixaAberto_(c) } : null,
+    funcionario: q.nome, funcionarioId: q.id, operacao: pdvEmOperacao_(), sugestaoTroco: sugestao };
 }
 function totaisVendas_(lista) {
   const t = { qtd: 0, total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0, desconto: 0, taxa: 0, canceladas: 0 };
