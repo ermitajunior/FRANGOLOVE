@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 54; // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 55; // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -768,7 +768,7 @@ function listarRotinas(apenasAtivas) {
 function rotinasDia(req) {
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
   const feitas = linhas('RotinasFeitas').filter(l => String(l[1]) === dia)
-    .map(l => ({ id: Number(l[0]), rotinaId: Number(l[2]), tarefa: String(l[3]), funcionario: String(l[4]), hora: String(l[5]) }));
+    .map(l => ({ id: Number(l[0]), rotinaId: Number(l[2]), tarefa: String(l[3]), funcionario: String(l[4]), hora: txtMs_(l[5], 0, 'HH:mm') }));
   return { dia: dia, hoje: dia_(Date.now()), tarefas: listarRotinas(true), feitas: feitas };
 }
 
@@ -836,7 +836,7 @@ function afazeresHistorico(req) {
   linhas('AfazeresPeriodicos').forEach(l => {
     const id = Number(l[0]), momento = Number(l[7]);
     if (!id || momento < inicio || momento > fim) return;
-    if (!grupos[id]) grupos[id] = { id: id, tipo: String(l[1]), quando: String(l[2]), funcionario: String(l[3]), momento: momento, itens: [] };
+    if (!grupos[id]) grupos[id] = { id: id, tipo: String(l[1]), quando: txtMs_(l[2], momento, 'dd/MM/yyyy HH:mm'), funcionario: String(l[3]), momento: momento, itens: [] };
     grupos[id].itens.push({ item: String(l[4]), parte: String(l[5] || ''), situacao: String(l[6]) });
   });
   return { formularios: Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.momento - a.momento) };
@@ -847,7 +847,7 @@ function ultimoAfazer(req) {
   let ultimo = null;
   linhas('AfazeresPeriodicos').forEach(l => {
     if (String(l[1]) === tipo && (!ultimo || Number(l[7]) > ultimo.momento)) {
-      ultimo = { id: Number(l[0]), quando: String(l[2]), funcionario: String(l[3]), momento: Number(l[7]) };
+      ultimo = { id: Number(l[0]), quando: txtMs_(l[2], l[7], 'dd/MM/yyyy HH:mm'), funcionario: String(l[3]), momento: Number(l[7]) };
     }
   });
   return { ultimo: ultimo };
@@ -859,7 +859,7 @@ function listarCompras() {
   const limite = Date.now() - 7 * 24 * 3600 * 1000;
   const itens = linhas('Compras').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
     id: Number(l[0]), item: String(l[1]), quantidade: String(l[2]), observacao: String(l[3]),
-    comprado: String(l[4]) === 'Comprado', quem: String(l[5]), criado: String(l[6]), compradoEm: String(l[7]),
+    comprado: String(l[4]) === 'Comprado', quem: String(l[5]), criado: txtMs_(l[6], 0, 'dd/MM/yyyy HH:mm'), compradoEm: txtMs_(l[7], 0, 'dd/MM/yyyy HH:mm'),
   }));
   return { itens: itens.filter(i => !i.comprado || !i.compradoEm || parseData_(i.compradoEm) >= limite) };
 }
@@ -992,7 +992,7 @@ function checklistsAgrupados_() {
   linhas('EstoqueChecklists').forEach(l => {
     const id = Number(l[0]);
     if (!id) return;
-    if (!grupos[id]) grupos[id] = { id: id, quando: String(l[1]), funcionario: String(l[2]), momento: Number(l[7]), itens: [] };
+    if (!grupos[id]) grupos[id] = { id: id, quando: txtMs_(l[1], l[7], 'dd/MM/yyyy HH:mm'), funcionario: String(l[2]), momento: Number(l[7]), itens: [] };
     grupos[id].itens.push({ itemId: Number(l[3]), item: String(l[4]), quantidade: numeroOuVazio(l[5]), situacao: String(l[6]) });
   });
   return Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.momento - a.momento);
@@ -1026,13 +1026,30 @@ function valorDinheiro_(v) {
   return Math.round(n * 100) / 100;
 }
 
+/**
+ * Data/hora para mostrar. A planilha converte textos como "16:47" ou "28/12/2026 20:30" em data/hora
+ * (e "16:47" vira 30/12/1899); por isso usamos o momento gravado em ms quando existe, sempre no fuso de Rondônia.
+ */
+function txtMs_(valor, ms, fmt) {
+  ms = Number(ms) || 0;
+  if (ms > 0) return formatar(ms, fmt);
+  if (valor instanceof Date) return Utilities.formatDate(valor, fusoPlanilha_(), fmt);
+  return String(valor === null || valor === undefined ? '' : valor);
+}
+let _fusoPlanilha = null;
+/** Fuso da planilha (é nele que ela converteu o texto em data/hora). */
+function fusoPlanilha_() {
+  if (_fusoPlanilha) return _fusoPlanilha;
+  try { _fusoPlanilha = SpreadsheetApp.getActive().getSpreadsheetTimeZone() || FUSO; } catch (e) { _fusoPlanilha = FUSO; }
+  return _fusoPlanilha;
+}
 function lerCaixa_(l) {
   return {
     id: Number(l[0]), funcionarioId: Number(l[1]), funcionario: String(l[2]),
-    abertura: String(l[3]), valorAbertura: numeroOuVazio(l[4]), obsAbertura: String(l[5] || ''),
-    fechamento: String(l[6] || ''), valorFechamento: numeroOuVazio(l[7]), obsFechamento: String(l[8] || ''),
+    abertura: txtMs_(l[3], l[10], 'dd/MM/yyyy HH:mm'), valorAbertura: numeroOuVazio(l[4]), obsAbertura: String(l[5] || ''),
+    fechamento: txtMs_(l[6] || '', l[11], 'dd/MM/yyyy HH:mm'), valorFechamento: numeroOuVazio(l[7]), obsFechamento: String(l[8] || ''),
     status: String(l[9]), aberturaMs: Number(l[10]) || 0, fechamentoMs: Number(l[11]) || 0,
-    conferido: simNao(l[12]), valorConferido: numeroOuVazio(l[13]), conferidoEm: String(l[14] || ''),
+    conferido: simNao(l[12]), valorConferido: numeroOuVazio(l[13]), conferidoEm: txtMs_(l[14] || '', 0, 'dd/MM/yyyy HH:mm'),
     obsConferencia: String(l[15] || ''), correcoes: String(l[16] || ''),
     vendasMaquininha: numeroOuVazio(l[17]), vendasDinheiro: numeroOuVazio(l[18]), totalGastos: numeroOuVazio(l[19]),
     gastosDinheiro: numeroOuVazio(l[20]), gastosCartao: numeroOuVazio(l[21]),
@@ -1114,7 +1131,7 @@ function validarGastos_(lista) {
 
 // ---------------------------------------------------------------- Gastos lançados na hora (antes do fechamento)
 function lerLancado_(l) {
-  return { id: Number(l[0]), caixaId: Number(l[1]), funcionarioId: Number(l[2]), funcionario: String(l[3]), data: String(l[4]), momento: Number(l[5]) || 0,
+  return { id: Number(l[0]), caixaId: Number(l[1]), funcionarioId: Number(l[2]), funcionario: String(l[3]), data: txtMs_(l[4], l[5], 'dd/MM/yyyy HH:mm'), momento: Number(l[5]) || 0,
     categoria: String(l[6]), valor: Number(l[7]) || 0, forma: String(l[8]), descricao: String(l[9] || ''), comprovante: String(l[10] || ''), status: String(l[11] || '') };
 }
 function gastosLancados_(caixaId) {
@@ -1412,7 +1429,7 @@ function informarProblema(req) {
 function manutencaoHistorico(req) {
   const eid = Number(req.equipamentoId) || 0;
   return { ocorrencias: linhas('Manutencoes').filter(l => l[0] !== '').map(l => ({
-    id: Number(l[0]), quando: String(l[1]), equipamentoId: Number(l[2]), equipamento: String(l[3]),
+    id: Number(l[0]), quando: txtMs_(l[1], l[7], 'dd/MM/yyyy HH:mm'), equipamentoId: Number(l[2]), equipamento: String(l[3]),
     problema: String(l[4]), foto: String(l[5] || ''), informadoPor: String(l[6] || ''), momento: Number(l[7]) || 0,
   })).filter(o => !eid || o.equipamentoId === eid).sort((a, b) => b.momento - a.momento) };
 }
@@ -1420,7 +1437,7 @@ function manutencaoHistorico(req) {
 // ------------------------------------------------------------------ Escala mensal
 
 function hora_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, FUSO, 'HH:mm');
+  if (v instanceof Date) return Utilities.formatDate(v, fusoPlanilha_(), 'HH:mm');
   const s = String(v || '').trim();
   const m = s.match(/^(\d{1,2}):(\d{2})/);
   return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
@@ -1696,7 +1713,7 @@ function listarAtividades(req) {
   const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();
   const quem = String(req.quem || ''), area = String(req.area || '');
   const lista = linhas('Atividades').filter(l => l[5] !== '').map(l => ({
-    data: String(l[0]), quem: String(l[1]), area: String(l[2]), acao: String(l[3]), detalhes: String(l[4] || ''), momento: Number(l[5]) || 0,
+    data: txtMs_(l[0], l[5], 'dd/MM/yyyy HH:mm'), quem: String(l[1]), area: String(l[2]), acao: String(l[3]), detalhes: String(l[4] || ''), momento: Number(l[5]) || 0,
   })).filter(a => a.momento >= inicio && a.momento <= fim && (!quem || a.quem === quem) && (!area || a.area === area))
     .sort((a, b) => b.momento - a.momento);
   return { atividades: lista.slice(0, 1000), total: lista.length };
@@ -1829,12 +1846,12 @@ const moedaNum_ = v => Math.round((Number(v) || 0) * 100) / 100;
 function lerVenda_(l) {
   let itens = [];
   try { itens = JSON.parse(String(l[24] || '[]')); } catch (e) { itens = []; }
-  return { id: Number(l[0]), pedido: Number(l[1]), data: String(l[2]), hora: String(l[3]), momento: Number(l[4]) || 0,
+  return { id: Number(l[0]), pedido: Number(l[1]), data: txtMs_(l[2], l[4], 'dd/MM/yyyy'), hora: txtMs_(l[3], l[4], 'HH:mm'), momento: Number(l[4]) || 0,
     funcionarioId: Number(l[5]) || 0, funcionario: String(l[6]), caixaId: Number(l[7]) || 0, tipo: String(l[8]), bairro: String(l[9] || ''),
     itensTexto: String(l[10] || ''), subtotal: moedaNum_(l[11]), desconto: moedaNum_(l[12]), taxa: moedaNum_(l[13]), total: moedaNum_(l[14]),
     dinheiro: moedaNum_(l[15]), pix: moedaNum_(l[16]), debito: moedaNum_(l[17]), credito: moedaNum_(l[18]), recebido: moedaNum_(l[19]), troco: moedaNum_(l[20]),
     status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || ''), cupom: String(l[26] || ''),
-    situacao: String(l[27] || ''), entregueEm: String(l[28] || ''), entreguePor: String(l[29] || ''), devolucao: String(l[30] || '') };
+    situacao: String(l[27] || ''), entregueEm: txtMs_(l[28] || '', 0, 'dd/MM/yyyy HH:mm'), entreguePor: String(l[29] || ''), devolucao: String(l[30] || '') };
 }
 function registrarVenda(req) {
   if (!pdvEmOperacao_()) throw new Error('A Nova venda está em MODO TESTE: nada é gravado. O administrador coloca em operação em Administrador → Vendas (PDV).');
@@ -1898,7 +1915,7 @@ function lerCupom_(l) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(ate)) ate += ' 23:59';   // cupons antigos (só data): vale o dia inteiro
   return { id: Number(l[0]), codigo: String(l[1]), tipo: String(l[2]) === 'Valor' ? 'Valor' : 'Porcentagem', valor: Number(l[3]) || 0,
     validade: ate, limite: l[5] === '' || l[5] === null ? 0 : Number(l[5]) || 0, usos: Number(l[6]) || 0,
-    ativo: String(l[7]) !== 'Não', criado: String(l[8] || ''), obs: String(l[9] || '') };
+    ativo: String(l[7]) !== 'Não', criado: txtMs_(l[8] || '', 0, 'dd/MM/yyyy HH:mm'), obs: String(l[9] || '') };
 }
 const validadeTxt_ = v => { const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' às ' + m[4] : '') : String(v); };
 function descreverCupom_(c) {
@@ -2020,9 +2037,9 @@ function registrarMotoboy_(nome, tel) {
 }
 const conferirTelMotoboy_ = (nome, tel) => { if (nome && String(tel || '').replace(/\D/g, '').length < 10) throw new Error('Digite o telefone do motoboy com DDD (obrigatório)'); };
 function lerEntrega_(l) {
-  return { id: Number(l[0]), data: String(l[1]), hora: String(l[2]), momento: Number(l[3]) || 0, motoboy: String(l[4] || ''), bairro: String(l[5] || ''), taxa: moedaNum_(l[6]),
+  return { id: Number(l[0]), data: txtMs_(l[1], l[3], 'dd/MM/yyyy'), hora: txtMs_(l[2], l[3], 'HH:mm'), momento: Number(l[3]) || 0, motoboy: String(l[4] || ''), bairro: String(l[5] || ''), taxa: moedaNum_(l[6]),
     pedido: String(l[7] || ''), vendaId: Number(l[8]) || 0, origem: String(l[9] || ''), lancadoPor: String(l[10] || ''), status: String(l[11] || 'Pendente'),
-    pagoEm: String(l[12] || ''), pagoPor: String(l[13] || ''), forma: String(l[14] || ''), gastoId: Number(l[15]) || 0, obs: String(l[16] || ''), telefone: String(l[17] || '') };
+    pagoEm: txtMs_(l[12] || '', 0, 'dd/MM/yyyy HH:mm'), pagoPor: String(l[13] || ''), forma: String(l[14] || ''), gastoId: Number(l[15]) || 0, obs: String(l[16] || ''), telefone: String(l[17] || '') };
 }
 function novaEntrega_(o) {
   const id = proximoId('Entregas'), m = o.momento || Date.now();
