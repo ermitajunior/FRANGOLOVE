@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 46; // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 47; // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -1062,7 +1062,7 @@ function caixaAbrir(req) {
 function caixaAberto(req) {
   const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
   return { funcionario: x.f.nome, caixa: x.aberto, pdvOperacao: pdvEmOperacao_(), pdv: null,
-    gastosLancados: x.aberto ? gastosLancados_(x.aberto.id) : [], categorias: CATEGORIAS_GASTO, entregas: resumoEntregas_(dia_(Date.now())) };
+    gastosLancados: x.aberto ? gastosLancados_(x.aberto.id) : [], categorias: CATEGORIAS_GASTO, entregas: resumoEntregas_(dia_(Date.now())), pendentesMotoboys: pendentesMotoboys_() };
 }
 
 const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
@@ -1216,7 +1216,7 @@ function caixaFechar(req) {
     const sh = aba('CaixaGastos');
     sh.getRange(sh.getLastRow() + 1, 1, linhasGastos.length, linhasGastos[0].length).setValues(linhasGastos);
     marcarLancadosFechados_(x.aberto.id);
-    return { entregas: resumoEntregas_(dia_(agora)), id: x.aberto.id, gastos: gastos.map(g => ({ categoria: g.categoria, gasto: g.gasto, valor: g.valor, forma: g.forma, descricao: g.descricao })), abertura: x.aberto.abertura, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
+    return { entregas: resumoEntregas_(dia_(agora)), pendentesMotoboys: pendentesMotoboys_(), id: x.aberto.id, gastos: gastos.map(g => ({ categoria: g.categoria, gasto: g.gasto, valor: g.valor, forma: g.forma, descricao: g.descricao })), abertura: x.aberto.abertura, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
       totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro,
       recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, _pdv: pdv, _alterado: alterado,
@@ -1662,7 +1662,7 @@ const ACOES_LOG_ = {
   excluirVenda: (q, r) => ['Vendas (PDV)', 'Excluiu venda', 'pedido nº ' + r.pedidos.join(', ') + ' de ' + r.dia.split('-').reverse().join('/') + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   excluirVendasDia: (q, r) => ['Vendas (PDV)', 'Excluiu as vendas do dia', r.dia.split('-').reverse().join('/') + ' — ' + r.qtd + ' venda(s), ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   salvarMotoboys: (q, r) => ['Delivery', 'Alterou a lista de motoboys', r.motoboys.map(m => m.nome).join(', ')],
-  salvarEntrega: (q, r) => ['Delivery', 'Lançou entrega', r.entrega.motoboy + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa)],
+  salvarEntrega: (q, r) => ['Delivery', 'Lançou entrega', (r.entrega.motoboy || 'sem motoboy') + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa) + (r.entrega.status === 'Pago' ? ' — paga na hora' : ' — a pagar')],
   atribuirEntrega: (q, r) => ['Delivery', 'Definiu motoboy da entrega', (r.entrega.pedido ? 'pedido nº ' + r.entrega.pedido + ' — ' : '') + r.entrega.bairro + ' → ' + r.entrega.motoboy],
   excluirEntrega: (q, r) => ['Delivery', 'Excluiu entrega', r.entrega.motoboy + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa) + ' — motivo: ' + q.motivo],
   pagarMotoboy: (q, r) => ['Delivery', 'Pagou motoboy', r.motoboy + ' — ' + r.qtd + ' entrega(s) — ' + moedaTxt_(r.total) + ' — ' + r.forma + (r.gastoId ? ' (lançado no caixa)' : ' (fora do caixa)')],
@@ -1742,6 +1742,7 @@ function resumoInicio(req) {
       caixasSemConferir: caixas.filter(c => c.status === 'Fechado' && !c.conferido).length,
       problemas: linhas('Manutencoes').filter(l => Number(l[7]) >= limiteManut).length,
       compras: linhas('Compras').filter(l => l[1] !== '' && String(l[4]) !== 'Comprado').length,
+      motoboysPendente: (() => { const p = pendentesMotoboys_(); return { qtd: p.qtd, total: p.total }; })(),
     };
   }
   return saida;
@@ -1868,7 +1869,10 @@ function registrarVenda(req) {
       subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300), cupom ? cupom.codigo : '']);
     if (cupom) { const lc = linhaDoId('Cupons', cupom.id); if (lc > 0) { const shc = aba('Cupons'); shc.getRange(lc, 7).setValue((Number(shc.getRange(lc, 7, 1, 1).getValues()[0][0]) || 0) + 1); } }
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
-    if (tipo === 'Delivery') { try { novaEntrega_({ motoboy: v.motoboy, bairro: v.bairro, taxa: taxa, pedido: pedido, vendaId: id, origem: 'PDV', lancadoPor: quem.nome, momento: agora }); } catch (e) { /* a venda vale mesmo assim */ } }
+    if (tipo === 'Delivery') { try {
+      const ent = novaEntrega_({ motoboy: v.motoboy, bairro: v.bairro, taxa: taxa, pedido: pedido, vendaId: id, origem: 'PDV', lancadoPor: quem.nome, momento: agora });
+      if (v.motoboyPago && taxa > 0) pagarEntregasNoCaixa_([{ n: linhaDoId('Entregas', ent.id), e: ent }], cx, quem, 'Dinheiro', ' (paga na hora)');
+    } catch (e) { /* a venda vale mesmo assim */ } }
     return { venda: venda };
   });
 }
@@ -2010,13 +2014,19 @@ function entregasDia_(req) {
   vendedor_(req);
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
   const lista = linhas('Entregas').filter(x => x[0] !== '').map(lerEntrega_).filter(e => dia_(e.momento) === dia && e.status !== 'Cancelada').sort((a, b) => a.momento - b.momento);
-  return { dia: dia, entregas: lista, motoboys: motoboys_(), resumo: resumoEntregas_(dia) };
+  return { dia: dia, entregas: lista, pendentes: pendentesMotoboys_(), motoboys: motoboys_(), resumo: resumoEntregas_(dia) };
 }
 function salvarEntrega_(req) {
   const q = vendedor_(req), e = req.entrega || {};
   if (!texto_(e.bairro, 60)) throw new Error('Escolha o bairro / local da entrega');
   if (!(moedaNum_(e.taxa) > 0)) throw new Error('Informe o valor da taxa');
-  return comTrava(() => ({ entrega: novaEntrega_({ motoboy: e.motoboy, bairro: e.bairro, taxa: e.taxa, pedido: texto_(e.pedido, 10), origem: 'Manual', lancadoPor: q.nome, obs: e.obs }) }));
+  const caixa = caixaAbertoDe_(q.id);
+  if (e.pagoNaHora && q.id && !caixa) throw new Error('Para pagar na hora com o dinheiro da gaveta, abra o seu caixa primeiro (em Vender).');
+  return comTrava(() => {
+    const ent = novaEntrega_({ motoboy: e.motoboy, bairro: e.bairro, taxa: e.taxa, pedido: texto_(e.pedido, 10), origem: 'Manual', lancadoPor: q.nome, obs: e.obs });
+    if (e.pagoNaHora) { pagarEntregasNoCaixa_([{ n: linhaDoId('Entregas', ent.id), e: ent }], caixa, q, 'Dinheiro', ' (paga na hora)'); ent.status = 'Pago'; }
+    return { entrega: ent };
+  });
 }
 function linhaEntrega_(id) {
   const n = linhaDoId('Entregas', id); if (n < 0) throw new Error('Entrega não encontrada');
@@ -2051,18 +2061,35 @@ function pagarMotoboy_(req) {
   if (forma === 'Dinheiro' && !caixa && q.id) throw new Error('Para pagar com o dinheiro da gaveta, abra o seu caixa primeiro (em Vender).');
   return comTrava(() => {
     const dados = linhas('Entregas'), sh = aba('Entregas'), alvo = [];
-    dados.forEach((l, i) => { if (l[0] === '') return; const e = lerEntrega_(l); if (e.motoboy === motoboy && e.status === 'Pendente' && dia_(e.momento) === dia) alvo.push({ n: i + 2, e: e }); });
-    if (!alvo.length) throw new Error('Não há entregas pendentes de ' + motoboy + ' neste dia');
-    const total = moedaNum_(alvo.reduce((t, a) => t + a.e.taxa, 0)), agora = Date.now();
-    let gastoId = 0;
-    if (caixa) {
-      gastoId = proximoId('GastosLancados');
-      aba('GastosLancados').appendRow([gastoId, caixa.id, q.id, q.nome, formatar(agora, 'dd/MM/yyyy HH:mm'), agora, 'Taxa de motoboy', total, forma === 'Pix' ? 'Cartão' : 'Dinheiro',
-        'Acerto de entregas — ' + alvo.length + ' entrega(s)' + (forma === 'Pix' ? ' (Pix)' : ''), '', 'Lançado']);
-    }
-    alvo.forEach(a => sh.getRange(a.n, 12, 1, 5).setValues([['Pago', formatar(agora, 'dd/MM/yyyy HH:mm'), q.nome, forma, gastoId || '']]));
-    return { motoboy: motoboy, qtd: alvo.length, total: total, forma: forma, gastoId: gastoId, entregas: alvo.map(a => a.e) };
+    dados.forEach((l, i) => { if (l[0] === '') return; const e = lerEntrega_(l); if ((e.motoboy || '(sem motoboy)') === motoboy && e.status === 'Pendente') alvo.push({ n: i + 2, e: e }); });
+    if (!alvo.length) throw new Error('Não há entregas pendentes de ' + motoboy);
+    const p = pagarEntregasNoCaixa_(alvo, caixa, q, forma, '');
+    return { motoboy: motoboy, qtd: alvo.length, total: p.total, forma: forma, gastoId: p.gastoId, entregas: alvo.map(a => a.e) };
   });
+}
+/** Paga entregas (linhas da aba) e, se houver caixa aberto, lança o gasto "Taxa de motoboy". Usar dentro de comTrava. */
+function pagarEntregasNoCaixa_(alvo, caixa, q, forma, sufixo) {
+  const total = moedaNum_(alvo.reduce((t, a) => t + a.e.taxa, 0)), agora = Date.now();
+  let gastoId = 0;
+  if (caixa) {
+    gastoId = proximoId('GastosLancados');
+    aba('GastosLancados').appendRow([gastoId, caixa.id, q.id, q.nome, formatar(agora, 'dd/MM/yyyy HH:mm'), agora, 'Taxa de motoboy', total, forma === 'Pix' ? 'Cartão' : 'Dinheiro',
+      'Acerto de entregas — ' + alvo.length + ' entrega(s)' + (sufixo || '') + (forma === 'Pix' ? ' (Pix)' : ''), '', 'Lançado']);
+  }
+  const sh = aba('Entregas');
+  alvo.forEach(a => sh.getRange(a.n, 12, 1, 5).setValues([['Pago', formatar(agora, 'dd/MM/yyyy HH:mm'), q.nome, forma, gastoId || '']]));
+  return { total: total, gastoId: gastoId };
+}
+function caixaAbertoDe_(fid) {
+  return fid ? linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === fid && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0] || null : null;
+}
+/** Todas as entregas ainda não pagas (de qualquer dia), por motoboy. */
+function pendentesMotoboys_() {
+  const l = linhas('Entregas').filter(x => x[0] !== '').map(lerEntrega_).filter(e => e.status === 'Pendente');
+  const por = {};
+  l.forEach(e => { const k = e.motoboy || '(sem motoboy)'; const p = por[k] = por[k] || { nome: k, qtd: 0, total: 0, entregas: [] }; p.qtd++; p.total = moedaNum_(p.total + e.taxa); p.entregas.push(e); });
+  const lista = Object.keys(por).map(k => por[k]);
+  return { qtd: l.length, total: moedaNum_(l.reduce((t, e) => t + e.taxa, 0)), porMotoboy: lista };
 }
 function cancelarEntregasDaVenda_(ids) {
   const sh = aba('Entregas');

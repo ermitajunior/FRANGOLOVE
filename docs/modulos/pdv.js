@@ -4,7 +4,7 @@
 // Sem internet, a venda fica guardada no aparelho e é enviada sozinha quando a conexão voltar.
 
 const FORMAS_PAG = [["Dinheiro", "💵"], ["Pix", "⚡"], ["Débito", "💳"], ["Crédito", "💳"]];
-let pdvProdutos = [], pdvCategoria = "", pdvCarrinho = [], pdvTipo = "Balcão", pdvBairro = "", pdvMotoboy = "", pdvPag = {};
+let pdvProdutos = [], pdvCategoria = "", pdvCarrinho = [], pdvTipo = "Balcão", pdvBairro = "", pdvMotoboy = "", pdvMotoPago = null, pdvPag = {};
 try { pdvProdutos = JSON.parse(localStorage.getItem("pdv_produtos") || "[]"); } catch (e) { pdvProdutos = []; }
 
 // ---------------------------------------------------------------- Fila offline
@@ -129,6 +129,8 @@ document.addEventListener("click", e => {
   const id = e.target && e.target.id;
   const bx = e.target && e.target.closest ? e.target.closest("[data-vd-excluir]") : null;
   if (bx) { e.stopPropagation(); const v = vdDados.vendas.find(x => x.id === Number(bx.dataset.vdExcluir)); if (v) excluirVendaPdv(v); return; }
+  const mp = e.target && e.target.closest ? e.target.closest("[data-moto-pag]") : null;
+  if (mp) { pdvMotoPago = mp.dataset.motoPag === "true"; document.querySelectorAll("[data-moto-pag]").forEach(b => b.classList.toggle("ativo", b === mp)); return; }
   if (id === "pdvCupomAplicar") aplicarCupomPdv();
   else if (id === "pdvCupomTirar") tirarCupomPdv();
   else if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
@@ -302,6 +304,7 @@ function desenharPagamentoPdv() {
   const sm = $("pdvMotoboy"), motos = typeof motoboysGuardados === "function" ? motoboysGuardados() : [];
   sm.innerHTML = '<option value="">Motoboy: definir depois</option>' + motos.map(m => '<option value="' + esc(m.nome) + '">🛵 ' + esc(m.nome) + "</option>").join("");
   sm.value = pdvMotoboy;
+  document.querySelectorAll("[data-moto-pag]").forEach(b => b.classList.toggle("ativo", pdvMotoPago !== null && String(pdvMotoPago) === b.dataset.motoPag));
   atualizarTotaisPdv();
 }
 function restantePdv() {
@@ -345,13 +348,14 @@ function novoIdCliente() { return "V" + Date.now().toString(36) + Math.random().
 async function finalizarVendaPdv() {
   if (!pdvCarrinho.length) { aviso("O pedido está vazio"); return; }
   if (pdvTipo === "Delivery" && !pdvBairro) { aviso("Escolha o bairro da entrega"); return; }
+  if (pdvTipo === "Delivery" && pdvMotoPago === null) { aviso("Informe se a taxa do motoboy foi paga na hora ou fica a pagar"); $("pdvMotoPag").scrollIntoView({ block: "center" }); return; }
   const formas = Object.keys(pdvPag);
   if (!formas.length) { aviso("Escolha a forma de pagamento"); return; }
   const total = totalPdv(), outras = formas.filter(f => f !== "Dinheiro").reduce((t, f) => t + (lerMoeda(pdvPag[f]) || 0), 0);
   const recebido = "Dinheiro" in pdvPag ? (lerMoeda(pdvPag.Dinheiro) || 0) : 0;
   if (outras - total > 0.004) { aviso("Os valores de Pix/cartão passam do total"); return; }
   if (outras + recebido + 0.004 < total) { aviso("Falta " + moeda(total - outras - recebido) + " para completar o pagamento"); return; }
-  const venda = { idCliente: novoIdCliente(), obs: $("pdvObsGeral").value.trim(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "", motoboy: pdvTipo === "Delivery" ? pdvMotoboy : "",
+  const venda = { idCliente: novoIdCliente(), obs: $("pdvObsGeral").value.trim(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "", motoboy: pdvTipo === "Delivery" ? pdvMotoboy : "", motoboyPago: pdvTipo === "Delivery" && pdvMotoPago === true,
     taxaEntrega: taxaPdv(), desconto: descontoPdv(), cupom: pdvCupom ? pdvCupom.codigo : "", recebido: recebido, momentoCliente: agoraCerta(),
     pagamentos: formas.map(f => ({ forma: f, valor: f === "Dinheiro" ? Math.max(0, Math.round((total - outras) * 100) / 100) : lerMoeda(pdvPag[f]) || 0 })) };
   const b = $("pdvFinalizar"); b.disabled = true;
@@ -372,7 +376,7 @@ async function finalizarVendaPdv() {
   const dados = r || { teste: teste, pedido: teste ? "T-" + proxNumTeste() : null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
     subtotal: subtotalPdv(), desconto: venda.desconto, cupom: venda.cupom, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
-  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvMotoboy = ""; pdvCupom = null; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
+  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvMotoboy = ""; pdvMotoPago = null; pdvCupom = null; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
   if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
   modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
@@ -637,7 +641,8 @@ registrarModulo({
         <button class="btn largo perigo" id="pdvLimpar" style="margin-top:6px">Limpar pedido</button></div>
       <div class="painel">
         <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
-        <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select><select id="pdvMotoboy" style="margin-top:6px"></select></div>
+        <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select><select id="pdvMotoboy" style="margin-top:6px"></select>
+          <div class="afz-botoes" id="pdvMotoPag" style="margin-top:6px"><span class="t2" style="align-self:center;font-size:13px">Taxa do motoboy:</span><button class="forma-btn" data-moto-pag="true">✅ Pago na hora</button><button class="forma-btn" data-moto-pag="false">⏳ Fica a pagar</button></div></div>
         <div class="campo" style="margin-top:8px"><label for="pdvCupom">🎟 Cupom de desconto</label>
           <div class="cupom-linha" id="pdvCupomLinha"><input id="pdvCupom" maxlength="40" autocomplete="off" autocapitalize="off" placeholder="Digite o cupom (ex.: menos15%)"><button class="btn" id="pdvCupomAplicar">Aplicar</button></div>
           <div id="pdvCupomInfo"></div></div>

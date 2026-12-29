@@ -52,6 +52,7 @@ function desenharResumoInicio() {
   if (r.loja) {
     const l = r.loja;
     if (l.caixasAbertos.length) ch.push(chipAviso("💰 " + l.caixasAbertos.length + " caixa(s) aberto(s)", "amarelo", "caixaadmin"));
+    if (l.motoboysPendente && l.motoboysPendente.qtd) ch.push(chipAviso("🛵 " + moeda(l.motoboysPendente.total) + " a pagar aos motoboys (" + l.motoboysPendente.qtd + ")", "amarelo", "acerto"));
     if (l.caixasSemConferir) ch.push(chipAviso("✔ " + l.caixasSemConferir + " caixa(s) sem conferência", "azul", "caixaadmin"));
     if (l.problemas) ch.push(chipAviso("🔧 " + l.problemas + " problema(s) de manutenção (48h)", "vermelho", "manuthist"));
     if (l.compras) ch.push(chipAviso("🛒 " + l.compras + " item(ns) na lista de compras", "cinza", "compras"));

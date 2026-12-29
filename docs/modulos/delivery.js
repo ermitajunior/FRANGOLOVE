@@ -60,36 +60,28 @@ function guardarMotoboys(l) { try { localStorage.setItem("motoboys", JSON.string
 function motoboysGuardados() { try { return JSON.parse(localStorage.getItem("motoboys") || "null") || [{ nome: "Samuel", telefone: "5569984722093" }, { nome: "Igor", telefone: "5569993958828" }]; } catch (e) { return []; } }
 function hojeInput() { return diaChave(agoraCerta()); }
 async function abrirAcerto() {
-  if (!$("acDia").value) $("acDia").value = hojeInput();
   $("acMotoboys").classList.toggle("oculto", !ehAdminLogado());
   carregarAcerto();
 }
 async function carregarAcerto() {
   const div = $("acLista"); div.innerHTML = '<p class="vazio">Carregando…</p>';
-  try { acDados = await api("entregasDia", { dia: $("acDia").value, pin: LOGIN.token }); guardarMotoboys(acDados.motoboys); }
+  try { acDados = await api("entregasDia", { dia: hojeInput(), pin: LOGIN.token }); guardarMotoboys(acDados.motoboys); }
   catch (e) { div.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
-  const r = acDados.resumo, ents = acDados.entregas;
-  $("acResumo").innerHTML = '<div class="pc-cards"><div class="pc-card"><span>🛵 Entregas</span><strong>' + r.qtd + "</strong></div>" +
-    '<div class="pc-card saiu"><span>A pagar</span><strong>' + moeda(r.pendente) + '</strong></div><div class="pc-card entrou"><span>Já pago</span><strong>' + moeda(r.pago) + "</strong></div></div>";
-  if (!ents.length) { div.innerHTML = '<p class="vazio">Nenhuma entrega neste dia. As vendas Delivery da Nova venda entram aqui sozinhas, ou use "+ Lançar entrega".</p>'; return; }
+  const p = acDados.pendentes, r = acDados.resumo, hoje = acDados.dia;
+  $("acResumo").innerHTML = '<div class="pc-cards"><div class="pc-card saiu"><span>⏳ A pagar</span><strong>' + moeda(p.total) + "</strong><small>" + p.qtd + " entrega(s)</small></div>" +
+    '<div class="pc-card entrou"><span>✅ Pago hoje</span><strong>' + moeda(r.pago) + "</strong><small>já está no caixa</small></div></div>";
+  if (!p.qtd) { div.innerHTML = '<p class="vazio">✔ Nenhum motoboy a pagar.</p>'; return; }
   const nomes = acDados.motoboys.map(m => m.nome);
-  const linha = e => '<div class="ac-entrega' + (e.status === "Pago" ? " pago" : "") + '"><div><strong>' + esc(e.hora) + "</strong> " + (e.pedido ? "• nº " + esc(e.pedido) + " " : "") + "• " + esc(e.bairro) +
+  const linha = e => '<div class="ac-entrega"><div><strong>' + (diaChave(e.momento) !== hoje ? esc(e.data.slice(0, 5)) + " " : "") + esc(e.hora) + "</strong> " + (e.pedido ? "• nº " + esc(e.pedido) + " " : "") + "• " + esc(e.bairro) +
     (e.origem === "Manual" ? ' <span class="chip-mini">manual</span>' : "") + (e.obs ? '<br><small class="t2">' + esc(e.obs) + "</small>" : "") + "</div>" +
-    "<div><strong>" + moeda(e.taxa) + "</strong> " + (e.status === "Pago" ? '<span class="ok-cat" style="font-size:12px">✔ pago</span>' : '<button class="btn-x" data-ac-excluir="' + e.id + '" title="Excluir entrega" aria-label="Excluir entrega">🗑</button>') + "</div></div>";
-  const semMoto = ents.filter(e => !e.motoboy);
-  let html = "";
-  if (semMoto.length) html += '<div class="ac-moto sem"><h3>❓ Sem motoboy definido (' + semMoto.length + ")</h3>" + semMoto.map(e => linha(e) +
-    '<div class="ac-atribuir"><select data-ac-atribuir="' + e.id + '"><option value="">Quem entregou?</option>' + nomes.map(n => '<option>' + esc(n) + "</option>").join("") + "</select></div>").join("") + "</div>";
-  const grupos = [...new Set(nomes.concat(ents.filter(e => e.motoboy).map(e => e.motoboy)))];
-  grupos.forEach(n => {
-    const lista = ents.filter(e => e.motoboy === n); if (!lista.length) return;
-    const pend = lista.filter(e => e.status !== "Pago"), totP = pend.reduce((t, e) => t + e.taxa, 0), pago = lista.filter(e => e.status === "Pago").reduce((t, e) => t + e.taxa, 0);
-    html += '<div class="ac-moto"><div class="ac-moto-topo"><h3>🛵 ' + esc(n) + "</h3><span>" + lista.length + " entrega(s)</span></div>" + lista.map(linha).join("") +
-      '<div class="linha-cx" style="margin-top:6px"><span>Já pago</span><span>' + moeda(pago) + '</span></div><div class="linha-cx"><strong>A pagar</strong><strong class="' + (totP ? "dif-neg" : "") + '">' + moeda(totP) + "</strong></div>" +
-      '<div class="barra-acoes" style="margin-bottom:0">' + (totP ? '<button class="btn principal" data-ac-pagar="' + esc(n) + '">💵 Pagar ' + moeda(totP) + "</button>" : "") +
-      '<button class="btn" data-ac-whats="' + esc(n) + '">📲 Extrato</button></div></div>';
-  });
-  div.innerHTML = html;
+    "<div><strong>" + moeda(e.taxa) + '</strong> <button class="btn-x" data-ac-excluir="' + e.id + '" title="Excluir entrega" aria-label="Excluir entrega">🗑</button></div></div>';
+  div.innerHTML = p.porMotoboy.map(m => {
+    const sem = m.nome === "(sem motoboy)";
+    return '<div class="ac-moto' + (sem ? " sem" : "") + '"><div class="ac-moto-topo"><h3>' + (sem ? "❓ Sem motoboy definido" : "🛵 " + esc(m.nome)) + "</h3><span>" + m.qtd + " entrega(s)</span></div>" +
+      m.entregas.map(e => linha(e) + (sem ? '<div class="ac-atribuir"><select data-ac-atribuir="' + e.id + '"><option value="">Quem entregou?</option>' + nomes.map(n => "<option>" + esc(n) + "</option>").join("") + "</select></div>" : "")).join("") +
+      '<div class="linha-cx" style="margin-top:6px"><strong>A pagar</strong><strong class="dif-neg">' + moeda(m.total) + "</strong></div>" +
+      (sem ? "" : '<div class="barra-acoes" style="margin-bottom:0"><button class="btn principal" data-ac-pagar="' + esc(m.nome) + '">💵 Pagar ' + moeda(m.total) + '</button><button class="btn" data-ac-whats="' + esc(m.nome) + '">📲 Extrato</button></div>') + "</div>";
+  }).join("");
 }
 function lancarEntrega() {
   const nomes = (acDados ? acDados.motoboys : motoboysGuardados()).map(m => m.nome);
@@ -97,18 +89,22 @@ function lancarEntrega() {
     '<div class="campo"><label for="mAcMoto">Motoboy</label><select id="mAcMoto"><option value="">Definir depois</option>' + nomes.map(n => "<option>" + esc(n) + "</option>").join("") + "</select></div>" +
     '<div class="campo"><label for="mAcBairro">Bairro / local</label><select id="mAcBairro"><option value="">Escolha</option>' + TAXAS_DELIVERY.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[0]) + " — " + moeda(t[1]) + "</option>").join("") + "</select></div>" +
     '<div class="linha"><div><label for="mAcTaxa">Taxa (R$)</label><input id="mAcTaxa" inputmode="decimal" placeholder="0,00"></div><div><label for="mAcPed">Pedido nº (opcional)</label><input id="mAcPed" inputmode="numeric" maxlength="10"></div></div>' +
-    '<div class="campo"><label for="mAcObs">Observação (opcional)</label><input id="mAcObs" maxlength="200" placeholder="Ex.: pedido do iFood"></div>',
+    '<div class="campo"><label for="mAcObs">Observação (opcional)</label><input id="mAcObs" maxlength="200" placeholder="Ex.: pedido do iFood"></div>' +
+    '<label>Taxa do motoboy</label><div class="afz-botoes" id="mAcPag"><button class="forma-btn" data-forma="sim">✅ Pago na hora</button><button class="forma-btn" data-forma="nao">⏳ Fica a pagar</button></div>',
     [{ texto: "Cancelar" }, { texto: "Salvar entrega", classe: "principal", acao: async () => {
       const taxa = lerMoeda($("mAcTaxa").value);
       if (!$("mAcBairro").value) throw new Error("Escolha o bairro / local");
       if (isNaN(taxa) || taxa <= 0) throw new Error("Informe a taxa");
-      await api("salvarEntrega", { pin: LOGIN.token, entrega: { motoboy: $("mAcMoto").value, bairro: $("mAcBairro").value, taxa: taxa, pedido: $("mAcPed").value.trim(), obs: $("mAcObs").value.trim() } });
-      aviso("Entrega lançada ✔"); carregarAcerto();
+      const pg = $("mAcPag").querySelector(".ativo");
+      if (!pg) throw new Error("Informe se a taxa foi paga na hora ou fica a pagar");
+      await api("salvarEntrega", { pin: LOGIN.token, entrega: { motoboy: $("mAcMoto").value, bairro: $("mAcBairro").value, taxa: taxa, pedido: $("mAcPed").value.trim(), obs: $("mAcObs").value.trim(), pagoNaHora: pg.dataset.forma === "sim" } });
+      aviso(pg.dataset.forma === "sim" ? "Entrega paga na hora ✔ (lançada no caixa)" : "Entrega lançada — fica a pagar"); carregarAcerto();
     } }]);
+  $("mAcPag").querySelectorAll(".forma-btn").forEach(b2 => b2.onclick = () => $("mAcPag").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b2)));
   $("mAcBairro").onchange = () => { const t = taxaDoBairro($("mAcBairro").value); $("mAcTaxa").value = t ? String(t.toFixed(2)).replace(".", ",") : ""; };
 }
 function pagarMotoboy(nome) {
-  const pend = acDados.entregas.filter(e => e.motoboy === nome && e.status !== "Pago"), tot = pend.reduce((t, e) => t + e.taxa, 0);
+  const g = acDados.pendentes.porMotoboy.find(m => m.nome === nome) || { entregas: [] }, pend = g.entregas, tot = pend.reduce((t, e) => t + e.taxa, 0);
   modal("Pagar " + nome + "?",
     "<p><strong>" + pend.length + " entrega(s) — " + moeda(tot) + "</strong></p>" + '<ul class="lista">' + pend.map(e => "<li><span>" + esc(e.hora) + " • " + esc(e.bairro) + "</span><strong>" + moeda(e.taxa) + "</strong></li>").join("") + "</ul>" +
     '<label>Pago com</label><div class="afz-botoes" id="mAcForma"><button class="forma-btn ativo" data-forma="Dinheiro">💵 Dinheiro da gaveta</button><button class="forma-btn" data-forma="Pix">⚡ Pix</button></div>' +
@@ -126,15 +122,15 @@ function pagarMotoboy(nome) {
 }
 function enviarExtratoMotoboy(nome, lista, total, forma) {
   const m = (acDados ? acDados.motoboys : motoboysGuardados()).find(x => x.nome === nome) || {};
-  lista = lista || acDados.entregas.filter(e => e.motoboy === nome);
+  lista = lista || ((acDados.pendentes.porMotoboy.find(x => x.nome === nome) || {}).entregas || []);
   total = total !== undefined ? total : lista.reduce((t, e) => t + e.taxa, 0);
   const txt = "*🛵 " + $("nomeEmpresa").textContent + " — Entregas de " + nome + "*\n" + diaExibir(acDados ? acDados.dia : hojeInput()) + "\n\n" +
-    lista.map(e => e.hora + (e.pedido ? " • nº " + e.pedido : "") + " • " + e.bairro + " — " + moeda(e.taxa) + (e.status === "Pago" ? " ✔" : "")).join("\n") +
+    lista.map(e => e.data.slice(0, 5) + " " + e.hora + (e.pedido ? " • nº " + e.pedido : "") + " • " + e.bairro + " — " + moeda(e.taxa)).join("\n") +
     "\n\n*Total: " + moeda(total) + "*" + (forma ? " (pago no " + (forma === "Pix" ? "Pix" : "dinheiro") + ")" : "");
   enviarWhatsApp(txt, m.telefone || "");
 }
 function excluirEntrega(id) {
-  const e = acDados.entregas.find(x => x.id === id); if (!e) return;
+  const e = [].concat(...acDados.pendentes.porMotoboy.map(m => m.entregas)).find(x => x.id === id); if (!e) return;
   modal("Excluir entrega?", "<p>" + esc(e.hora) + " • " + esc(e.bairro) + " • " + moeda(e.taxa) + (e.motoboy ? " • " + esc(e.motoboy) : "") + "</p>" +
     '<div class="campo"><label for="mAcExc">Motivo (obrigatório)</label><input id="mAcExc" maxlength="150" placeholder="Ex.: lançada em duplicidade"></div>',
     [{ texto: "Cancelar" }, { texto: "🗑 Excluir", classe: "perigo", acao: async () => {
@@ -166,7 +162,6 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", async e => {
   if (!e.target) return;
-  if (e.target.id === "acDia") carregarAcerto();
   if (e.target.dataset && e.target.dataset.acAtribuir && e.target.value) {
     try { await api("atribuirEntrega", { pin: LOGIN.token, id: Number(e.target.dataset.acAtribuir), motoboy: e.target.value }); aviso("Motoboy definido ✔"); } catch (x) { aviso(x.message); }
     carregarAcerto();
@@ -201,8 +196,8 @@ registrarModulo({
     <ul id="delLista" class="lista lista-taxas"></ul>
   </section>
   <section id="tela-acerto" class="oculto">
-    <div class="painel"><div class="linha"><div><label for="acDia">Dia</label><input type="date" id="acDia"></div></div>
-      <div class="barra-acoes" style="margin:10px 0 0"><button class="btn principal" id="acNova">+ Lançar entrega</button><button class="btn" id="acMotoboys">🛵 Motoboys</button></div></div>
+    <div class="painel"><p class="dica" style="margin-top:0">Aqui ficam só as entregas <strong>a pagar</strong>. As pagas na hora já estão no caixa.</p>
+      <div class="barra-acoes" style="margin:6px 0 0"><button class="btn principal" id="acNova">+ Lançar entrega</button><button class="btn" id="acMotoboys">🛵 Motoboys</button></div></div>
     <div id="acResumo"></div>
     <div id="acLista"></div>
   </section>`,
