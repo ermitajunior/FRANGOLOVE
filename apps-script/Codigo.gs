@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 42; // 42 = excluir vendas de um dia (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 43; // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -198,6 +198,7 @@ const ACOES = {
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
   cancelarVenda: { admin: true, fn: cancelarVenda },
   excluirVendasDia: { admin: true, fn: excluirVendasDia_ },
+  excluirVenda: { admin: true, fn: req => excluirVendasDia_({ motivo: req.motivo, ids: [Number(req.id)] }) },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -1649,6 +1650,7 @@ const ACOES_LOG_ = {
   excluirProduto: (q, r) => ['Vendas (PDV)', 'Excluiu produto', r.produto + ' — ' + moedaTxt_(r.preco)],
   salvarCupom: (q, r) => ['Vendas (PDV)', r.novo ? 'Criou cupom' : 'Alterou cupom', descreverCupom_(r.cupom)],
   excluirCupom: (q, r) => ['Vendas (PDV)', 'Excluiu cupom', descreverCupom_(r.cupom)],
+  excluirVenda: (q, r) => ['Vendas (PDV)', 'Excluiu venda', 'pedido nº ' + r.pedidos.join(', ') + ' de ' + r.dia.split('-').reverse().join('/') + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   excluirVendasDia: (q, r) => ['Vendas (PDV)', 'Excluiu as vendas do dia', r.dia.split('-').reverse().join('/') + ' — ' + r.qtd + ' venda(s), ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
@@ -1942,13 +1944,15 @@ function vendasDia(req) {
 /** Administrador exclui todas as vendas de um dia (ex.: testes). Antes, copia tudo para a aba VendasExcluidas. */
 function excluirVendasDia_(req) {
   const motivo = validarMotivo(req.motivo);
-  const dia = String(req.dia || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('Escolha o dia');
+  const ids = Array.isArray(req.ids) ? req.ids.map(Number) : null;
+  let dia = String(req.dia || '');
+  if (!ids && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('Escolha o dia');
   return comTrava(() => {
     const sh = aba('Vendas'), dados = linhas('Vendas'), agora = formatar(Date.now(), 'dd/MM/yyyy HH:mm');
     const alvo = [];
-    dados.forEach((l, i) => { if (l[0] !== '' && dia_(Number(l[4]) || 0) === dia) alvo.push({ linha: i + 2, l: l }); });
-    if (!alvo.length) throw new Error('Não há vendas neste dia');
+    dados.forEach((l, i) => { if (l[0] !== '' && (ids ? ids.indexOf(Number(l[0])) >= 0 : dia_(Number(l[4]) || 0) === dia)) alvo.push({ linha: i + 2, l: l }); });
+    if (!alvo.length) throw new Error(ids ? 'Venda não encontrada' : 'Não há vendas neste dia');
+    if (ids) dia = dia_(Number(alvo[0].l[4]) || 0);
     const n = CABECALHOS.Vendas.length;
     const copia = alvo.map(a => [agora, 'Administrador', motivo].concat(a.l.slice(0, n)).concat(new Array(Math.max(0, n - a.l.length)).fill('')));
     const shX = aba('VendasExcluidas');
@@ -1961,7 +1965,7 @@ function excluirVendasDia_(req) {
     }
     alvo.slice().sort((a, b) => b.linha - a.linha).forEach(a => sh.deleteRow(a.linha));
     const vendas = alvo.map(a => lerVenda_(a.l));
-    return { dia: dia, qtd: vendas.length, total: moedaNum_(vendas.filter(v => v.status !== 'Cancelada').reduce((t, v) => t + v.total, 0)) };
+    return { dia: dia, qtd: vendas.length, pedidos: vendas.map(v => v.pedido), total: moedaNum_(vendas.filter(v => v.status !== 'Cancelada').reduce((t, v) => t + v.total, 0)) };
   });
 }
 function vendasPeriodo(req) {

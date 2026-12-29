@@ -127,8 +127,9 @@ function confirmarFecharCaixaPdv() {
 }
 document.addEventListener("click", e => {
   const id = e.target && e.target.id;
-  if (id === "vdExcluirDia") excluirVendasDoDia();
-  else if (id === "pdvCupomAplicar") aplicarCupomPdv();
+  const bx = e.target && e.target.closest ? e.target.closest("[data-vd-excluir]") : null;
+  if (bx) { e.stopPropagation(); const v = vdDados.vendas.find(x => x.id === Number(bx.dataset.vdExcluir)); if (v) excluirVendaPdv(v); return; }
+  if (id === "pdvCupomAplicar") aplicarCupomPdv();
   else if (id === "pdvCupomTirar") tirarCupomPdv();
   else if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
   else if (id === "pdvCbAbrir") {
@@ -418,23 +419,22 @@ async function carregarVendasDia() {
     '<p class="dica" style="margin:8px 2px">💵 Dinheiro ' + moeda(t.dinheiro) + " • ⚡ Pix " + moeda(t.pix) + " • 💳 Débito " + moeda(t.debito) + " • 💳 Crédito " + moeda(t.credito) +
     (t.canceladas ? " • ❌ " + t.canceladas + " cancelada(s)" : "") + "</p>";
   if (!vdDados.vendas.length) { ul.innerHTML = '<li class="vazio">Nenhuma venda neste dia.</li>'; return; }
-  if (ehAdminLogado()) $("vdTotais").insertAdjacentHTML("beforeend", '<button class="btn perigo largo" id="vdExcluirDia" style="margin-bottom:10px">🗑 Excluir todas as vendas deste dia</button>');
   ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
-    '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><strong>" + moeda(v.total) + "</strong></div>" +
+    '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><span><strong>" + moeda(v.total) + "</strong>" +
+      (ehAdminLogado() ? ' <button class="btn-x vd-excluir" data-vd-excluir="' + v.id + '" title="Excluir venda" aria-label="Excluir venda nº ' + v.pedido + '">🗑</button>' : "") + "</span></div>" +
     '<div class="t2" style="font-size:13px">' + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
     '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "")).join(", ")) + (v.obs ? "<br>📝 " + esc(v.obs) : "") + "</div></li>").join("");
 }
-function excluirVendasDoDia() {
-  const t = vdDados.totais, dia = vdDados.dia, diaBR = dia.split("-").reverse().join("/");
-  modal("Excluir as vendas de " + diaBR + "?",
-    "<p>Serão excluídas <strong>" + vdDados.vendas.length + " venda(s)</strong> (" + moeda(t.total) + ") deste dia.</p>" +
-    '<div class="alerta-caixa">⚠ Elas saem das Vendas do dia, dos totais e do Painel. Uma <strong>cópia completa</strong> fica na aba <strong>VendasExcluidas</strong> da planilha e a exclusão vai para o Histórico. A numeração dos pedidos do dia recomeça do nº 1.</div>' +
-    '<div class="campo"><label for="mVdExcMotivo">Motivo (obrigatório)</label><input id="mVdExcMotivo" maxlength="300" value="Vendas de teste"></div>',
-    [{ texto: "Cancelar" }, { texto: "🗑 Excluir vendas", classe: "perigo", acao: async () => {
+function excluirVendaPdv(v) {
+  modal("Excluir o pedido nº " + v.pedido + "?",
+    "<p><strong>Nº " + v.pedido + " • " + esc(v.hora) + " • " + moeda(v.total) + "</strong><br>" + esc(v.funcionario) + " — " + esc(v.itens.map(i => i.qtd + "x " + i.nome).join(", ")) + "</p>" +
+    '<div class="alerta-caixa">⚠ A venda sai das Vendas do dia, dos totais e do Painel. Uma <strong>cópia completa</strong> fica na aba <strong>VendasExcluidas</strong> e a exclusão vai para o Histórico com a justificativa.</div>' +
+    '<div class="campo"><label for="mVdExcMotivo">Justificativa (obrigatória)</label><textarea id="mVdExcMotivo" rows="2" maxlength="300" placeholder="Ex.: venda de teste / lançada em duplicidade"></textarea></div>',
+    [{ texto: "Cancelar" }, { texto: "🗑 Excluir venda", classe: "perigo", acao: async () => {
       const motivo = $("mVdExcMotivo").value.trim();
-      if (motivo.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
-      const r = await api("excluirVendasDia", { dia: dia, motivo: motivo });
-      aviso(r.qtd + " venda(s) de " + diaBR + " excluída(s)"); carregarVendasDia(); atualizarProxNumero();
+      if (motivo.length < 5) throw new Error("Escreva a justificativa (mínimo 5 letras)");
+      await api("excluirVenda", { id: v.id, motivo: motivo });
+      aviso("Pedido nº " + v.pedido + " excluído"); carregarVendasDia(); atualizarProxNumero();
     } }]);
 }
 function detalheVenda(id) {
@@ -442,6 +442,7 @@ function detalheVenda(id) {
   const botoes = [{ texto: "🖨 Imprimir", acao: () => { imprimirComprovantePdv(v); return false; } },
     { texto: "📲 WhatsApp", acao: () => { enviarWhatsApp(textoComprovantePdv(v)); return false; } }];
   if (ehAdminLogado() && v.status !== "Cancelada") botoes.push({ texto: "Cancelar venda", classe: "perigo", acao: () => { setTimeout(() => cancelarVendaPdv(v), 50); } });
+  if (ehAdminLogado()) botoes.push({ texto: "🗑 Excluir", classe: "perigo", acao: () => { setTimeout(() => excluirVendaPdv(v), 50); } });
   botoes.push({ texto: "Fechar", classe: "principal" });
   modal("Pedido nº " + v.pedido + " — " + v.hora,
     "<p>" + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + "</p>" +
@@ -716,7 +717,7 @@ document.addEventListener("click", e => {
   else if (t.id === "pdvFinalizar") finalizarVendaPdv();
   else if (t.id === "pdvLimpar") { pdvCarrinho = []; pdvPag = {}; $("pdvObsGeral").value = ""; mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); }
   else if (d.pdvEnviar !== undefined) enviarFilaPdv();
-  else if (d.vd) detalheVenda(d.vd);
+  else if (d.vd && !(e.target.closest && e.target.closest("[data-vd-excluir]"))) detalheVenda(d.vd);
   else if (t.id === "prodNovo") editarProduto(null);
   else if (d.pdvNovoCat) editarProduto(null, { categoria: d.pdvNovoCat, ordem: 900 }, () => abrirPdv());
   else if (t.id === "pdvTesteImp") imprimirComprovantePdv({ pedido: 0, data: fmtData(agoraCerta()), hora: fmtHoraCurta(agoraCerta()), funcionario: LOGIN ? LOGIN.nome : "", tipo: "Balcão",
