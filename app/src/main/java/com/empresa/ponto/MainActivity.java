@@ -10,6 +10,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -295,6 +298,32 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Salvar arquivos (CSV / PDF)
 
+    private WebView webImpressao;   // mantida viva até o fim da impressão
+
+    private void imprimir(final String titulo, String html, final int larguraMm) {
+        final WebView w = new WebView(this);
+        webImpressao = w;
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                try {
+                    PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                    PrintDocumentAdapter adaptador = view.createPrintDocumentAdapter(titulo);
+                    PrintAttributes.Builder atributos = new PrintAttributes.Builder()
+                            .setMinMargins(PrintAttributes.Margins.NO_MARGINS);
+                    if (larguraMm > 0 && larguraMm < 150) {
+                        int mils = Math.round(larguraMm / 25.4f * 1000f);
+                        atributos.setMediaSize(new PrintAttributes.MediaSize("RECIBO_" + larguraMm, "Recibo " + larguraMm + " mm", mils, 11000));
+                    }
+                    pm.print(titulo, adaptador, atributos.build());
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MainActivity.this, "Não foi possível abrir a impressão: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        w.loadDataWithBaseURL(getString(R.string.site_url), html, "text/html", "UTF-8", null);
+    }
+
     private class Ponte {
         @JavascriptInterface
         public void salvarArquivo(final String nome, final String conteudo) {
@@ -317,6 +346,12 @@ public class MainActivity extends Activity {
         public void compartilharArquivo(final String nome, final String tipo, final String base64) {
             final byte[] dados = Base64.decode(base64, Base64.DEFAULT);
             runOnUiThread(() -> compartilhar(nome, tipo, dados));
+        }
+
+        /** Imprime um comprovante (HTML) pelo serviço de impressão do Android (Wi-Fi, Bluetooth ou PDF). */
+        @JavascriptInterface
+        public void imprimirHtml(final String titulo, final String html, final int larguraMm) {
+            runOnUiThread(() -> imprimir(titulo, html, larguraMm));
         }
 
         @JavascriptInterface

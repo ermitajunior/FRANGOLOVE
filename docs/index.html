@@ -401,6 +401,15 @@
       <button class="btn largo" id="btnCfgUrl">Salvar endereço</button>
     </div>
     <div class="painel">
+      <strong>🧾 Dados do comprovante de venda (PDV)</strong>
+      <p class="dica" style="margin:4px 0 8px">Aparecem no topo do comprovante impresso.</p>
+      <div class="campo"><label>Razão social / nome</label><input id="cfgRecRazao" maxlength="80" placeholder="Ex.: Frango Love Empanados e Fritos Ltda"></div>
+      <div class="linha"><div><label>CNPJ</label><input id="cfgRecCnpj" maxlength="30" inputmode="numeric"></div><div><label>Telefone</label><input id="cfgRecTel" maxlength="30" inputmode="tel"></div></div>
+      <div class="campo" style="margin-top:6px"><label>Endereço</label><input id="cfgRecEnd" maxlength="150" placeholder="Cacoal Shopping — Praça de Alimentação"></div>
+      <div class="campo"><label>Mensagem no rodapé</label><input id="cfgRecRod" maxlength="120"></div>
+      <button class="btn largo" id="btnCfgRecibo">Salvar dados do comprovante</button>
+    </div>
+    <div class="painel">
       <strong>🔄 Atualização automática da planilha</strong>
       <p class="dica" id="cfgAtualizacao" style="margin:6px 0 10px">Verificando…</p>
       <button class="btn largo" id="btnAtualizarCodigo">Atualizar planilha agora</button>
@@ -477,7 +486,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-28 v31 (PDV — vendas)";
+const VERSAO_SITE = "2026-12-28 v33 (PDV — imprimir comprovante)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -1618,7 +1627,7 @@ $("mpPin").addEventListener("keydown", e => { if (e.key === "Enter") entrarMeuPo
 $("mpSair").onclick = () => { sairMeuPonto(); location.hash = "pontomenu"; };
 
 // ================================================================ Configurações
-function abrirConfig() {
+async function abrirConfig() {
   let local = ""; try { local = localStorage.getItem("ponto_script_url") || ""; } catch (e) {}
   $("cfgUrl").value = local;
   const p = $("cfgAvisoPin");
@@ -1627,7 +1636,19 @@ function abrirConfig() {
   carregarOpcoesConfig();
   $("btnSairAdmin").classList.toggle("oculto", ehAdminLogado());
   carregarStatusAtualizacao();
+  try {
+    const inf = await api("info"), r = inf.recibo || {};
+    $("cfgRecRazao").value = r.razao || ""; $("cfgRecCnpj").value = r.cnpj || ""; $("cfgRecTel").value = r.telefone || "";
+    $("cfgRecEnd").value = r.endereco || ""; $("cfgRecRod").value = r.rodape || "Obrigado pela preferência!";
+  } catch (e) { /* planilha antiga */ }
 }
+$("btnCfgRecibo").onclick = async () => {
+  try {
+    const inf = await api("salvarDadosRecibo", { recibo: { razao: $("cfgRecRazao").value, cnpj: $("cfgRecCnpj").value, telefone: $("cfgRecTel").value, endereco: $("cfgRecEnd").value, rodape: $("cfgRecRod").value } });
+    try { localStorage.setItem("dados_recibo", JSON.stringify(inf.recibo || {})); } catch (e) {}
+    aviso("Dados do comprovante salvos");
+  } catch (e) { aviso(e.message); }
+};
 async function carregarStatusAtualizacao() {
   const el = $("cfgAtualizacao");
   try {
@@ -1765,7 +1786,7 @@ function iniciarApp() {
 <script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/pdv.js?v=31"></script>
+<script src="modulos/pdv.js?v=33"></script>
 <script src="modulos/historico.js?v=27"></script>
 <script src="modulos/painelcaixa.js?v=32"></script>
 <script src="modulos/login.js?v=31"></script>

@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 30; // 30 = cardápio Frango Love cadastrado no PDV + categorias na ordem do cardápio
+const VERSAO_CODIGO = 31; // 31 = dados da loja no comprovante do PDV (CNPJ, endereço, telefone)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -121,6 +121,10 @@ const ACOES = {
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
   salvarOpcoes: { admin: true, fn: salvarOpcoes },
+  salvarDadosRecibo: { admin: true, fn: req => { const d = req.recibo || {};
+    [['recibo_razao', 'razao', 80], ['recibo_cnpj', 'cnpj', 30], ['recibo_endereco', 'endereco', 150], ['recibo_telefone', 'telefone', 30], ['recibo_rodape', 'rodape', 120]]
+      .forEach(([k, c, n]) => gravarConfig(k, texto_(d[c], n)));
+    return info(); } },
   atualizarCodigo: { admin: true, fn: () => atualizarDoGithub() },
   statusAtualizacao: { admin: true, fn: () => statusAtualizacao_() },
   escalaMes: { admin: true, fn: escalaMes },
@@ -193,6 +197,7 @@ function info() {
     exigirFoto: lerConfig('exigir_foto', 'Sim') === 'Sim',
     exigirGps: lerConfig('exigir_gps', 'Sim') === 'Sim',
     tolerancia: Number(lerConfig('tolerancia_min', '10')) || 0,
+    recibo: { razao: lerConfig('recibo_razao', ''), cnpj: lerConfig('recibo_cnpj', ''), endereco: lerConfig('recibo_endereco', ''), telefone: lerConfig('recibo_telefone', ''), rodape: lerConfig('recibo_rodape', 'Obrigado pela preferência!') },
   };
 }
 
@@ -1475,6 +1480,7 @@ const ACOES_LOG_ = {
   excluirRegistro: (q, r, c) => ['Ponto', 'Excluiu batida de ponto', (c.reg ? c.reg.nome + ' — ' + descreverBatida(c.reg) + ' — ' : '') + 'motivo: ' + q.motivo],
   alterarAdmin: () => ['Configurações', 'Alterou a senha do administrador', ''],
   salvarNomeEmpresa: q => ['Configurações', 'Alterou o nome da empresa', q.nome],
+  salvarDadosRecibo: () => ['Configurações', 'Alterou os dados do comprovante', ''],
   salvarOpcoes: q => ['Configurações', 'Alterou as opções do ponto', 'foto ' + (q.exigirFoto ? 'obrigatória' : 'opcional') + ', GPS ' + (q.exigirGps ? 'obrigatório' : 'opcional') + (q.tolerancia !== undefined ? ', tolerância ' + q.tolerancia + ' min' : '')],
   salvarEscala: (q, r) => ['Escala', 'Lançou a escala', nomeFunc_(q.funcionarioId) + ' — ' + q.mes.slice(5, 7) + '/' + q.mes.slice(0, 4) + ' — ' + r.dias + ' dia(s)'],
   marcarRotina: (q, r) => ['Tarefas', r.desfeita ? 'Desmarcou tarefa' : 'Marcou tarefa como feita', 'tarefa nº ' + q.rotinaId],

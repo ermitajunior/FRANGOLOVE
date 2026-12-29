@@ -176,8 +176,10 @@ async function finalizarVendaPdv() {
     "<div>Total <strong>" + moeda(dados.total) + "</strong></div>" +
     (dados.troco > 0 ? '<div class="pdv-ok-troco">Troco: <strong>' + moeda(dados.troco) + "</strong></div>" : "") +
     (offline ? '<p class="dica">A venda foi guardada neste aparelho e será enviada sozinha quando a internet voltar.</p>' : "") + "</div>",
-    [{ texto: "📲 Comprovante", acao: () => { enviarWhatsApp(textoComprovantePdv(dados)); return false; } },
+    [{ texto: "🖨 Imprimir", acao: () => { imprimirComprovantePdv(dados); return false; } },
+     { texto: "📲 WhatsApp", acao: () => { enviarWhatsApp(textoComprovantePdv(dados)); return false; } },
      { texto: "Nova venda", classe: "principal" }]);
+  if (imprimirSozinho()) setTimeout(() => imprimirComprovantePdv(dados), 400);
 }
 function textoComprovantePdv(v) {
   const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + v.pedido + "*" : "") + " — " + v.data + " " + v.hora,
@@ -196,7 +198,9 @@ function textoComprovantePdv(v) {
 
 // ---------------------------------------------------------------- Vendas do dia
 let vdDados = null;
+const imprimirSozinho = () => { try { return localStorage.getItem("pdv_auto_imprimir") === "1"; } catch (e) { return false; } };
 async function abrirVendasDia() {
+  $("pdvLargura").value = String(larguraRecibo()); $("pdvAutoImp").checked = imprimirSozinho();
   if (!$("vdDia").value) $("vdDia").value = diaChave(agoraCerta());
   atualizarAvisoFila(); enviarFilaPdv();
   carregarVendasDia();
@@ -219,7 +223,8 @@ async function carregarVendasDia() {
 }
 function detalheVenda(id) {
   const v = vdDados.vendas.find(x => x.id === Number(id)); if (!v) return;
-  const botoes = [{ texto: "📲 Comprovante", acao: () => { enviarWhatsApp(textoComprovantePdv(v)); return false; } }];
+  const botoes = [{ texto: "🖨 Imprimir", acao: () => { imprimirComprovantePdv(v); return false; } },
+    { texto: "📲 WhatsApp", acao: () => { enviarWhatsApp(textoComprovantePdv(v)); return false; } }];
   if (ehAdminLogado() && v.status !== "Cancelada") botoes.push({ texto: "Cancelar venda", classe: "perigo", acao: () => { setTimeout(() => cancelarVendaPdv(v), 50); } });
   botoes.push({ texto: "Fechar", classe: "principal" });
   modal("Pedido nº " + v.pedido + " — " + v.hora,
@@ -311,7 +316,12 @@ registrarModulo({
   </section>
   <section id="tela-vendasdia" class="oculto">
     <div class="pdv-fila alerta-caixa oculto"></div>
-    <div class="painel"><label for="vdDia">Dia</label><input type="date" id="vdDia"></div>
+    <div class="painel"><label for="vdDia">Dia</label><input type="date" id="vdDia">
+      <details style="margin-top:10px"><summary><strong>🖨 Impressora deste aparelho</strong></summary>
+        <div class="linha" style="margin-top:8px"><div><label for="pdvLargura">Largura da bobina</label><select id="pdvLargura"><option value="80">80 mm (Epson NFC-e)</option><option value="58">58 mm</option></select></div></div>
+        <label class="check"><input type="checkbox" id="pdvAutoImp"> Imprimir sozinho ao finalizar a venda</label>
+        <button class="btn largo" id="pdvTesteImp">Imprimir teste</button>
+      </details></div>
     <div id="vdTotais"></div>
     <ul id="vdLista" class="lista"></ul>
   </section>
@@ -353,6 +363,8 @@ document.addEventListener("click", e => {
   else if (d.pdvEnviar !== undefined) enviarFilaPdv();
   else if (d.vd) detalheVenda(d.vd);
   else if (t.id === "prodNovo") editarProduto(null);
+  else if (t.id === "pdvTesteImp") imprimirComprovantePdv({ pedido: 0, data: fmtData(agoraCerta()), hora: fmtHoraCurta(agoraCerta()), funcionario: LOGIN ? LOGIN.nome : "", tipo: "Balcão",
+    itens: [{ produtoId: 1, nome: "Teste de impressão", preco: 10, qtd: 1, obs: "" }], subtotal: 10, desconto: 0, taxa: 0, total: 10, dinheiro: 10, recebido: 20, troco: 10, pix: 0, debito: 0, credito: 0 });
   else if (d.prod) editarProduto(prodTodos.find(p => p.id === Number(d.prod)));
 });
 document.addEventListener("input", e => {
@@ -370,4 +382,110 @@ document.addEventListener("change", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBairro") { pdvBairro = e.target.value; atualizarTotaisPdv(); }
   if (id === "vdDia") carregarVendasDia();
+  if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); } catch (x) {}
+  if (id === "pdvAutoImp") try { localStorage.setItem("pdv_auto_imprimir", e.target.checked ? "1" : "0"); } catch (x) {}
 });
+
+// ---------------------------------------------------------------- Comprovante impresso (formato de cupom, bobina 80 ou 58 mm)
+const larguraRecibo = () => { try { return Number(localStorage.getItem("pdv_largura")) || 80; } catch (e) { return 80; } };
+function dadosRecibo() { try { return JSON.parse(localStorage.getItem("dados_recibo") || "{}"); } catch (e) { return {}; } }
+async function atualizarDadosRecibo() {
+  try { const r = await apiSilenciosa("info"); if (r.recibo) localStorage.setItem("dados_recibo", JSON.stringify(r.recibo)); } catch (e) { /* usa o guardado */ }
+}
+const num2 = v => (Number(v) || 0).toFixed(2).replace(".", ",");
+function htmlReciboPdv(v, largura) {
+  const d = dadosRecibo(), mm = largura || larguraRecibo(), estreito = mm < 70;
+  const base = location.href.replace(/[#?].*$/, "").replace(/[^/]*$/, "");
+  const linhaKV = (k, val, forte) => '<div class="kv' + (forte ? " forte" : "") + '"><span>' + k + "</span><span>" + val + "</span></div>";
+  const itens = (v.itens || []);
+  const qtdTotal = itens.reduce((t, i) => t + (Number(i.qtd) || 0), 0);
+  const pag = [["Dinheiro", v.recebido > 0 ? v.recebido : v.dinheiro], ["Pix", v.pix], ["Cartão de débito", v.debito], ["Cartão de crédito", v.credito]].filter(x => x[1] > 0);
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ' + (v.pedido || "") + "</title><style>" +
+    "@page{size:" + mm + "mm auto;margin:0}" +
+    "*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000}" +
+    "body{width:" + mm + "mm;padding:3mm " + (estreito ? "2mm" : "3mm") + ";font-family:'Courier New',Courier,monospace;font-size:" + (estreito ? "10.5px" : "12px") + ";line-height:1.3}" +
+    ".c{text-align:center}.logo{display:block;margin:0 auto 2mm;width:" + (estreito ? "30mm" : "38mm") + ";filter:grayscale(1) contrast(1.4)}" +
+    ".tit{font-size:" + (estreito ? "15px" : "17px") + ";font-weight:bold;margin:2mm 0 1mm}.peq{font-size:" + (estreito ? "9.5px" : "10.5px") + "}" +
+    ".sep{border-top:1px dashed #000;margin:2mm 0}.kv{display:flex;justify-content:space-between;gap:4px}.forte{font-weight:bold}" +
+    "table{width:100%;border-collapse:collapse}th,td{padding:0;vertical-align:top}th{font-weight:normal;text-align:left}.r{text-align:right}" +
+    ".item td{padding-top:1mm}.obs{font-size:" + (estreito ? "9.5px" : "10.5px") + "}" +
+    "</style></head><body>" +
+    '<img class="logo" src="' + base + 'logo.png" alt="">' +
+    '<div class="peq">' + esc(d.razao || $("nomeEmpresa").textContent) + "<br>" +
+    (d.cnpj ? "CNPJ: " + esc(d.cnpj) + "<br>" : "") + (d.endereco ? esc(d.endereco) + "<br>" : "") + (d.telefone ? "Tel.: " + esc(d.telefone) : "") + "</div>" +
+    '<div class="c tit">PEDIDO Nº ' + (v.pedido || "—") + "</div>" +
+    '<div class="c peq">Comprovante de pedido — NÃO É DOCUMENTO FISCAL</div><div class="sep"></div>' +
+    "<table><tr><th>Cód</th><th>Descrição</th><th></th></tr><tr><th>Qtd.Un.</th><th class=\"r\">V.Unit.</th><th class=\"r\">V.Final</th></tr>" +
+    itens.map(i => '<tr class="item"><td>' + (i.produtoId || "") + "</td><td colspan=\"2\">" + esc(i.nome) + "</td></tr>" +
+      (i.obs ? '<tr><td></td><td colspan="2" class="obs">obs.: ' + esc(i.obs) + "</td></tr>" : "") +
+      "<tr><td>" + i.qtd + " UN</td><td class=\"r\">" + num2(i.preco) + "</td><td class=\"r\">" + num2(i.preco * i.qtd) + "</td></tr>").join("") +
+    '</table><div class="sep"></div>' +
+    linhaKV("QTD. TOTAL DE ITENS", qtdTotal) +
+    linhaKV("VALOR TOTAL R$", num2(v.subtotal)) +
+    (v.desconto ? linhaKV("DESCONTO R$", "-" + num2(v.desconto)) : "") +
+    (v.taxa ? linhaKV("TAXA DE ENTREGA R$", num2(v.taxa)) : "") +
+    linhaKV("VALOR A PAGAR R$", num2(v.total), true) +
+    '<div class="sep"></div>' + linhaKV("FORMA DE PAGAMENTO", "Valor pago R$") +
+    pag.map(x => linhaKV(x[0], num2(x[1]))).join("") +
+    (v.troco > 0 ? linhaKV("Troco", num2(v.troco), true) : "") +
+    '<div class="sep"></div><div class="peq">' + esc(v.data || fmtData(agoraCerta())) + " " + esc(v.hora || fmtHoraCurta(agoraCerta())) +
+    " • Atendente: " + esc(v.funcionario || (LOGIN ? LOGIN.nome : "")) + "<br>" + esc(v.tipo || "Balcão") + (v.bairro ? " — entrega: " + esc(v.bairro) : "") + "</div>" +
+    '<div class="sep"></div><div class="c">' + esc(d.rodape || "Obrigado pela preferência!") + "</div>" +
+    "</body></html>";
+}
+/** PDF do tamanho da bobina (para mandar ao app da impressora no Android). */
+async function pdfReciboPdv(v) {
+  await novoPdf();
+  const mm = larguraRecibo(), m = 3, w = mm - 2 * m, fs = mm < 70 ? 7.5 : 8.5;
+  const linhas = [];
+  const L = (t, opt) => linhas.push(Object.assign({ t: String(t) }, opt || {}));
+  const kv = (a, b, forte) => L(a, { dir: String(b), forte: forte });
+  const d = dadosRecibo();
+  L(d.razao || $("nomeEmpresa").textContent, { peq: true }); if (d.cnpj) L("CNPJ: " + d.cnpj, { peq: true }); if (d.endereco) L(d.endereco, { peq: true }); if (d.telefone) L("Tel.: " + d.telefone, { peq: true });
+  L("PEDIDO Nº " + (v.pedido || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); L("-", { sep: true });
+  (v.itens || []).forEach(i => { L((i.produtoId ? i.produtoId + "  " : "") + i.nome); if (i.obs) L("obs.: " + i.obs, { peq: true }); kv("   " + i.qtd + " UN x " + num2(i.preco), num2(i.preco * i.qtd)); });
+  L("-", { sep: true });
+  kv("QTD. TOTAL DE ITENS", (v.itens || []).reduce((t, i) => t + i.qtd, 0)); kv("VALOR TOTAL R$", num2(v.subtotal));
+  if (v.desconto) kv("DESCONTO R$", "-" + num2(v.desconto)); if (v.taxa) kv("TAXA DE ENTREGA R$", num2(v.taxa)); kv("VALOR A PAGAR R$", num2(v.total), true);
+  L("-", { sep: true }); kv("FORMA DE PAGAMENTO", "Valor pago R$");
+  [["Dinheiro", v.recebido > 0 ? v.recebido : v.dinheiro], ["Pix", v.pix], ["Cartão de débito", v.debito], ["Cartão de crédito", v.credito]].filter(x => x[1] > 0).forEach(x => kv(x[0], num2(x[1])));
+  if (v.troco > 0) kv("Troco", num2(v.troco), true);
+  L("-", { sep: true }); L((v.data || "") + " " + (v.hora || "") + " • Atendente: " + (v.funcionario || ""), { peq: true }); L(d.rodape || "Obrigado pela preferência!", { centro: true });
+  const logoH = 22, alt = m + logoH + 4 + linhas.length * 4.6 + 10;
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: [mm, alt] });
+  try { const img = await carregarImagem("logo.png"); if (img) { const lw = 36 * (mm / 80), lh = lw * img.height / img.width; doc.addImage(img, "PNG", (mm - lw) / 2, m, lw, Math.min(lh, logoH)); } } catch (e) { /* sem logo */ }
+  let y = m + logoH + 4;
+  doc.setFont("courier", "normal");
+  linhas.forEach(l => {
+    if (l.sep) { doc.setLineDashPattern([0.8, 0.8], 0); doc.line(m, y - 1.5, mm - m, y - 1.5); y += 2.5; return; }
+    doc.setFontSize(l.grande ? fs + 4 : l.peq ? fs - 1 : fs); doc.setFont("courier", l.grande || l.forte ? "bold" : "normal");
+    const partes = doc.splitTextToSize(l.t, l.dir ? w * 0.68 : w);
+    partes.forEach((p, k) => {
+      doc.text(p, l.centro ? mm / 2 : m, y, { align: l.centro ? "center" : "left" });
+      if (l.dir && k === 0) doc.text(l.dir, mm - m, y, { align: "right" });
+      y += l.grande ? 6 : 4.2;
+    });
+  });
+  return doc;
+}
+async function imprimirComprovantePdv(v) {
+  await atualizarDadosRecibo();
+  const html = htmlReciboPdv(v);
+  if (window.AndroidPonto && window.AndroidPonto.imprimirHtml) {
+    modal("Imprimir pedido nº " + (v.pedido || ""), '<p>Escolha como imprimir:</p><p class="dica">Impressora Epson de cupom no celular: instale o app <strong>Epson TM Print Assistant</strong> e use a 2ª opção, ou ative um serviço de impressão do Android para usar a 1ª.</p>',
+      [{ texto: "🖨 Impressoras do Android", classe: "principal", acao: () => { window.AndroidPonto.imprimirHtml("Pedido " + (v.pedido || ""), html, larguraRecibo()); } },
+       { texto: "📄 Enviar PDF para o app da impressora", acao: async () => { const doc = await pdfReciboPdv(v); await compartilharArquivo({ blob: doc.output("blob"), nome: "Pedido_" + (v.pedido || "offline") + ".pdf", tipo: "application/pdf" }); } },
+       { texto: "Cancelar" }]);
+    return;
+  }
+  // navegador (computador com a Epson instalada, iPhone, etc.)
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  document.body.appendChild(f);
+  f.onload = () => {
+    const w = f.contentWindow, img = w.document.querySelector("img");
+    const imprimir = () => { try { w.focus(); w.print(); } catch (e) { aviso("Não foi possível abrir a impressão"); } setTimeout(() => f.remove(), 60000); };
+    if (img && !img.complete) { img.onload = img.onerror = () => setTimeout(imprimir, 100); setTimeout(imprimir, 2500); } else setTimeout(imprimir, 100);
+  };
+  f.srcdoc = html;
+}

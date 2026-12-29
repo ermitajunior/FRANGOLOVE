@@ -163,3 +163,7 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Produtos** (Admin → Vendas (PDV)): nome, categoria, preço, ordem e ativo.
 - **Integração**: no fechamento de caixa aparecem as vendas do PDV daquele caixa com o botão "Usar esses valores"; no Painel do Caixa aparecem os mais vendidos e o ticket médio.
 - A nota fiscal (NFC-e) continua sendo emitida no sistema de nota da loja.
+- **Imprimir comprovante do pedido** (botão 🖨 ao finalizar e em Vendas do dia): formato de cupom (80 mm ou 58 mm), com dados da loja (Configurações Gerais → Dados do comprovante), itens com código, totais, formas de pagamento e troco — sempre identificado como "não é documento fiscal".
+  - **Computador** com a Epson instalada (a mesma da NFC-e): abra o site no Chrome e escolha a Epson na janela de impressão.
+  - **Android**: "Impressoras do Android" (serviço de impressão) ou "Enviar PDF para o app da impressora" (Epson TM Print Assistant).
+  - Em Vendas do dia → 🖨 Impressora deste aparelho: largura da bobina, imprimir sozinho ao finalizar e impressão de teste.
