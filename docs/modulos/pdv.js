@@ -435,7 +435,7 @@ async function carregarVendasDia() {
   ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
     '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><span><strong>" + moeda(v.total) + "</strong>" +
       (ehAdminLogado() ? ' <button class="btn-x vd-excluir" data-vd-excluir="' + v.id + '" title="Excluir venda" aria-label="Excluir venda nº ' + v.pedido + '">🗑</button>' : "") + "</span></div>" +
-    '<div class="t2" style="font-size:13px">' + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
+    '<div class="t2" style="font-size:13px">👤 Atendente: ' + esc(v.funcionario || "—") + " • " + (v.tipo === "Delivery" ? "🛵 Delivery" : "🍽 Balcão") + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
     '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "")).join(", ")) + (v.obs ? "<br>📝 " + esc(v.obs) : "") + "</div></li>").join("");
 }
 function excluirVendaPdv(v) {
@@ -458,7 +458,7 @@ function detalheVenda(id) {
   if (ehAdminLogado()) botoes.push({ texto: "🗑 Excluir", classe: "perigo", acao: () => { setTimeout(() => excluirVendaPdv(v), 50); } });
   botoes.push({ texto: "Fechar", classe: "principal" });
   modal("Pedido nº " + v.pedido + " — " + v.hora,
-    "<p>" + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + "</p>" +
+    "<p>👤 Atendente: " + esc(v.funcionario || "—") + " • " + (v.tipo === "Delivery" ? "🛵 Delivery" : "🍽 Balcão") + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + "</p>" +
     '<ul class="lista">' + v.itens.map(i => "<li><span>" + i.qtd + "x " + esc(i.nome) + (i.obs ? " <small>(" + esc(i.obs) + ")</small>" : "") + "</span><strong>" + moeda(i.preco * i.qtd) + "</strong></li>").join("") + "</ul>" +
     '<div class="resumo-caixa">' + (v.desconto ? '<div class="linha-cx"><span>Desconto</span><span>− ' + moeda(v.desconto) + "</span></div>" : "") +
     (v.taxa ? '<div class="linha-cx"><span>Entrega</span><span>' + moeda(v.taxa) + "</span></div>" : "") +
