@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 58; // 58 = início: cartão Meu turno (pedidos pendentes) // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 59; // 59 = início: contadores nos ícones (tarefas abertas) // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -1743,6 +1743,10 @@ function resumoInicio(req) {
   const riscoCk = ultimoCk ? ultimoCk.itens.filter(i => i.situacao === 'Risco' || i.situacao === 'Falta').length : 0;
   const ckHoje = !!(ultimoCk && dia_(ultimoCk.momento) === hoje);
   const saida = { hoje: hoje, agora: agora, risco: riscoCk, checklistHoje: ckHoje, ultimoChecklist: ultimoCk ? ultimoCk.quando : '' };
+  try {
+    const feitasHoje = new Set(linhas('RotinasFeitas').filter(l => String(l[1]) === hoje).map(l => Number(l[2])));
+    saida.tarefasAbertas = listarRotinas(true).filter(t => !feitasHoje.has(t.id)).length;
+  } catch (e) { saida.tarefasAbertas = 0; }
   if (eu) {
     const esc = lerEscalas_(eu.id).find(d => d.dia === hoje) || null;
     const aberto = caixas.filter(c => c.funcionarioId === eu.id && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];

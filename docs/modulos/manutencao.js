@@ -119,7 +119,7 @@ registrarModulo({
     manutencao: "M22.7,19l-9.1,-9.1c0.9,-2.3 0.4,-5 -1.5,-6.9 -2,-2 -5,-2.4 -7.4,-1.3L9,6 6,9 1.6,4.7C0.4,7.1 0.9,10.1 2.9,12.1c1.9,1.9 4.6,2.4 6.9,1.5l9.1,9.1c0.4,0.4 1,0.4 1.4,0l2.3,-2.3c0.5,-0.4 0.5,-1.1 0.1,-1.4z",
     problema: "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z",
   },
-  inicio: { tela: "manut", titulo: "Equipamento p/ Manutenção", cor: "#455A64", icone: "manutencao", admin: false, abrir: () => {} },
+  inicio: { tela: "manut", titulo: "Equipamento p/ Manutenção", curto: "Manutenção", cor: "#455A64", icone: "manutencao", admin: false, abrir: () => {} },
   telas: [
     { tela: "manutinformar", titulo: "Informar Problema", cor: "#E65100", icone: "problema", admin: false, abrir: abrirInformarProblema, pai: "manut" },
     { tela: "manutcontrole", titulo: "Controle", cor: "#37474F", icone: "admin", admin: true, abrir: () => {}, pai: "manut" },

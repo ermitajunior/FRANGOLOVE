@@ -68,6 +68,18 @@ function desenharResumoInicio() {
   }
   if (typeof pdvFila === "function" && pdvFila().length) ch.unshift(chipAviso("⏳ " + pdvFila().length + " venda(s) aguardando internet", "amarelo", "vendasdia"));
   avisos.innerHTML = ch.join("");
+  desenharContadoresIcones();
+}
+/** Número em cima dos ícones da tela inicial (pedidos pendentes, estoque em risco, tarefas abertas). */
+function desenharContadoresIcones() {
+  const r = resumoHoje; if (!r) return;
+  const pend = Number(r.loja && r.loja.pedidosPendentes != null ? r.loja.pedidosPendentes : r.eu ? r.eu.pedidosPendentes : 0) || 0;
+  const cont = { pdv: [pend, "amarelo"], estoque: [Number(r.risco) || 0, "vermelho"], rotinas: [Number(r.tarefasAbertas) || 0, "amarelo"] };
+  document.querySelectorAll("#grade .card-icone").forEach(b => {
+    const velho = b.querySelector(".icone-num"); if (velho) velho.remove();
+    const c = cont[b.dataset.tela];
+    if (c && c[0] > 0) b.insertAdjacentHTML("beforeend", '<span class="icone-num ' + c[1] + '">' + (c[0] > 99 ? "99+" : c[0]) + "</span>");
+  });
 }
 
 // ---------------------------------------------------------------- Barra fixa embaixo

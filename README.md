@@ -200,3 +200,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Numeração do pedido** contínua de 1 a 999 (não recomeça por dia); depois do 999 volta para o nº 1. Venda excluída não reaproveita o número. Pedidos de teste: T-1 a T-999.
 - Número do pedido sempre com **3 dígitos** (001, 002… 999; teste T-001) em tela, comprovante, via da cozinha, pendentes, vendas do dia, entregas, WhatsApp e Histórico. Na planilha continua gravado como número.
 - **Layout novo (v74):** Início com cartão "Meu turno" (ponto, caixa, pedidos pendentes, check list) e ícones menores 3 por linha; Pagamento com total e formas no topo, atalhos de troco (Exato/notas), cupom e observação recolhidos e botão "Finalizar venda · R$ X" fixo embaixo.
+- **Ícones do início (v75):** ordem pelos mais usados (Vender, Delivery, Ponto, Tarefas, Estoque, Compras, Manutenção), nomes curtos e número em cima do ícone (pedidos pendentes, estoque em risco, tarefas abertas).

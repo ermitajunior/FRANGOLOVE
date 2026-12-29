@@ -79,7 +79,7 @@ registrarModulo({
   icones: {
     compras: "M7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM1,2v2h2l3.6,7.59 -1.35,2.45c-0.16,0.28 -0.25,0.61 -0.25,0.96 0,1.1 0.9,2 2,2h12v-2H7.42c-0.14,0 -0.25,-0.11 -0.25,-0.25l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49C21.25,4.78 20.96,4 20.25,4H5.21l-0.94,-2H1zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
   },
-  inicio: { tela: "compras", titulo: "Lista de Compras", cor: "#00897B", icone: "compras", admin: false, abrir: abrirCompras },
+  inicio: { tela: "compras", titulo: "Lista de Compras", curto: "Compras", cor: "#00897B", icone: "compras", admin: false, abrir: abrirCompras },
   html: `
   <section id="tela-compras" class="oculto">
     <div class="painel">
