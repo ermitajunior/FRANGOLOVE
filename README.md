@@ -168,3 +168,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
   - **Android**: "Impressoras do Android" (serviço de impressão) ou "Enviar PDF para o app da impressora" (Epson TM Print Assistant).
   - Em Vendas do dia → 🖨 Impressora deste aparelho: largura da bobina, imprimir sozinho ao finalizar e impressão de teste.
 - **Observações no pedido**: na tela de pagamento cada item tem um campo de observação sempre visível (ex.: "retirar o milho") e há uma observação geral do pedido; ambas saem no comprovante impresso, no WhatsApp e em Vendas do dia.
+- **Nova venda**: cada produto escolhido mostra − e + no próprio cartão (para tirar se o cliente desistir) e, abaixo dos produtos, a lista "Itens do pedido" com − e + e o subtotal; tocar na barra escura leva até a lista.

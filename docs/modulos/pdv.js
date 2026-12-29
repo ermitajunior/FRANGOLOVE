@@ -70,9 +70,29 @@ function desenharProdutosPdv() {
   }
   $("pdvGrade").innerHTML = lista.map(p => {
     const q = pdvCarrinho.filter(i => i.produtoId === p.id).reduce((t, i) => t + i.qtd, 0);
-    return '<button class="pdv-prod" data-pdv-add="' + p.id + '">' + (q ? '<span class="pdv-qtd">' + q + "</span>" : "") +
-      '<span class="nome">' + esc(p.produto) + '</span><span class="preco">' + moeda(p.preco) + "</span></button>";
+    return '<div class="pdv-prod' + (q ? " tem" : "") + '" role="button" tabindex="0" data-pdv-add="' + p.id + '" aria-label="Adicionar ' + esc(p.produto) + '">' +
+      (q ? '<span class="pdv-qtd">' + q + "</span>" : "") +
+      '<span class="nome">' + esc(p.produto) + '</span><span class="preco">' + moeda(p.preco) + "</span>" +
+      (q ? '<span class="pdv-mais-menos"><button data-pdv-rem="' + p.id + '" aria-label="Tirar um">−</button><b>' + q + '</b><button data-pdv-add="' + p.id + '" aria-label="Pôr mais um">+</button></span>' : "") +
+      "</div>";
   }).join("") || '<p class="vazio">Nada encontrado.</p>';
+  desenharResumoPdv();
+}
+/** Lista do que já foi pedido, logo abaixo dos produtos. */
+function desenharResumoPdv() {
+  const el = $("pdvResumo");
+  if (!pdvCarrinho.length) { el.classList.add("oculto"); el.innerHTML = ""; return; }
+  el.classList.remove("oculto");
+  el.innerHTML = '<h3 class="secao-titulo" style="margin-top:0">🧾 Itens do pedido</h3><ul class="lista pdv-resumo-lista">' +
+    pdvCarrinho.map((i, k) => '<li><span class="pdv-res-nome"><strong>' + i.qtd + "x</strong> " + esc(i.nome) + (i.obs ? ' <small class="t2">(' + esc(i.obs) + ")</small>" : "") + "</span>" +
+      '<span class="pdv-res-dir"><span>' + moeda(i.preco * i.qtd) + '</span><span class="pdv-item-acoes"><button data-pdv-menos="' + k + '" aria-label="Tirar um">−</button><button data-pdv-mais="' + k + '" aria-label="Pôr mais um">+</button></span></span></li>').join("") +
+    '</ul><div class="linha-cx pdv-total" style="display:flex;justify-content:space-between;margin-top:8px"><span>Subtotal</span><strong>' + moeda(subtotalPdv()) + "</strong></div>";
+}
+function removerPdv(id) {
+  for (let k = pdvCarrinho.length - 1; k >= 0; k--) {
+    if (pdvCarrinho[k].produtoId === Number(id)) { pdvCarrinho[k].qtd--; if (pdvCarrinho[k].qtd <= 0) pdvCarrinho.splice(k, 1); break; }
+  }
+  desenharProdutosPdv(); desenharBarraPdv();
 }
 const totalItens = () => pdvCarrinho.reduce((t, i) => t + i.qtd, 0);
 const subtotalPdv = () => Math.round(pdvCarrinho.reduce((t, i) => t + i.preco * i.qtd, 0) * 100) / 100;
@@ -82,7 +102,7 @@ const totalPdv = () => Math.round((subtotalPdv() - descontoPdv() + taxaPdv()) * 
 function desenharBarraPdv() {
   const n = totalItens();
   $("pdvBarra").classList.toggle("oculto", !n);
-  $("pdvBarraTxt").innerHTML = "🛒 <strong>" + n + "</strong> item(ns) • <strong>" + moeda(subtotalPdv()) + "</strong>";
+  $("pdvBarraTxt").innerHTML = "🛒 <strong>" + n + "</strong> item(ns) • <strong>" + moeda(subtotalPdv()) + '</strong><br><small style="opacity:.8">toque aqui para ver os itens</small>';
 }
 function adicionarPdv(id) {
   const p = pdvProdutos.find(x => x.id === Number(id)); if (!p) return;
@@ -296,6 +316,7 @@ registrarModulo({
       <input id="pdvBusca" placeholder="🔎 Procurar produto" autocomplete="off">
       <div id="pdvCats" class="pdv-cats"></div>
       <div id="pdvGrade" class="pdv-grade"></div>
+      <div id="pdvResumo" class="painel pdv-resumo oculto"></div>
       <div id="pdvBarra" class="pdv-barra oculto"><span id="pdvBarraTxt"></span><button class="btn principal" id="pdvIrPagar">Pagar →</button></div>
     </div>
     <div id="pdvVistaPagar" class="oculto">
@@ -347,15 +368,21 @@ GRADES_EXTRAS.push(["gradeVendas", TELAS.filter(t => t.pai === "vendas")]);
 (function () { const i = MODULOS.findIndex(m => m.tela === "vendas"); if (i > 1) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(1, 0, it); } })();
 
 document.addEventListener("click", e => {
-  const t = e.target && e.target.closest ? e.target.closest("button,li") : null;
+  const t = e.target && e.target.closest ? e.target.closest("button,li,[data-pdv-add]") : null;
   if (!t) return;
   const d = t.dataset;
-  if (d.pdvAdd) adicionarPdv(d.pdvAdd);
+  if (d.pdvRem) removerPdv(d.pdvRem);
+  else if (d.pdvAdd) adicionarPdv(d.pdvAdd);
   else if (d.pdvCat !== undefined && t.closest("#pdvCats")) { pdvCategoria = d.pdvCat; desenharProdutosPdv(); }
   else if (t.id === "pdvIrPagar") mostrarVistaPdv("pagar");
   else if (t.id === "pdvVoltar") { mostrarVistaPdv("produtos"); desenharProdutosPdv(); }
-  else if (d.pdvMais) { pdvCarrinho[Number(d.pdvMais)].qtd++; desenharPagamentoPdv(); desenharBarraPdv(); }
-  else if (d.pdvMenos) { const i = pdvCarrinho[Number(d.pdvMenos)]; i.qtd--; if (i.qtd <= 0) pdvCarrinho.splice(Number(d.pdvMenos), 1); if (!pdvCarrinho.length) { mostrarVistaPdv("produtos"); desenharProdutosPdv(); } else desenharPagamentoPdv(); desenharBarraPdv(); }
+  else if (d.pdvMais || d.pdvMenos) {
+    const k = Number(d.pdvMais || d.pdvMenos), i = pdvCarrinho[k];
+    if (i) { if (d.pdvMais) i.qtd++; else { i.qtd--; if (i.qtd <= 0) pdvCarrinho.splice(k, 1); } }
+    const naPagina = !$("pdvVistaPagar").classList.contains("oculto");
+    if (naPagina && pdvCarrinho.length) desenharPagamentoPdv(); else { mostrarVistaPdv("produtos"); desenharProdutosPdv(); }
+    desenharBarraPdv();
+  }
   else if (d.pdvObs) {
     const i = pdvCarrinho[Number(d.pdvObs)];
     modal("Observação — " + i.nome, '<input id="mPdvObs" maxlength="120" value="' + esc(i.obs) + '" placeholder="Ex.: sem cebola, molho à parte">',
@@ -371,6 +398,12 @@ document.addEventListener("click", e => {
   else if (t.id === "pdvTesteImp") imprimirComprovantePdv({ pedido: 0, data: fmtData(agoraCerta()), hora: fmtHoraCurta(agoraCerta()), funcionario: LOGIN ? LOGIN.nome : "", tipo: "Balcão",
     itens: [{ produtoId: 1, nome: "Teste de impressão", preco: 10, qtd: 1, obs: "" }], subtotal: 10, desconto: 0, taxa: 0, total: 10, dinheiro: 10, recebido: 20, troco: 10, pix: 0, debito: 0, credito: 0 });
   else if (d.prod) editarProduto(prodTodos.find(p => p.id === Number(d.prod)));
+});
+document.addEventListener("click", e => {
+  if (e.target && e.target.closest && e.target.closest("#pdvBarraTxt")) { const r = $("pdvResumo"); if (r && !r.classList.contains("oculto")) r.scrollIntoView({ behavior: "smooth", block: "center" }); }
+});
+document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target && e.target.classList && e.target.classList.contains("pdv-prod")) { e.preventDefault(); adicionarPdv(e.target.dataset.pdvAdd); }
 });
 document.addEventListener("input", e => {
   const id = e.target && e.target.id;
