@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 31; // 31 = dados da loja no comprovante do PDV (CNPJ, endereço, telefone)
+const VERSAO_CODIGO = 32; // 32 = cabeçalho do comprovante: Frango Love Ltda + telefone
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -191,7 +191,17 @@ function configurar() {
   pastaFotos();
 }
 
+/** Cabeçalho do comprovante pedido pelo dono (aplicado uma única vez; depois pode mudar em Configurações). */
+function ajustarRecibo_() {
+  if (lerConfig('recibo_ajuste_1', '')) return;
+  gravarConfig('recibo_razao', 'Frango Love Ltda');
+  gravarConfig('recibo_telefone', '(69) 98160-6871');
+  gravarConfig('recibo_cnpj', '');
+  gravarConfig('recibo_endereco', '');
+  gravarConfig('recibo_ajuste_1', 'Sim');
+}
 function info() {
+  try { ajustarRecibo_(); } catch (e) { /* segue */ }
   return {
     nomeEmpresa: lerConfig('nome_empresa', NOME_PADRAO),
     exigirFoto: lerConfig('exigir_foto', 'Sim') === 'Sim',
