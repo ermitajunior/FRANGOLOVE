@@ -316,7 +316,7 @@ function textoComprovantePdv(v) {
 let vdDados = null;
 const imprimirSozinho = () => { try { return localStorage.getItem("pdv_auto_imprimir") === "1"; } catch (e) { return false; } };
 async function abrirVendasDia() {
-  $("pdvLargura").value = String(larguraRecibo()); $("pdvAutoImp").checked = imprimirSozinho();
+  $("pdvLargura").value = String(larguraRecibo()); $("pdvMargem").value = String(margemRecibo()); $("pdvLetra").value = String(letraRecibo()); $("pdvAutoImp").checked = imprimirSozinho();
   if (!$("vdDia").value) $("vdDia").value = diaChave(agoraCerta());
   atualizarAvisoFila(); enviarFilaPdv();
   carregarVendasDia();
@@ -486,6 +486,11 @@ registrarModulo({
     <div class="painel"><label for="vdDia">Dia</label><input type="date" id="vdDia">
       <details style="margin-top:10px"><summary><strong>🖨 Impressora deste aparelho</strong></summary>
         <div class="linha" style="margin-top:8px"><div><label for="pdvLargura">Largura da bobina</label><select id="pdvLargura"><option value="80">80 mm (Epson NFC-e)</option><option value="58">58 mm</option></select></div></div>
+        <div class="linha" style="margin-top:8px">
+          <div><label for="pdvMargem">Margem nas bordas</label><select id="pdvMargem"><option value="3">3 mm</option><option value="4">4 mm</option><option value="5">5 mm</option><option value="6">6 mm</option><option value="7">7 mm</option><option value="8">8 mm</option><option value="10">10 mm</option></select></div>
+          <div><label for="pdvLetra">Tamanho da letra</label><select id="pdvLetra"><option value="85">Pequena</option><option value="100">Normal</option><option value="115">Grande</option></select></div>
+        </div>
+        <p class="dica">Se as letras saírem cortadas nas bordas, aumente a margem e toque em "Imprimir teste".</p>
         <label class="check"><input type="checkbox" id="pdvAutoImp"> Imprimir sozinho ao finalizar a venda</label>
         <button class="btn largo" id="pdvTesteImp">Imprimir teste</button>
       </details></div>
@@ -569,19 +574,25 @@ document.addEventListener("change", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBairro") { pdvBairro = e.target.value; atualizarTotaisPdv(); }
   if (id === "vdDia") carregarVendasDia();
-  if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); } catch (x) {}
+  if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); localStorage.removeItem("pdv_margem"); $("pdvMargem").value = String(margemRecibo()); } catch (x) {}
+  if (id === "pdvMargem") try { localStorage.setItem("pdv_margem", e.target.value); } catch (x) {}
+  if (id === "pdvLetra") try { localStorage.setItem("pdv_letra", e.target.value); } catch (x) {}
   if (id === "pdvAutoImp") try { localStorage.setItem("pdv_auto_imprimir", e.target.checked ? "1" : "0"); } catch (x) {}
 });
 
 // ---------------------------------------------------------------- Comprovante impresso (formato de cupom, bobina 80 ou 58 mm)
 const larguraRecibo = () => { try { return Number(localStorage.getItem("pdv_largura")) || 80; } catch (e) { return 80; } };
+// A impressora térmica não imprime até a borda do papel (80 mm imprime ~72 mm; 58 mm imprime ~48 mm): margem lateral evita cortar letras
+const margemRecibo = () => { try { const v = localStorage.getItem("pdv_margem"); return v === null || v === "" ? (larguraRecibo() < 70 ? 4 : 6) : Number(v); } catch (e) { return 6; } };
+const letraRecibo = () => { try { return Number(localStorage.getItem("pdv_letra")) || 100; } catch (e) { return 100; } };
 function dadosRecibo() { try { return JSON.parse(localStorage.getItem("dados_recibo") || "{}"); } catch (e) { return {}; } }
 async function atualizarDadosRecibo() {
   try { const r = await apiSilenciosa("info"); if (r.recibo) localStorage.setItem("dados_recibo", JSON.stringify(r.recibo)); } catch (e) { /* usa o guardado */ }
 }
 const num2 = v => (Number(v) || 0).toFixed(2).replace(".", ",");
 function htmlReciboPdv(v, largura) {
-  const d = dadosRecibo(), mm = largura || larguraRecibo(), estreito = mm < 70;
+  const d = dadosRecibo(), mm = largura || larguraRecibo(), estreito = mm < 70, mg = margemRecibo(), esc_ = letraRecibo() / 100;
+  const px = n => (n * esc_).toFixed(1) + "px";
   const base = location.href.replace(/[#?].*$/, "").replace(/[^/]*$/, "");
   const linhaKV = (k, val, forte) => '<div class="kv' + (forte ? " forte" : "") + '"><span>' + k + "</span><span>" + val + "</span></div>";
   const itens = (v.itens || []);
@@ -590,19 +601,20 @@ function htmlReciboPdv(v, largura) {
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ' + (v.pedido || "") + "</title><style>" +
     "@page{size:" + mm + "mm auto;margin:0}" +
     "*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000}" +
-    "body{width:" + mm + "mm;padding:3mm " + (estreito ? "2mm" : "3mm") + ";font-family:'Courier New',Courier,monospace;font-size:" + (estreito ? "10.5px" : "12px") + ";line-height:1.3}" +
+    "body{width:" + mm + "mm;padding:3mm " + mg + "mm 14mm " + mg + "mm;font-family:'Courier New',Courier,monospace;font-size:" + px(estreito ? 10 : 11.5) + ";line-height:1.3;overflow-wrap:anywhere;word-break:break-word}" +
+    ".kv>span:first-child{min-width:0}.kv>span:last-child{white-space:nowrap;text-align:right}img{max-width:100%}" +
     ".c{text-align:center}.logo{display:block;margin:0 auto 2mm;width:" + (estreito ? "30mm" : "38mm") + ";filter:grayscale(1) contrast(1.4)}" +
-    ".tit{font-size:" + (estreito ? "15px" : "17px") + ";font-weight:bold;margin:2mm 0 1mm}.peq{font-size:" + (estreito ? "9.5px" : "10.5px") + "}" +
+    ".tit{font-size:" + px(estreito ? 14 : 16) + ";font-weight:bold;margin:2mm 0 1mm}.peq{font-size:" + px(estreito ? 9 : 10) + "}" +
     ".sep{border-top:1px dashed #000;margin:2mm 0}.kv{display:flex;justify-content:space-between;gap:4px}.forte{font-weight:bold}" +
     "table{width:100%;border-collapse:collapse}th,td{padding:0;vertical-align:top}th{font-weight:normal;text-align:left}.r{text-align:right}" +
-    ".item td{padding-top:1mm}.obs{font-size:" + (estreito ? "9.5px" : "10.5px") + "}" +
+    ".item td{padding-top:1mm}.obs{font-size:" + px(estreito ? 9 : 10) + "}" +
     "</style></head><body>" +
     '<img class="logo" src="' + base + 'logo.png" alt="">' +
     '<div class="peq">' + esc(d.razao || $("nomeEmpresa").textContent) + "<br>" +
     (d.cnpj ? "CNPJ: " + esc(d.cnpj) + "<br>" : "") + (d.endereco ? esc(d.endereco) + "<br>" : "") + (d.telefone ? "Tel.: " + esc(d.telefone) : "") + "</div>" +
     '<div class="c tit">PEDIDO Nº ' + (v.pedido || "—") + "</div>" +
     '<div class="c peq">Comprovante de pedido — NÃO É DOCUMENTO FISCAL</div>' + (v.teste ? '<div class="c b">*** VENDA DE TESTE — NÃO VALE ***</div>' : "") + '<div class="sep"></div>' +
-    "<table><tr><th>Cód</th><th>Descrição</th><th></th></tr><tr><th>Qtd.Un.</th><th class=\"r\">V.Unit.</th><th class=\"r\">V.Final</th></tr>" +
+    "<table><tr><th>Cód</th><th>Descrição</th><th></th></tr><tr><th>Qtd</th><th class=\"r\">V.Unit.</th><th class=\"r\">V.Final</th></tr>" +
     itens.map(i => '<tr class="item"><td>' + (i.produtoId || "") + "</td><td colspan=\"2\">" + esc(i.nome) + "</td></tr>" +
       (i.obs ? '<tr><td></td><td colspan="2" class="obs">obs.: ' + esc(i.obs) + "</td></tr>" : "") +
       "<tr><td>" + i.qtd + " UN</td><td class=\"r\">" + num2(i.preco) + "</td><td class=\"r\">" + num2(i.preco * i.qtd) + "</td></tr>").join("") +
@@ -623,7 +635,7 @@ function htmlReciboPdv(v, largura) {
 /** PDF do tamanho da bobina (para mandar ao app da impressora no Android). */
 async function pdfReciboPdv(v) {
   await novoPdf();
-  const mm = larguraRecibo(), m = 3, w = mm - 2 * m, fs = mm < 70 ? 7.5 : 8.5;
+  const mm = larguraRecibo(), m = margemRecibo(), w = mm - 2 * m, fs = (mm < 70 ? 7 : 8) * letraRecibo() / 100;
   const linhas = [];
   const L = (t, opt) => linhas.push(Object.assign({ t: String(t) }, opt || {}));
   const kv = (a, b, forte) => L(a, { dir: String(b), forte: forte });
@@ -639,15 +651,15 @@ async function pdfReciboPdv(v) {
   [["Dinheiro", v.recebido > 0 ? v.recebido : v.dinheiro], ["Pix", v.pix], ["Cartão de débito", v.debito], ["Cartão de crédito", v.credito]].filter(x => x[1] > 0).forEach(x => kv(x[0], num2(x[1])));
   if (v.troco > 0) kv("Troco", num2(v.troco), true);
   L("-", { sep: true }); L((v.data || "") + " " + (v.hora || "") + " • Atendente: " + (v.funcionario || ""), { peq: true }); L(d.rodape || "Obrigado pela preferência!", { centro: true });
-  const logoH = 22, alt = m + logoH + 4 + linhas.length * 4.6 + 10;
+  const logoH = 22, alt = 3 + logoH + 4 + linhas.length * 4.6 + 18;
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: [mm, alt] });
-  try { const img = await carregarImagem("logo.png"); if (img) { const lw = 36 * (mm / 80), lh = lw * img.height / img.width; doc.addImage(img, "PNG", (mm - lw) / 2, m, lw, Math.min(lh, logoH)); } } catch (e) { /* sem logo */ }
-  let y = m + logoH + 4;
+  try { const img = await carregarImagem("logo.png"); if (img) { const lw = Math.min(36 * (mm / 80), w), lh = lw * img.height / img.width; doc.addImage(img, "PNG", (mm - lw) / 2, 3, lw, Math.min(lh, logoH)); } } catch (e) { /* sem logo */ }
+  let y = 3 + logoH + 4;
   doc.setFont("courier", "normal");
   linhas.forEach(l => {
     if (l.sep) { doc.setLineDashPattern([0.8, 0.8], 0); doc.line(m, y - 1.5, mm - m, y - 1.5); y += 2.5; return; }
     doc.setFontSize(l.grande ? fs + 4 : l.peq ? fs - 1 : fs); doc.setFont("courier", l.grande || l.forte ? "bold" : "normal");
-    const partes = doc.splitTextToSize(l.t, l.dir ? w * 0.68 : w);
+    const partes = doc.splitTextToSize(l.t, l.dir ? w - doc.getTextWidth(l.dir) - 2 : w);
     partes.forEach((p, k) => {
       doc.text(p, l.centro ? mm / 2 : m, y, { align: l.centro ? "center" : "left" });
       if (l.dir && k === 0) doc.text(l.dir, mm - m, y, { align: "right" });
