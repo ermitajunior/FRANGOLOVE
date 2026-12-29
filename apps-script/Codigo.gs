@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 55; // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 56; // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -199,6 +199,7 @@ const ACOES = {
   vendasDia: { fn: vendasDia },
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
   cancelarVenda: { admin: true, fn: cancelarVenda },
+  proximoPedido: { fn: req => { vendedor_(req); return { pedido: proximoPedido_() }; } },
   pedidosPendentes: { fn: req => { vendedor_(req); return { pedidos: pedidosPendentes_() }; } },
   pedidoEntregue: { fn: pedidoEntregue_ },
   pedidoCancelar: { fn: pedidoCancelar_ },
@@ -1880,10 +1881,7 @@ function registrarVenda(req) {
     const todas = linhas('Vendas');
     if (idCliente) { const ja = todas.find(l => String(l[23]) === idCliente); if (ja) { const x = lerVenda_(ja); return { venda: x, repetida: true }; } }
     const agora = Number(v.momentoCliente) && Math.abs(Date.now() - Number(v.momentoCliente)) < 3 * 86400000 && v.offline ? Number(v.momentoCliente) : Date.now();
-    const hoje = dia_(agora);
-    let pedido = 0;
-    todas.forEach(l => { if (dia_(Number(l[4]) || 0) === hoje) pedido = Math.max(pedido, Number(l[1]) || 0); });
-    pedido++;
+    const pedido = proximoPedido_(todas);
     // Só vende com caixa aberto: a venda fica ligada ao caixa de quem vendeu
     if (!quem.id) throw new Error('Para vender, entre no app com o seu código de funcionário e abra o seu caixa.');
     const caixas = linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === quem.id);
@@ -1897,6 +1895,7 @@ function registrarVenda(req) {
     const id = proximoId('Vendas');
     aba('Vendas').appendRow([id, pedido, formatar(agora, 'dd/MM/yyyy'), formatar(agora, 'HH:mm'), agora, quem.id, quem.nome, caixaId, tipo, texto_(v.bairro, 60), texto,
       subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300), cupom ? cupom.codigo : '', 'Pendente', '', '', '']);
+    gravarConfig('ultimo_pedido', String(pedido));
     if (cupom) { const lc = linhaDoId('Cupons', cupom.id); if (lc > 0) { const shc = aba('Cupons'); shc.getRange(lc, 7).setValue((Number(shc.getRange(lc, 7, 1, 1).getValues()[0][0]) || 0) + 1); } }
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
     if (tipo === 'Delivery') { try {
@@ -2170,6 +2169,17 @@ function vendasPeriodo(req) {
   return { totais: totaisVendas_(lista), produtos: Object.keys(produtos).map(k => produtos[k]).sort((a, b) => b.total - a.total),
     porDia: lista.filter(v => v.status !== 'Cancelada').reduce((m, v) => { const d = dia_(v.momento); m[d] = moedaNum_((m[d] || 0) + v.total); return m; }, {}) };
 }
+// ---------------------------------------------------------------- Numeração do pedido: 1, 2, … 999 e volta ao 1 (não zera por dia)
+const PEDIDO_MAX = 999;
+function proximoPedido_(todas) {
+  let ultimo = Number(lerConfig('ultimo_pedido', '')) || 0;
+  if (!ultimo) {   // primeira vez: continua do último pedido gravado
+    let maiorId = 0;
+    (todas || linhas('Vendas')).forEach(l => { if (Number(l[0]) > maiorId) { maiorId = Number(l[0]); ultimo = Number(l[1]) || 0; } });
+  }
+  return ultimo >= PEDIDO_MAX ? 1 : ultimo + 1;
+}
+
 // ---------------------------------------------------------------- Pedidos pendentes (aguardando entrega)
 const FORMAS_DEVOLUCAO = { Estorno: 'Estornado (cartão)', Dinheiro: 'Em dinheiro', Pix: 'No Pix' };
 function pedidosPendentes_() {

@@ -51,24 +51,23 @@ function aplicarModoPdv() {
   $("pdvLayoutBtn").textContent = lista ? "▦ Ver em cartões" : "☰ Ver em lista";
 }
 async function atualizarProxNumero() {
-  if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: T-" + (n + 1); return; }
+  if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: T-" + (n >= 999 ? 1 : n + 1); return; }
   try {
-    const r = await apiSilenciosa("vendasDia", { pin: LOGIN.token });
-    const n = r.vendas.reduce((m, v) => Math.max(m, v.pedido), 0) + 1;
-    $("pdvProxNum").textContent = "Próximo pedido: nº " + n;
+    const r = await apiSilenciosa("proximoPedido", { pin: LOGIN.token });
+    $("pdvProxNum").textContent = "Próximo pedido: nº " + r.pedido;
   } catch (e) { $("pdvProxNum").textContent = ""; }
 }
 // ---------------------------------------------------------------- Modo teste / em operação
 const pdvOperacao = () => { try { return localStorage.getItem("pdv_operacao") === "1"; } catch (e) { return false; } };
 function guardarModoPdv(op) { try { localStorage.setItem("pdv_operacao", op ? "1" : "0"); } catch (e) {} }
-function proxNumTeste() { let n = 0; try { n = (Number(localStorage.getItem("pdv_teste_num")) || 0) + 1; localStorage.setItem("pdv_teste_num", String(n)); } catch (e) { n = 1; } return n; }
+function proxNumTeste() { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; n = n >= 999 ? 1 : n + 1; localStorage.setItem("pdv_teste_num", String(n)); } catch (e) { n = 1; } return n; }
 // ---------------------------------------------------------------- Regra: só vende com caixa aberto
 const chaveCaixaPdv = () => "pdv_caixa_" + (LOGIN && LOGIN.token ? String(LOGIN.token).split(".").slice(0, 3).join(".") : "");
 function caixaPdvGuardado() { try { return JSON.parse(localStorage.getItem(chaveCaixaPdv()) || "null"); } catch (e) { return null; } }
 function guardarCaixaPdv(c) { try { localStorage.setItem(chaveCaixaPdv(), JSON.stringify(c)); } catch (e) {} }
 function caixaPdvMudou() { try { Object.keys(localStorage).filter(k => k.startsWith("pdv_caixa_")).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
 function mostrarBloqueioPdv(info) {
-  if (info && info.operacao !== undefined) guardarModoPdv(info.operacao);
+  if (info && info.operacao !== undefined && info.operacao !== pdvOperacao()) { guardarModoPdv(info.operacao); atualizarProxNumero(); }
   const teste = !pdvOperacao();
   $("pdvTesteFaixa").classList.toggle("oculto", !teste);
   const el = $("pdvBloqueio"), aberto = teste || (info && info.caixa);
