@@ -169,3 +169,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
   - Em Vendas do dia → 🖨 Impressora deste aparelho: largura da bobina, imprimir sozinho ao finalizar e impressão de teste.
 - **Observações no pedido**: na tela de pagamento cada item tem um campo de observação sempre visível (ex.: "retirar o milho") e há uma observação geral do pedido; ambas saem no comprovante impresso, no WhatsApp e em Vendas do dia.
 - **Nova venda**: cada produto escolhido mostra − e + no próprio cartão (para tirar se o cliente desistir) e, abaixo dos produtos, a lista "Itens do pedido" com − e + e o subtotal; tocar na barra escura leva até a lista.
+- **Produtos (admin)**: ícone também dentro de Vendas (PDV), visível só para o administrador. Em cada produto: 💲 Alterar valor (rápido), ✏️ Editar (nome, categoria, preço, ordem, ativo) e 🗑 Excluir (com confirmação; vendas antigas continuam no histórico). Busca por nome/categoria. Tudo fica no Histórico.

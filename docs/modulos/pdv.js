@@ -274,13 +274,37 @@ let prodTodos = [];
 async function abrirProdutos() {
   const ul = $("prodLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
   try { prodTodos = (await api("produtosTodos")).produtos; } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
+  redesenharProdutos();
+}
+function redesenharProdutos() {
+  const ul = $("prodLista");
   if (!prodTodos.length) { ul.innerHTML = '<li class="vazio">Nenhum produto. Toque em "+ Adicionar produto".</li>'; return; }
   let cat = null, html = "";
-  prodTodos.forEach(p => {
+  const busca = ($("prodBusca").value || "").trim().toLowerCase();
+  prodTodos.filter(p => !busca || (p.produto + " " + p.categoria).toLowerCase().includes(busca)).forEach(p => {
     if (p.categoria !== cat) { cat = p.categoria; html += '<li class="pdv-cat-titulo">' + esc(cat) + "</li>"; }
-    html += '<li class="clicavel" data-prod="' + p.id + '"><span>' + esc(p.produto) + (p.ativo ? "" : ' <small class="t2">(inativo)</small>') + "</span><strong>" + moeda(p.preco) + "</strong></li>";
+    html += '<li class="prod-linha"><div class="prod-info"><span>' + esc(p.produto) + (p.ativo ? "" : ' <small class="t2">(inativo)</small>') + "</span><strong>" + moeda(p.preco) + "</strong></div>" +
+      '<div class="prod-acoes"><button class="btn" data-prod-valor="' + p.id + '">💲 Alterar valor</button><button class="btn" data-prod="' + p.id + '">✏️ Editar</button><button class="btn perigo" data-prod-excluir="' + p.id + '">🗑 Excluir</button></div></li>';
   });
   ul.innerHTML = html;
+}
+function alterarValorProduto(p) {
+  modal("Alterar valor — " + p.produto, '<p class="t2">Valor atual: <strong>' + moeda(p.preco) + "</strong></p>" +
+    '<label for="mPrNovoValor">Novo valor (R$)</label><input id="mPrNovoValor" inputmode="decimal" value="' + String(p.preco.toFixed(2)).replace(".", ",") + '" style="font-size:22px;font-weight:700">',
+    [{ texto: "Cancelar" }, { texto: "Salvar valor", classe: "principal", acao: async () => {
+      const v = lerMoeda($("mPrNovoValor").value);
+      if (isNaN(v) || v < 0) throw new Error("Digite um valor válido");
+      await api("salvarProduto", { produto: Object.assign({}, p, { preco: v }) });
+      aviso("Valor de " + p.produto + " alterado para " + moeda(v)); abrirProdutos();
+    } }]);
+  setTimeout(() => { const i = $("mPrNovoValor"); if (i) { i.focus(); i.select(); } }, 80);
+}
+function excluirProduto(p) {
+  modal("Excluir produto?", "<p>Excluir <strong>" + esc(p.produto) + "</strong> (" + moeda(p.preco) + ")?</p>" +
+    '<p class="dica">Ele sai do PDV. As vendas já feitas com ele continuam no histórico. Se for só por um tempo, prefira <strong>Editar → desmarcar "Ativo"</strong>.</p>',
+    [{ texto: "Cancelar" }, { texto: "🗑 Excluir", classe: "perigo", acao: async () => {
+      await api("excluirProduto", { id: p.id }); aviso("Produto excluído"); abrirProdutos();
+    } }]);
 }
 function editarProduto(p) {
   const v = p || { produto: "", categoria: "", preco: "", ordem: 0, ativo: true };
@@ -353,14 +377,15 @@ registrarModulo({
   </section>
   <section id="tela-produtos" class="oculto">
     <button class="btn principal largo" id="prodNovo">+ Adicionar produto</button>
-    <p class="dica">Produtos ativos aparecem no PDV, separados pela categoria.</p>
+    <p class="dica">Produtos ativos aparecem no PDV, separados pela categoria. Só o administrador vê esta tela.</p>
+    <input id="prodBusca" placeholder="🔎 Procurar produto" autocomplete="off" style="margin-bottom:8px">
     <ul id="prodLista" class="lista"></ul>
   </section>`,
   inicio: { tela: "vendas", titulo: "Vendas (PDV)", cor: "#C62828", icone: "pdv", admin: false, abrir: () => atualizarAvisoFila() },
   telas: [
     { tela: "pdv", titulo: "Nova venda", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv, pai: "vendas" },
     { tela: "vendasdia", titulo: "Vendas do dia", cor: "#6D4C41", icone: "recibo", admin: false, abrir: abrirVendasDia, pai: "vendas" },
-    { tela: "produtos", titulo: "Produtos", cor: "#00897B", icone: "etiqueta", admin: true, abrir: abrirProdutos, pai: "vendas" },
+    { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos, pai: "vendas" },
   ],
   telasAdmin: ["produtos"],
 });
@@ -398,6 +423,8 @@ document.addEventListener("click", e => {
   else if (t.id === "pdvTesteImp") imprimirComprovantePdv({ pedido: 0, data: fmtData(agoraCerta()), hora: fmtHoraCurta(agoraCerta()), funcionario: LOGIN ? LOGIN.nome : "", tipo: "Balcão",
     itens: [{ produtoId: 1, nome: "Teste de impressão", preco: 10, qtd: 1, obs: "" }], subtotal: 10, desconto: 0, taxa: 0, total: 10, dinheiro: 10, recebido: 20, troco: 10, pix: 0, debito: 0, credito: 0 });
   else if (d.prod) editarProduto(prodTodos.find(p => p.id === Number(d.prod)));
+  else if (d.prodValor) alterarValorProduto(prodTodos.find(p => p.id === Number(d.prodValor)));
+  else if (d.prodExcluir) excluirProduto(prodTodos.find(p => p.id === Number(d.prodExcluir)));
 });
 document.addEventListener("click", e => {
   if (e.target && e.target.closest && e.target.closest("#pdvBarraTxt")) { const r = $("pdvResumo"); if (r && !r.classList.contains("oculto")) r.scrollIntoView({ behavior: "smooth", block: "center" }); }
@@ -408,6 +435,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("input", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBusca") desenharProdutosPdv();
+  if (id === "prodBusca") redesenharProdutos();
   if (id === "pdvDesconto") atualizarTotaisPdv();
   if (e.target && e.target.dataset && e.target.dataset.pdvObsinput !== undefined) { const it = pdvCarrinho[Number(e.target.dataset.pdvObsinput)]; if (it) it.obs = e.target.value.trim(); }
   if (e.target && e.target.dataset && e.target.dataset.pdvValor) {

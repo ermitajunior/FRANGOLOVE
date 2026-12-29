@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 34; // 34 = observação geral do pedido no PDV
+const VERSAO_CODIGO = 35; // 35 = excluir produto do PDV (administrador)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -168,6 +168,13 @@ const ACOES = {
   produtos: { fn: () => ({ produtos: listarProdutos_(true) }) },
   produtosTodos: { admin: true, fn: () => ({ produtos: listarProdutos_(false) }) },
   salvarProduto: { admin: true, fn: salvarProduto },
+  excluirProduto: { admin: true, fn: req => comTrava(() => {
+    const n = linhaDoId('Produtos', req.id); if (n < 0) throw new Error('Produto não encontrado');
+    const l = aba('Produtos').getRange(n, 1, 1, CABECALHOS.Produtos.length).getValues()[0];
+    const nome = String(l[1]), preco = Number(l[3]) || 0;
+    aba('Produtos').deleteRow(n);
+    return { id: Number(req.id), produto: nome, preco: preco };
+  }) },
   registrarVenda: { fn: registrarVenda },
   vendasDia: { fn: vendasDia },
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
@@ -1474,7 +1481,7 @@ function antesDaAtividade_(req) {
       }
       case 'marcarCompra': case 'excluirCompra': {
         const l = linhaDoId('Compras', req.id);
-        return l < 0 ? {} : { item: String(aba('Compras').getRange(l, 2).getValue()) };
+        return l < 0 ? {} : { item: String(aba('Compras').getRange(l, 1, 1, 2).getValues()[0][1]) };
       }
       default: return {};
     }
@@ -1515,6 +1522,7 @@ const ACOES_LOG_ = {
   informarProblema: (q, r) => ['Manutenção', 'Informou problema em equipamento', r.equipamento + ' — ' + r.problema],
   atualizarCodigo: () => ['Configurações', 'Atualizou a planilha pelo botão', ''],
   salvarProduto: q => ['Vendas (PDV)', (q.produto || {}).id ? 'Alterou produto' : 'Cadastrou produto', (q.produto || {}).produto + ' — ' + moedaTxt_(Number((q.produto || {}).preco) || 0)],
+  excluirProduto: (q, r) => ['Vendas (PDV)', 'Excluiu produto', r.produto + ' — ' + moedaTxt_(r.preco)],
   cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {

@@ -7,7 +7,7 @@
 <script>try { if (localStorage.getItem("tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=36">
+<link rel="stylesheet" href="modulos/modulos.css?v=37">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -486,7 +486,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-28 v35 (PDV — + e − nos produtos)";
+const VERSAO_SITE = "2026-12-28 v37 (PDV — produtos: valor e excluir)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -674,7 +674,7 @@ function montarGrade(idGrade, lista) {
   g.innerHTML = "";
   lista.forEach(item => {
     // Funções administrativas: só o administrador vê, e só dentro do ícone "Administrador" da tela inicial
-    if (item.admin && (!ehAdminLogado() || (item.tela !== "adminmenu" && !idGrade.startsWith("gradeCentral")))) return;
+    if (item.admin && (!ehAdminLogado() || (item.tela !== "adminmenu" && !item.noModulo && !idGrade.startsWith("gradeCentral")))) return;
     const b = document.createElement("button");
     b.className = "card-icone";
     b.dataset.tela = item.tela;
@@ -1786,7 +1786,7 @@ function iniciarApp() {
 <script src="modulos/manutencao.js?v=18"></script>
 <script src="modulos/delivery.js?v=7"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/pdv.js?v=36"></script>
+<script src="modulos/pdv.js?v=37"></script>
 <script src="modulos/historico.js?v=27"></script>
 <script src="modulos/painelcaixa.js?v=32"></script>
 <script src="modulos/login.js?v=31"></script>

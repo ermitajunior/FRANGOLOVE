@@ -322,3 +322,8 @@ html[data-tema="escuro"] .pdv-itens .pdv-obs-item { background: #2A2614; border-
 .pdv-res-nome { flex: 1; min-width: 0; }
 .pdv-res-dir { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
 #pdvBarraTxt { cursor: pointer; line-height: 1.25; }
+
+.lista li.prod-linha { display: block; }
+.prod-info { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+.prod-acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.prod-acoes .btn { padding: 8px 4px; min-height: 40px; font-size: 13px; }
