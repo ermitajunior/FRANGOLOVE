@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 45; // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 46; // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -2058,7 +2058,7 @@ function pagarMotoboy_(req) {
     if (caixa) {
       gastoId = proximoId('GastosLancados');
       aba('GastosLancados').appendRow([gastoId, caixa.id, q.id, q.nome, formatar(agora, 'dd/MM/yyyy HH:mm'), agora, 'Taxa de motoboy', total, forma === 'Pix' ? 'Cartão' : 'Dinheiro',
-        'Acerto ' + motoboy + ' — ' + alvo.length + ' entrega(s)' + (forma === 'Pix' ? ' (Pix)' : ''), '', 'Lançado']);
+        'Acerto de entregas — ' + alvo.length + ' entrega(s)' + (forma === 'Pix' ? ' (Pix)' : ''), '', 'Lançado']);
     }
     alvo.forEach(a => sh.getRange(a.n, 12, 1, 5).setValues([['Pago', formatar(agora, 'dd/MM/yyyy HH:mm'), q.nome, forma, gastoId || '']]));
     return { motoboy: motoboy, qtd: alvo.length, total: total, forma: forma, gastoId: gastoId, entregas: alvo.map(a => a.e) };

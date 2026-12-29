@@ -299,8 +299,9 @@ function desenharEntregasFechamento() {
   const el = $("cxfEntregas"); if (!el) return;
   const r = cxfAberto && cxfAberto.entregas;
   if (!r || !r.qtd) { el.innerHTML = '<p class="dica" style="margin:0">Nenhuma entrega hoje.</p>'; return; }
-  el.innerHTML = r.porMotoboy.map(m => '<div class="linha-cx"><span>🛵 ' + esc(m.nome) + " — " + m.qtd + " entrega(s)</span><span>" +
-      (m.pendente ? '<span class="falta-cat">a pagar ' + moeda(m.pendente) + "</span>" : '<span class="ok-cat" style="font-size:13px">✔ pago ' + moeda(m.pago) + "</span>") + "</span></div>").join("") +
+  el.innerHTML = '<div class="linha-cx"><span>🛵 ' + r.qtd + " entrega(s)</span><strong>" + moeda(r.pago + r.pendente) + "</strong></div>" +
+    '<div class="linha-cx t2" style="font-size:13px"><span>Pago</span><span>' + moeda(r.pago) + "</span></div>" +
+    (r.pendente ? '<div class="linha-cx t2" style="font-size:13px"><span>A pagar</span><span class="falta-cat">' + moeda(r.pendente) + "</span></div>" : "") +
     (r.pendente ? '<div class="alerta-caixa" style="margin-top:6px">⚠ Faltam <strong>' + moeda(r.pendente) + '</strong> para acertar com os motoboys. <button class="btn" id="cxfIrAcerto" style="margin-top:6px">🛵 Ir para o acerto</button></div>'
       : '<p class="ok-cat" style="font-size:13px;margin:4px 0 0">✔ Motoboys acertados — o pagamento já está nos gastos (Taxa de motoboy).</p>');
 }
@@ -412,8 +413,8 @@ function linhasResumoCaixa(r) {
   if (!(r.gastos || []).some(g => g.gasto)) L.push(["Nenhum gasto", ""]);
   L.push(["Total de gastos", moeda(r.totalGastos || 0), true], ["-"]);
   if (r.entregas && r.entregas.qtd) {
-    L.push(["ENTREGAS (" + r.entregas.qtd + ")", ""]);
-    r.entregas.porMotoboy.forEach(m => L.push([m.nome + " — " + m.qtd + " entrega(s)", m.pendente ? "a pagar " + moeda(m.pendente) : "pago " + moeda(m.pago)]));
+    L.push(["Entregas (" + r.entregas.qtd + ")", moeda(r.entregas.pago + r.entregas.pendente), true]);
+    if (r.entregas.pendente) L.push(["A pagar aos motoboys", moeda(r.entregas.pendente)]);
     L.push(["-"]);
   }
   L.push(["Troco inicial", moeda(r.valorAbertura)], ["+ Vendas em dinheiro", moeda(r.vendasDinheiro)], ["− Gastos em dinheiro", moeda(r.gastosDinheiro || 0)],
