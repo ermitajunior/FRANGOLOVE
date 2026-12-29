@@ -95,10 +95,11 @@ function adicionarPdv(id) {
 // ---------------------------------------------------------------- Carrinho e pagamento
 function desenharPagamentoPdv() {
   $("pdvItens").innerHTML = pdvCarrinho.map((i, k) =>
-    '<li class="pdv-item"><div class="pdv-item-info"><strong>' + esc(i.nome) + "</strong>" + (i.obs ? '<small>📝 ' + esc(i.obs) + "</small>" : "") +
+    '<li class="pdv-item"><div class="pdv-item-info"><strong>' + esc(i.nome) + "</strong>" +
     '<small>' + moeda(i.preco) + " cada</small></div>" +
     '<div class="pdv-item-acoes"><button data-pdv-menos="' + k + '" aria-label="Menos">−</button><span>' + i.qtd + '</span><button data-pdv-mais="' + k + '" aria-label="Mais">+</button></div>' +
-    '<div class="pdv-item-total">' + moeda(i.preco * i.qtd) + '<button class="link" data-pdv-obs="' + k + '">obs.</button></div></li>').join("");
+    '<div class="pdv-item-total">' + moeda(i.preco * i.qtd) + "</div>" +
+    '<input class="pdv-obs-item" data-pdv-obsinput="' + k + '" maxlength="120" value="' + esc(i.obs) + '" placeholder="📝 Observação (ex.: retirar o milho)"></li>').join("");
   document.querySelectorAll("[data-pdv-tipo]").forEach(b => b.classList.toggle("ativo", b.dataset.pdvTipo === pdvTipo));
   $("pdvDelivery").classList.toggle("oculto", pdvTipo !== "Delivery");
   const sel = $("pdvBairro");
@@ -155,7 +156,7 @@ async function finalizarVendaPdv() {
   const recebido = "Dinheiro" in pdvPag ? (lerMoeda(pdvPag.Dinheiro) || 0) : 0;
   if (outras - total > 0.004) { aviso("Os valores de Pix/cartão passam do total"); return; }
   if (outras + recebido + 0.004 < total) { aviso("Falta " + moeda(total - outras - recebido) + " para completar o pagamento"); return; }
-  const venda = { idCliente: novoIdCliente(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "",
+  const venda = { idCliente: novoIdCliente(), obs: $("pdvObsGeral").value.trim(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "",
     taxaEntrega: taxaPdv(), desconto: descontoPdv(), recebido: recebido, momentoCliente: agoraCerta(),
     pagamentos: formas.map(f => ({ forma: f, valor: f === "Dinheiro" ? Math.max(0, Math.round((total - outras) * 100) / 100) : lerMoeda(pdvPag[f]) || 0 })) };
   const b = $("pdvFinalizar"); b.disabled = true;
@@ -167,9 +168,9 @@ async function finalizarVendaPdv() {
   } finally { b.disabled = false; }
   const troco = Math.max(0, recebido - Math.max(0, total - outras));
   const dados = r || { pedido: null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
-    subtotal: subtotalPdv(), desconto: venda.desconto, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, dinheiro: Math.max(0, total - outras),
+    subtotal: subtotalPdv(), desconto: venda.desconto, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
-  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = "";
+  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = ""; $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila();
   modal(offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
     '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
@@ -185,6 +186,7 @@ function textoComprovantePdv(v) {
   const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + v.pedido + "*" : "") + " — " + v.data + " " + v.hora,
     "_Comprovante de pedido (não é documento fiscal)_", ""];
   (v.itens || []).forEach(i => l.push(i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "") + " — " + moeda(i.preco * i.qtd)));
+  if (v.obs) l.push("", "📝 Obs.: " + v.obs);
   l.push("");
   if (v.desconto) l.push("Desconto: − " + moeda(v.desconto));
   if (v.taxa) l.push("Entrega (" + v.bairro + "): " + moeda(v.taxa));
@@ -219,7 +221,7 @@ async function carregarVendasDia() {
   ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
     '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><strong>" + moeda(v.total) + "</strong></div>" +
     '<div class="t2" style="font-size:13px">' + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
-    '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome).join(", ")) + "</div></li>").join("");
+    '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "")).join(", ")) + (v.obs ? "<br>📝 " + esc(v.obs) : "") + "</div></li>").join("");
 }
 function detalheVenda(id) {
   const v = vdDados.vendas.find(x => x.id === Number(id)); if (!v) return;
@@ -235,6 +237,7 @@ function detalheVenda(id) {
     '<div class="linha-cx"><span>Total</span><strong>' + moeda(v.total) + "</strong></div>" +
     [["💵 Dinheiro", v.dinheiro], ["⚡ Pix", v.pix], ["💳 Débito", v.debito], ["💳 Crédito", v.credito]].filter(x => x[1] > 0).map(x => '<div class="linha-cx"><span>' + x[0] + "</span><span>" + moeda(x[1]) + "</span></div>").join("") +
     (v.troco ? '<div class="linha-cx"><span>Troco</span><span>' + moeda(v.troco) + "</span></div>" : "") + "</div>" +
+    (v.obs ? '<p>📝 <strong>Obs.:</strong> ' + esc(v.obs) + "</p>" : "") +
     (v.status === "Cancelada" ? '<div class="alerta-caixa">❌ Cancelada: ' + esc(v.cancelamento) + "</div>" : ""), botoes);
 }
 function cancelarVendaPdv(v) {
@@ -298,6 +301,8 @@ registrarModulo({
     <div id="pdvVistaPagar" class="oculto">
       <button class="btn" id="pdvVoltar">← Adicionar mais itens</button>
       <div class="painel" style="margin-top:10px"><h3 class="secao-titulo" style="margin-top:0">🧾 Pedido</h3><ul id="pdvItens" class="lista pdv-itens"></ul>
+        <label for="pdvObsGeral" style="margin-top:8px">📝 Observação do pedido (opcional)</label>
+        <textarea id="pdvObsGeral" rows="2" maxlength="300" placeholder="Ex.: retirar o milho, entregar no balcão 3, troco para R$ 100"></textarea>
         <button class="btn largo perigo" id="pdvLimpar" style="margin-top:6px">Limpar pedido</button></div>
       <div class="painel">
         <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
@@ -359,7 +364,7 @@ document.addEventListener("click", e => {
   else if (d.pdvTipo) { pdvTipo = d.pdvTipo; desenharPagamentoPdv(); }
   else if (d.pdvForma) alternarForma(d.pdvForma);
   else if (t.id === "pdvFinalizar") finalizarVendaPdv();
-  else if (t.id === "pdvLimpar") { pdvCarrinho = []; pdvPag = {}; mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); }
+  else if (t.id === "pdvLimpar") { pdvCarrinho = []; pdvPag = {}; $("pdvObsGeral").value = ""; mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); }
   else if (d.pdvEnviar !== undefined) enviarFilaPdv();
   else if (d.vd) detalheVenda(d.vd);
   else if (t.id === "prodNovo") editarProduto(null);
@@ -371,6 +376,7 @@ document.addEventListener("input", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBusca") desenharProdutosPdv();
   if (id === "pdvDesconto") atualizarTotaisPdv();
+  if (e.target && e.target.dataset && e.target.dataset.pdvObsinput !== undefined) { const it = pdvCarrinho[Number(e.target.dataset.pdvObsinput)]; if (it) it.obs = e.target.value.trim(); }
   if (e.target && e.target.dataset && e.target.dataset.pdvValor) {
     pdvPag[e.target.dataset.pdvValor] = e.target.value;
     // atualiza só o troco/falta, sem redesenhar o campo que está sendo digitado
@@ -419,7 +425,7 @@ function htmlReciboPdv(v, largura) {
     itens.map(i => '<tr class="item"><td>' + (i.produtoId || "") + "</td><td colspan=\"2\">" + esc(i.nome) + "</td></tr>" +
       (i.obs ? '<tr><td></td><td colspan="2" class="obs">obs.: ' + esc(i.obs) + "</td></tr>" : "") +
       "<tr><td>" + i.qtd + " UN</td><td class=\"r\">" + num2(i.preco) + "</td><td class=\"r\">" + num2(i.preco * i.qtd) + "</td></tr>").join("") +
-    '</table><div class="sep"></div>' +
+    "</table>" + (v.obs ? '<div class="sep"></div><div><b>OBS.:</b> ' + esc(v.obs) + "</div>" : "") + '<div class="sep"></div>' +
     linhaKV("QTD. TOTAL DE ITENS", qtdTotal) +
     linhaKV("VALOR TOTAL R$", num2(v.subtotal)) +
     (v.desconto ? linhaKV("DESCONTO R$", "-" + num2(v.desconto)) : "") +
@@ -444,6 +450,7 @@ async function pdfReciboPdv(v) {
   L(d.razao || $("nomeEmpresa").textContent, { peq: true }); if (d.cnpj) L("CNPJ: " + d.cnpj, { peq: true }); if (d.endereco) L(d.endereco, { peq: true }); if (d.telefone) L("Tel.: " + d.telefone, { peq: true });
   L("PEDIDO Nº " + (v.pedido || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); L("-", { sep: true });
   (v.itens || []).forEach(i => { L((i.produtoId ? i.produtoId + "  " : "") + i.nome); if (i.obs) L("obs.: " + i.obs, { peq: true }); kv("   " + i.qtd + " UN x " + num2(i.preco), num2(i.preco * i.qtd)); });
+  if (v.obs) { L("-", { sep: true }); L("OBS.: " + v.obs, { forte: true }); }
   L("-", { sep: true });
   kv("QTD. TOTAL DE ITENS", (v.itens || []).reduce((t, i) => t + i.qtd, 0)); kv("VALOR TOTAL R$", num2(v.subtotal));
   if (v.desconto) kv("DESCONTO R$", "-" + num2(v.desconto)); if (v.taxa) kv("TAXA DE ENTREGA R$", num2(v.taxa)); kv("VALOR A PAGAR R$", num2(v.total), true);

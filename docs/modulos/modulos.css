@@ -308,3 +308,6 @@ body:not(.com-nav) .pdv-barra { bottom: 10px; }
 .pdv-cat-titulo { background: none !important; box-shadow: none !important; font-weight: 800; color: var(--texto2); font-size: 13px; text-transform: uppercase; padding: 10px 4px 2px !important; }
 html[data-tema="escuro"] .pdv-barra { background: #000; }
 .lista li.pdv-venda { display: block; line-height: 1.45; }
+
+.pdv-itens .pdv-obs-item { grid-column: 1 / -1; font-size: 14px; padding: 8px 10px; margin-top: 2px; background: #FFFDE7; border: 1px dashed #E0C200; }
+html[data-tema="escuro"] .pdv-itens .pdv-obs-item { background: #2A2614; border-color: #6B5B00; }

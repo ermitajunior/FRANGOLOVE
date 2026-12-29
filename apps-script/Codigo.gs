@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 33; // 33 = cabeçalho do comprovante: Frango Love Ltda, CNPJ, endereço e telefone
+const VERSAO_CODIGO = 34; // 34 = observação geral do pedido no PDV
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -62,7 +62,7 @@ const CABECALHOS = {
   Produtos: ['ID', 'Produto', 'Categoria', 'Preço', 'Ativo', 'Ordem', 'Criado em'],
   Vendas: ['ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
     'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco',
-    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)'],
+    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -1669,7 +1669,7 @@ function lerVenda_(l) {
     funcionarioId: Number(l[5]) || 0, funcionario: String(l[6]), caixaId: Number(l[7]) || 0, tipo: String(l[8]), bairro: String(l[9] || ''),
     itensTexto: String(l[10] || ''), subtotal: moedaNum_(l[11]), desconto: moedaNum_(l[12]), taxa: moedaNum_(l[13]), total: moedaNum_(l[14]),
     dinheiro: moedaNum_(l[15]), pix: moedaNum_(l[16]), debito: moedaNum_(l[17]), credito: moedaNum_(l[18]), recebido: moedaNum_(l[19]), troco: moedaNum_(l[20]),
-    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens };
+    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || '') };
 }
 function registrarVenda(req) {
   const v = req.venda || {};
@@ -1706,7 +1706,7 @@ function registrarVenda(req) {
     const texto = itens.map(i => i.qtd + 'x ' + i.nome + (i.obs ? ' (' + i.obs + ')' : '') + ' ' + moedaTxt_(i.preco * i.qtd)).join('; ');
     const id = proximoId('Vendas');
     aba('Vendas').appendRow([id, pedido, formatar(agora, 'dd/MM/yyyy'), formatar(agora, 'HH:mm'), agora, quem.id, quem.nome, caixaId, tipo, texto_(v.bairro, 60), texto,
-      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens)]);
+      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300)]);
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
     return { venda: venda };
   });
