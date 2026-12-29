@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 29; // 29 = PDV (ponto de venda): produtos, vendas, cancelamento, integração com o caixa
+const VERSAO_CODIGO = 30; // 30 = cardápio Frango Love cadastrado no PDV + categorias na ordem do cardápio
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -1583,11 +1583,44 @@ function resumoInicio(req) {
 // ------------------------------------------------------------------ PDV (ponto de venda)
 // Pedido não fiscal: a nota fiscal continua no sistema de nota da loja. Aqui ficam pedidos, pagamentos e troco.
 const FORMAS_PDV = ['Dinheiro', 'Pix', 'Débito', 'Crédito'];
+// Cardápio Frango Love (transcrito das artes "Pratos executivos" e "Balde de frango / Barcas / Molhos / Porções").
+// Entra uma única vez, quando a aba Produtos ainda está vazia. Depois, edite pelo app (Admin → Vendas (PDV) → Produtos).
+const CARDAPIO_INICIAL = [
+  ['Pratos executivos', [['Kids Love (prato infantil)', 29.90], ['Almôndegas', 35.90], ['Arroz à moda da casa', 35.00], ['Espaguete com almôndegas', 35.90],
+    ['Love Fitness', 35.90], ['Strogonoff', 35.90], ['Panqueca', 35.90], ['Espaguete com strogonoff', 35.90], ['Filé surpresa', 35.90], ['Parmegiana', 40.00],
+    ['Especial da casa', 35.90], ['Parmegiana com espaguete', 40.00], ['Filé ao molho mostarda', 35.90], ['Frango Love', 40.00]]],
+  ['Baldes de frango', [['Tiras de peito individual (200g)', 30.00], ['Coxinha da asa individual (200g)', 30.00], ['Pelinha de frango (balde grande)', 35.00],
+    ['Coxinha da asa — pequeno', 49.90], ['Coxinha da asa — médio', 69.90], ['Coxinha da asa — grande', 99.90],
+    ['Tiras de peito — pequeno', 49.90], ['Tiras de peito — médio', 69.90], ['Tiras de peito — grande', 99.90]]],
+  ['Barcas', [['Batata rústica recheada', 40.00], ['Batata com tiras', 65.00], ['Batata frita simples — pequena (200g)', 19.90], ['Batata frita simples — grande (800g)', 45.00],
+    ['Batata frita c/ bacon e cheddar — pequena (200g)', 29.90], ['Batata frita c/ bacon e cheddar — grande (800g)', 55.00]]],
+  ['Aperitivo', [['Frango a passarinho', 40.00]]],
+  ['Molhos Love (100 ml)', [['Molho verde', 7.00], ['Molho barbecue', 7.00], ['Molho Pimentalove', 7.00], ['Molho rose', 7.00]]],
+  ['Porções extras', [['Arroz branco', 8.00], ['Purê de batata', 8.00], ['Salada de tomate e alface', 7.00]]],
+];
+function semearCardapio_() {
+  if (lerConfig('produtos_semeados', '')) return;
+  comTrava(() => {
+    if (lerConfig('produtos_semeados', '') || linhas('Produtos').some(l => l[0] !== '')) { gravarConfig('produtos_semeados', 'Sim'); return; }
+    const quando = formatar(Date.now(), 'dd/MM/yyyy HH:mm');
+    let id = 0, ordem = 0;
+    const novas = [];
+    CARDAPIO_INICIAL.forEach(([cat, itens], k) => { ordem = (k + 1) * 100; itens.forEach(([nome, preco]) => novas.push([++id, nome, cat, preco, 'Sim', ++ordem, quando])); });
+    const sh = aba('Produtos');
+    sh.getRange(sh.getLastRow() + 1, 1, novas.length, 7).setValues(novas);
+    gravarConfig('produtos_semeados', 'Sim');
+  });
+}
 function listarProdutos_(apenasAtivos) {
-  return linhas('Produtos').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
+  semearCardapio_();
+  const lista = linhas('Produtos').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
     id: Number(l[0]), produto: String(l[1]), categoria: String(l[2] || 'Outros'), preco: Number(l[3]) || 0, ativo: simNao(l[4]), ordem: Number(l[5]) || 0,
-  })).filter(p => !apenasAtivos || p.ativo)
-    .sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.ordem - b.ordem || a.produto.localeCompare(b.produto, 'pt-BR'));
+  }));
+  // categorias na ordem do cardápio (menor "ordem" de cada categoria), produtos pela ordem
+  const ordemCat = {};
+  lista.forEach(p => { ordemCat[p.categoria] = Math.min(ordemCat[p.categoria] === undefined ? Infinity : ordemCat[p.categoria], p.ordem || 99999); });
+  return lista.filter(p => !apenasAtivos || p.ativo)
+    .sort((a, b) => (ordemCat[a.categoria] - ordemCat[b.categoria]) || a.categoria.localeCompare(b.categoria, 'pt-BR') || a.ordem - b.ordem || a.produto.localeCompare(b.produto, 'pt-BR'));
 }
 function salvarProduto(req) {
   const p = req.produto || {};
