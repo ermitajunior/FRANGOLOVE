@@ -422,3 +422,12 @@ html[data-tema="escuro"] .fech-status.lembrete { background: #12243a; color: #BB
 .fech-ico { font-size: 44px; line-height: 1.1; }
 .fech-status .linha-cx { display: flex; justify-content: space-between; gap: 10px; text-align: left; background: rgba(255,255,255,.65); border-radius: 8px; padding: 7px 10px; margin: 5px 0; }
 html[data-tema="escuro"] .fech-status .linha-cx { background: rgba(0,0,0,.25); }
+
+.cupom-linha { display: flex; gap: 6px; } .cupom-linha input { flex: 1; }
+.cupom-ok { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #F3E5F5; color: #4A148C; border: 1px solid #CE93D8; border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
+html[data-tema="escuro"] .cupom-ok { background: #2a1a30; color: #E1BEE7; border-color: #6A1B9A; }
+.cupom-erro { color: var(--vermelho, #C62828); font-weight: 600; margin-top: 6px; font-size: 14px; }
+.cupom-item { display: block !important; }
+.chip-sit { font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+.chip-sit.c-verde { background: #E8F5E9; color: #1B5E20; } .chip-sit.c-vermelho { background: #FFEBEE; color: #B71C1C; }
+.chip-sit.c-laranja { background: #FFF3E0; color: #E65100; } .chip-sit.c-cinza { background: #ECEFF1; color: #455A64; }

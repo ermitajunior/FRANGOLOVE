@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 39; // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 40; // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -64,7 +64,8 @@ const CABECALHOS = {
   Produtos: ['ID', 'Produto', 'Categoria', 'Preço', 'Ativo', 'Ordem', 'Criado em'],
   Vendas: ['ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
     'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco',
-    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação'],
+    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom'],
+  Cupons: ['ID', 'Código', 'Tipo', 'Valor', 'Válido até', 'Limite de usos', 'Usos', 'Ativo', 'Criado em', 'Observação'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -172,6 +173,14 @@ const ACOES = {
   atividades: { admin: true, fn: listarAtividades },
   // PDV
   produtos: { fn: () => ({ produtos: listarProdutos_(true) }) },
+  cupons: { admin: true, fn: () => ({ cupons: linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_).sort((a, b) => b.id - a.id), hoje: formatar(Date.now(), 'yyyy-MM-dd') }) },
+  salvarCupom: { admin: true, fn: salvarCupom_ },
+  excluirCupom: { admin: true, fn: req => comTrava(() => {
+    const linha = linhaDoId('Cupons', req.id); if (linha < 0) throw new Error('Cupom não encontrado');
+    const c = lerCupom_(aba('Cupons').getRange(linha, 1, 1, CABECALHOS.Cupons.length).getValues()[0]);
+    aba('Cupons').deleteRow(linha); return { cupom: c };
+  }) },
+  validarCupom: { fn: req => { vendedor_(req); return { cupom: conferirCupom_(req.codigo, Date.now()) }; } },
   produtosTodos: { admin: true, fn: () => ({ produtos: listarProdutos_(false) }) },
   salvarProduto: { admin: true, fn: salvarProduto },
   excluirProduto: { admin: true, fn: req => comTrava(() => {
@@ -1635,6 +1644,8 @@ const ACOES_LOG_ = {
   atualizarCodigo: () => ['Configurações', 'Atualizou a planilha pelo botão', ''],
   salvarProduto: q => ['Vendas (PDV)', (q.produto || {}).id ? 'Alterou produto' : 'Cadastrou produto', (q.produto || {}).produto + ' — ' + moedaTxt_(Number((q.produto || {}).preco) || 0)],
   excluirProduto: (q, r) => ['Vendas (PDV)', 'Excluiu produto', r.produto + ' — ' + moedaTxt_(r.preco)],
+  salvarCupom: (q, r) => ['Vendas (PDV)', r.novo ? 'Criou cupom' : 'Alterou cupom', descreverCupom_(r.cupom)],
+  excluirCupom: (q, r) => ['Vendas (PDV)', 'Excluiu cupom', descreverCupom_(r.cupom)],
   cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {
@@ -1789,7 +1800,7 @@ function lerVenda_(l) {
     funcionarioId: Number(l[5]) || 0, funcionario: String(l[6]), caixaId: Number(l[7]) || 0, tipo: String(l[8]), bairro: String(l[9] || ''),
     itensTexto: String(l[10] || ''), subtotal: moedaNum_(l[11]), desconto: moedaNum_(l[12]), taxa: moedaNum_(l[13]), total: moedaNum_(l[14]),
     dinheiro: moedaNum_(l[15]), pix: moedaNum_(l[16]), debito: moedaNum_(l[17]), credito: moedaNum_(l[18]), recebido: moedaNum_(l[19]), troco: moedaNum_(l[20]),
-    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || '') };
+    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || ''), cupom: String(l[26] || '') };
 }
 function registrarVenda(req) {
   if (!pdvEmOperacao_()) throw new Error('A Nova venda está em MODO TESTE: nada é gravado. O administrador coloca em operação em Administrador → Vendas (PDV).');
@@ -1799,7 +1810,11 @@ function registrarVenda(req) {
     qtd: Math.max(1, Math.round(Number(i.qtd) || 1)), obs: texto_(i.obs, 120) })).filter(i => i.nome);
   if (!itens.length) throw new Error('Pedido sem itens');
   const subtotal = moedaNum_(itens.reduce((t, i) => t + i.preco * i.qtd, 0));
-  const desconto = Math.min(moedaNum_(v.desconto), subtotal), taxa = moedaNum_(v.taxaEntrega);
+  // desconto só por cupom (conferido aqui de novo); venda feita sem internet vale a data da venda
+  let cupom = null;
+  const momentoV = v.offline && Number(v.momentoCliente) ? Number(v.momentoCliente) : Date.now();
+  if (v.cupom) cupom = conferirCupom_(v.cupom, momentoV, !!v.offline);
+  const desconto = cupom ? descontoDoCupom_(cupom, subtotal) : 0, taxa = moedaNum_(v.taxaEntrega);
   const total = moedaNum_(subtotal - desconto + taxa);
   const pag = {}; FORMAS_PDV.forEach(f => { pag[f] = 0; });
   (v.pagamentos || []).forEach(p => { if (FORMAS_PDV.indexOf(p.forma) >= 0) pag[p.forma] = moedaNum_(pag[p.forma] + moedaNum_(p.valor)); });
@@ -1830,11 +1845,62 @@ function registrarVenda(req) {
     const texto = itens.map(i => i.qtd + 'x ' + i.nome + (i.obs ? ' (' + i.obs + ')' : '') + ' ' + moedaTxt_(i.preco * i.qtd)).join('; ');
     const id = proximoId('Vendas');
     aba('Vendas').appendRow([id, pedido, formatar(agora, 'dd/MM/yyyy'), formatar(agora, 'HH:mm'), agora, quem.id, quem.nome, caixaId, tipo, texto_(v.bairro, 60), texto,
-      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300)]);
+      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300), cupom ? cupom.codigo : '']);
+    if (cupom) { const lc = linhaDoId('Cupons', cupom.id); if (lc > 0) { const shc = aba('Cupons'); shc.getRange(lc, 7).setValue((Number(shc.getRange(lc, 7, 1, 1).getValues()[0][0]) || 0) + 1); } }
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
     return { venda: venda };
   });
 }
+// ---------------------------------------------------------------- Cupons de desconto
+const normCupom_ = c => String(c || '').trim().toLowerCase().replace(/\s+/g, '');
+function lerCupom_(l) {
+  let ate = l[4];
+  if (ate instanceof Date) ate = formatar(ate.getTime(), 'yyyy-MM-dd');
+  return { id: Number(l[0]), codigo: String(l[1]), tipo: String(l[2]) === 'Valor' ? 'Valor' : 'Porcentagem', valor: Number(l[3]) || 0,
+    validade: String(ate || ''), limite: l[5] === '' || l[5] === null ? 0 : Number(l[5]) || 0, usos: Number(l[6]) || 0,
+    ativo: String(l[7]) !== 'Não', criado: String(l[8] || ''), obs: String(l[9] || '') };
+}
+function descreverCupom_(c) {
+  return c.codigo + ' — ' + (c.tipo === 'Valor' ? moedaTxt_(c.valor) : c.valor + '%') + (c.validade ? ' — até ' + c.validade.split('-').reverse().join('/') : ' — sem validade') +
+    ' — ' + (c.limite ? c.limite + ' uso(s)' : 'sem limite');
+}
+function salvarCupom_(req) {
+  const c = req.cupom || {}, codigo = texto_(c.codigo, 40).replace(/\s+/g, '');
+  if (!codigo) throw new Error('Digite o código do cupom');
+  const tipo = c.tipo === 'Valor' ? 'Valor' : 'Porcentagem', valor = moedaNum_(String(c.valor).replace(',', '.'));
+  if (!(valor > 0)) throw new Error('Digite o desconto do cupom');
+  if (tipo === 'Porcentagem' && valor > 100) throw new Error('A porcentagem não pode passar de 100%');
+  const validade = String(c.validade || '');
+  if (validade && !/^\d{4}-\d{2}-\d{2}$/.test(validade)) throw new Error('Data de validade inválida');
+  const limite = c.limite ? Math.max(1, Math.round(Number(c.limite))) : '';
+  return comTrava(() => {
+    const todos = linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_);
+    if (todos.some(x => normCupom_(x.codigo) === normCupom_(codigo) && x.id !== Number(c.id))) throw new Error('Já existe um cupom com o código ' + codigo);
+    const sh = aba('Cupons');
+    if (c.id) {
+      const linha = linhaDoId('Cupons', c.id); if (linha < 0) throw new Error('Cupom não encontrado');
+      sh.getRange(linha, 2, 1, 4).setNumberFormat('@').setValues([[codigo, tipo, valor, validade]]);
+      sh.getRange(linha, 6).setValue(limite); sh.getRange(linha, 8).setValue(c.ativo === false ? 'Não' : 'Sim'); sh.getRange(linha, 10).setValue(texto_(c.obs, 200));
+      return { cupom: lerCupom_(sh.getRange(linha, 1, 1, CABECALHOS.Cupons.length).getValues()[0]), novo: false };
+    }
+    const id = proximoId('Cupons');
+    sh.appendRow([id, codigo, tipo, valor, validade, limite, 0, c.ativo === false ? 'Não' : 'Sim', formatar(Date.now(), 'dd/MM/yyyy HH:mm'), texto_(c.obs, 200)]);
+    const ult = sh.getLastRow(); sh.getRange(ult, 5).setNumberFormat('@').setValue(validade);
+    return { cupom: lerCupom_(sh.getRange(ult, 1, 1, CABECALHOS.Cupons.length).getValues()[0]), novo: true };
+  });
+}
+/** Confere o cupom: inexistente → inválido; fora da data → vencido; usos esgotados → limite. */
+function conferirCupom_(codigo, momento, ignorarLimite) {
+  const n = normCupom_(codigo);
+  if (!n) throw new Error('Digite o código do cupom');
+  const c = linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_).find(x => normCupom_(x.codigo) === n);
+  if (!c || !c.ativo) throw new Error('Cupom inválido: "' + texto_(codigo, 40) + '" não está cadastrado.');
+  if (c.validade && formatar(momento, 'yyyy-MM-dd') > c.validade) throw new Error('O cupom ' + c.codigo + ' está vencido ou fora do prazo (válido até ' + c.validade.split('-').reverse().join('/') + ').');
+  if (!ignorarLimite && c.limite && c.usos >= c.limite) throw new Error('O cupom ' + c.codigo + ' já atingiu o limite de ' + c.limite + ' uso(s).');
+  return { id: c.id, codigo: c.codigo, tipo: c.tipo, valor: c.valor, restantes: c.limite ? Math.max(0, c.limite - c.usos) : null };
+}
+const descontoDoCupom_ = (c, subtotal) => moedaNum_(Math.min(subtotal, c.tipo === 'Valor' ? c.valor : subtotal * c.valor / 100));
+
 /** Caixa aberto de quem está logado (para liberar a Nova venda). */
 function meuCaixa_(req) {
   const q = vendedor_(req);

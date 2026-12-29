@@ -127,7 +127,9 @@ function confirmarFecharCaixaPdv() {
 }
 document.addEventListener("click", e => {
   const id = e.target && e.target.id;
-  if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
+  if (id === "pdvCupomAplicar") aplicarCupomPdv();
+  else if (id === "pdvCupomTirar") tirarCupomPdv();
+  else if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
   else if (id === "pdvCbAbrir") {
     const g = caixaPdvGuardado() || {}, sug = g.sugestaoTroco !== null && g.sugestaoTroco !== undefined ? String(g.sugestaoTroco.toFixed(2)).replace(".", ",") : "";
     modal("Abrir caixa", '<div class="campo"><label for="mPdvTroco">Troco inicial na gaveta (R$)</label><input id="mPdvTroco" inputmode="decimal" placeholder="0,00" value="' + esc(sug) + '" style="font-size:22px;font-weight:700"></div>',
@@ -227,7 +229,34 @@ function removerPdv(id) {
 const totalItens = () => pdvCarrinho.reduce((t, i) => t + i.qtd, 0);
 const subtotalPdv = () => Math.round(pdvCarrinho.reduce((t, i) => t + i.preco * i.qtd, 0) * 100) / 100;
 function taxaPdv() { if (pdvTipo !== "Delivery" || !pdvBairro) return 0; const t = (typeof TAXAS_DELIVERY !== "undefined" ? TAXAS_DELIVERY : []).find(x => x[0] === pdvBairro); return t ? t[1] : 0; }
-function descontoPdv() { const d = lerMoeda($("pdvDesconto").value); return isNaN(d) || d < 0 ? 0 : Math.min(d, subtotalPdv()); }
+// ---------------------------------------------------------------- Cupom de desconto (cadastrado pelo administrador)
+let pdvCupom = null;   // { codigo, tipo: "Porcentagem"|"Valor", valor }
+function descontoPdv() {
+  if (!pdvCupom) return 0;
+  const sub = subtotalPdv();
+  return Math.round(Math.min(sub, pdvCupom.tipo === "Valor" ? pdvCupom.valor : sub * pdvCupom.valor / 100) * 100) / 100;
+}
+const textoCupom = c => c.tipo === "Valor" ? moeda(c.valor) + " de desconto" : String(c.valor).replace(".", ",") + "% de desconto";
+function desenharCupomPdv(msg, erro) {
+  const box = $("pdvCupomInfo"); if (!box) return;
+  $("pdvCupomLinha").classList.toggle("oculto", !!pdvCupom);
+  if (pdvCupom) box.innerHTML = '<div class="cupom-ok"><span>🎟 <strong>' + esc(pdvCupom.codigo) + "</strong> — " + textoCupom(pdvCupom) + " (− " + moeda(descontoPdv()) + ')</span><button class="btn-x" id="pdvCupomTirar" aria-label="Tirar cupom">✕</button></div>';
+  else box.innerHTML = msg ? '<div class="' + (erro ? "cupom-erro" : "t2") + '">' + msg + "</div>" : "";
+}
+async function aplicarCupomPdv() {
+  const cod = $("pdvCupom").value.trim();
+  if (!cod) { desenharCupomPdv("Digite o código do cupom", true); return; }
+  const b = $("pdvCupomAplicar"); b.disabled = true;
+  try {
+    const r = await apiSilenciosa("validarCupom", { codigo: cod, pin: LOGIN.token });
+    pdvCupom = r.cupom; $("pdvCupom").value = ""; desenharCupomPdv(); atualizarTotaisPdv();
+    aviso("Cupom " + r.cupom.codigo + " aplicado ✔");
+  } catch (e) {
+    pdvCupom = null;
+    desenharCupomPdv(e instanceof TypeError ? "📶 Sem internet: não dá para conferir o cupom agora." : "⚠ " + esc(e.message), true); atualizarTotaisPdv();
+  } finally { b.disabled = false; }
+}
+function tirarCupomPdv() { pdvCupom = null; desenharCupomPdv(); atualizarTotaisPdv(); }
 const totalPdv = () => Math.round((subtotalPdv() - descontoPdv() + taxaPdv()) * 100) / 100;
 function desenharBarraPdv() {
   const n = totalItens();
@@ -276,7 +305,7 @@ function restantePdv() {
 function atualizarTotaisPdv() {
   const sub = subtotalPdv(), des = descontoPdv(), tx = taxaPdv(), tot = totalPdv();
   $("pdvTotais").innerHTML = '<div class="linha-cx"><span>Subtotal</span><span>' + moeda(sub) + "</span></div>" +
-    (des ? '<div class="linha-cx"><span>Desconto</span><span>− ' + moeda(des) + "</span></div>" : "") +
+    (des ? '<div class="linha-cx"><span>Desconto (cupom ' + esc(pdvCupom ? pdvCupom.codigo : "") + ')</span><span>− ' + moeda(des) + "</span></div>" : "") +
     (tx ? '<div class="linha-cx"><span>Taxa de entrega</span><span>+ ' + moeda(tx) + "</span></div>" : "") +
     '<div class="linha-cx pdv-total"><span>Total</span><strong>' + moeda(tot) + "</strong></div>";
   // formas de pagamento
@@ -317,7 +346,7 @@ async function finalizarVendaPdv() {
   if (outras - total > 0.004) { aviso("Os valores de Pix/cartão passam do total"); return; }
   if (outras + recebido + 0.004 < total) { aviso("Falta " + moeda(total - outras - recebido) + " para completar o pagamento"); return; }
   const venda = { idCliente: novoIdCliente(), obs: $("pdvObsGeral").value.trim(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "",
-    taxaEntrega: taxaPdv(), desconto: descontoPdv(), recebido: recebido, momentoCliente: agoraCerta(),
+    taxaEntrega: taxaPdv(), desconto: descontoPdv(), cupom: pdvCupom ? pdvCupom.codigo : "", recebido: recebido, momentoCliente: agoraCerta(),
     pagamentos: formas.map(f => ({ forma: f, valor: f === "Dinheiro" ? Math.max(0, Math.round((total - outras) * 100) / 100) : lerMoeda(pdvPag[f]) || 0 })) };
   const b = $("pdvFinalizar"); b.disabled = true;
   let r = null, offline = false;
@@ -327,6 +356,7 @@ async function finalizarVendaPdv() {
   catch (e) {
     if (e instanceof TypeError) { offline = true; venda.offline = true; const f = pdvFila(); f.push(venda); gravarFila(f); }
     else {
+      if (/[Cc]upom/.test(e.message)) { pdvCupom = null; desenharCupomPdv("⚠ " + esc(e.message), true); atualizarTotaisPdv(); }
       if (/MODO TESTE/.test(e.message)) { guardarModoPdv(false); conferirCaixaPdv(); }
       if (/Abra o seu caixa|código de funcionário/.test(e.message)) { guardarCaixaPdv({ caixa: null }); mostrarBloqueioPdv({ caixa: null, administrador: /código de funcionário/.test(e.message) }); }
       aviso(e.message); b.disabled = false; return;
@@ -334,9 +364,9 @@ async function finalizarVendaPdv() {
   } finally { b.disabled = false; }
   const troco = Math.max(0, recebido - Math.max(0, total - outras));
   const dados = r || { teste: teste, pedido: teste ? "T-" + proxNumTeste() : null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
-    subtotal: subtotalPdv(), desconto: venda.desconto, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
+    subtotal: subtotalPdv(), desconto: venda.desconto, cupom: venda.cupom, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
-  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = ""; $("pdvObsGeral").value = "";
+  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvCupom = null; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
   if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
   modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
@@ -357,7 +387,7 @@ function textoComprovantePdv(v) {
   (v.itens || []).forEach(i => l.push(i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "") + " — " + moeda(i.preco * i.qtd)));
   if (v.obs) l.push("", "📝 Obs.: " + v.obs);
   l.push("");
-  if (v.desconto) l.push("Desconto: − " + moeda(v.desconto));
+  if (v.desconto) l.push("Desconto" + (v.cupom ? " (cupom " + v.cupom + ")" : "") + ": − " + moeda(v.desconto));
   if (v.taxa) l.push("Entrega (" + v.bairro + "): " + moeda(v.taxa));
   l.push("*Total: " + moeda(v.total) + "*");
   const pg = [["Dinheiro", v.dinheiro], ["Pix", v.pix], ["Débito", v.debito], ["Crédito", v.credito]].filter(x => x[1] > 0).map(x => x[0] + " " + moeda(x[1]));
@@ -433,6 +463,62 @@ function desenharModoPdvAdmin() {
       catch (e) { aviso(e.message); }
     } }]);
 }
+// ---------------------------------------------------------------- Cupons (administrador)
+let cupLista = [], cupHoje = "";
+const dataBR = d => d ? d.split("-").reverse().join("/") : "";
+function situacaoCupom(c) {
+  if (!c.ativo) return ["Desativado", "c-cinza"];
+  if (c.validade && cupHoje > c.validade) return ["Vencido", "c-vermelho"];
+  if (c.limite && c.usos >= c.limite) return ["Limite atingido", "c-laranja"];
+  return ["Ativo", "c-verde"];
+}
+async function abrirCupons() {
+  const ul = $("cupLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
+  try { const r = await api("cupons"); cupLista = r.cupons; cupHoje = r.hoje; } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
+  if (!cupLista.length) { ul.innerHTML = '<li class="vazio">Nenhum cupom cadastrado. Toque em "+ Novo cupom".</li>'; return; }
+  ul.innerHTML = cupLista.map(c => { const [sit, cls] = situacaoCupom(c);
+    return '<li class="cupom-item"><div><strong>🎟 ' + esc(c.codigo) + '</strong> <span class="chip-sit ' + cls + '">' + sit + "</span><br>" +
+      '<span class="t2">' + (c.tipo === "Valor" ? moeda(c.valor) : String(c.valor).replace(".", ",") + "%") + " de desconto • " + (c.validade ? "válido até " + dataBR(c.validade) : "sem validade") +
+      " • usado " + c.usos + (c.limite ? " de " + c.limite : "") + " vez(es)" + (c.limite ? "" : " (sem limite)") + "</span>" + (c.obs ? '<br><small class="t2">' + esc(c.obs) + "</small>" : "") + "</div>" +
+      '<div class="barra-acoes" style="margin:6px 0 0"><button class="btn" data-cup-editar="' + c.id + '">✏ Editar</button><button class="btn perigo" data-cup-excluir="' + c.id + '">🗑</button></div></li>'; }).join("");
+}
+function editarCupom(c) {
+  c = c || { tipo: "Porcentagem", ativo: true };
+  modal(c.id ? "Editar cupom" : "Novo cupom",
+    '<div class="campo"><label for="mCupCod">Código do cupom</label><input id="mCupCod" maxlength="40" autocapitalize="off" value="' + esc(c.codigo || "") + '" placeholder="Ex.: menos15%"></div>' +
+    '<label>Tipo de desconto</label><div class="afz-botoes" id="mCupTipo"><button class="forma-btn' + (c.tipo !== "Valor" ? " ativo" : "") + '" data-forma="Porcentagem">% Porcentagem</button><button class="forma-btn' + (c.tipo === "Valor" ? " ativo" : "") + '" data-forma="Valor">R$ Valor fixo</button></div>' +
+    '<div class="campo"><label for="mCupVal" id="mCupValRot">' + (c.tipo === "Valor" ? "Valor do desconto (R$)" : "Porcentagem (%)") + '</label><input id="mCupVal" inputmode="decimal" value="' + (c.valor ? esc(String(c.valor).replace(".", ",")) : "") + '" placeholder="' + (c.tipo === "Valor" ? "10,00" : "15") + '"></div>' +
+    '<div class="campo"><label for="mCupAte">Válido até (deixe em branco para sem validade)</label><input id="mCupAte" type="date" value="' + esc(c.validade || "") + '"></div>' +
+    '<label class="check"><input type="checkbox" id="mCupSemLim"' + (c.limite ? "" : " checked") + '> Pode usar sem limite</label>' +
+    '<div class="campo' + (c.limite ? "" : " oculto") + '" id="mCupLimBox"><label for="mCupLim">Quantas vezes pode ser usado</label><input id="mCupLim" type="number" min="1" value="' + (c.limite || "") + '" placeholder="Ex.: 50"></div>' +
+    (c.id ? '<p class="t2">Já usado ' + c.usos + ' vez(es).</p><label class="check"><input type="checkbox" id="mCupAtivo"' + (c.ativo ? " checked" : "") + "> Cupom ativo</label>" : "") +
+    '<div class="campo"><label for="mCupObs">Observação (opcional)</label><input id="mCupObs" maxlength="200" value="' + esc(c.obs || "") + '" placeholder="Ex.: promoção de fim de ano"></div>',
+    [{ texto: "Cancelar" }, { texto: "Salvar cupom", classe: "principal", acao: async () => {
+      const tipo = $("mCupTipo").querySelector(".ativo").dataset.forma, semLim = $("mCupSemLim").checked;
+      const valor = lerMoeda($("mCupVal").value);
+      if (!$("mCupCod").value.trim()) throw new Error("Digite o código do cupom");
+      if (isNaN(valor) || valor <= 0) throw new Error("Digite o desconto");
+      if (!semLim && !(Number($("mCupLim").value) >= 1)) throw new Error("Digite quantas vezes o cupom pode ser usado");
+      await api("salvarCupom", { cupom: { id: c.id, codigo: $("mCupCod").value.trim(), tipo: tipo, valor: valor, validade: $("mCupAte").value, limite: semLim ? 0 : Number($("mCupLim").value),
+        ativo: $("mCupAtivo") ? $("mCupAtivo").checked : true, obs: $("mCupObs").value.trim() } });
+      aviso("Cupom salvo ✔"); abrirCupons();
+    } }]);
+  $("mCupTipo").querySelectorAll(".forma-btn").forEach(b => b.onclick = () => {
+    $("mCupTipo").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b));
+    $("mCupValRot").textContent = b.dataset.forma === "Valor" ? "Valor do desconto (R$)" : "Porcentagem (%)";
+  });
+  $("mCupSemLim").onchange = () => $("mCupLimBox").classList.toggle("oculto", $("mCupSemLim").checked);
+}
+function excluirCupom(c) {
+  modal("Excluir cupom?", "<p>🎟 <strong>" + esc(c.codigo) + "</strong> — usado " + c.usos + " vez(es). As vendas que já usaram continuam registradas.</p>",
+    [{ texto: "Cancelar" }, { texto: "🗑 Excluir", classe: "perigo", acao: async () => { await api("excluirCupom", { id: c.id }); aviso("Cupom excluído"); abrirCupons(); } }]);
+}
+document.addEventListener("click", e => {
+  const t = e.target && e.target.closest ? e.target.closest("[data-cup-editar],[data-cup-excluir],#cupNovo") : null; if (!t) return;
+  if (t.id === "cupNovo") editarCupom(null);
+  else if (t.dataset.cupEditar) editarCupom(cupLista.find(c => c.id === Number(t.dataset.cupEditar)));
+  else if (t.dataset.cupExcluir) excluirCupom(cupLista.find(c => c.id === Number(t.dataset.cupExcluir)));
+});
 async function abrirProdutos() {
   desenharModoPdvAdmin();
   apiSilenciosa("info").then(r => { if (r.pdvOperacao !== undefined) { guardarModoPdv(r.pdvOperacao); desenharModoPdvAdmin(); } }).catch(() => {});
@@ -525,7 +611,9 @@ registrarModulo({
       <div class="painel">
         <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
         <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select></div>
-        <div class="campo" style="margin-top:8px"><label for="pdvDesconto">Desconto (R$)</label><input id="pdvDesconto" inputmode="decimal" placeholder="0,00" style="max-width:160px"></div>
+        <div class="campo" style="margin-top:8px"><label for="pdvCupom">🎟 Cupom de desconto</label>
+          <div class="cupom-linha" id="pdvCupomLinha"><input id="pdvCupom" maxlength="40" autocomplete="off" autocapitalize="off" placeholder="Digite o cupom (ex.: menos15%)"><button class="btn" id="pdvCupomAplicar">Aplicar</button></div>
+          <div id="pdvCupomInfo"></div></div>
         <div id="pdvTotais" class="resumo-caixa"></div>
       </div>
       <div class="painel">
@@ -555,6 +643,11 @@ registrarModulo({
     <div id="vdTotais"></div>
     <ul id="vdLista" class="lista"></ul>
   </section>
+  <section id="tela-cupons" class="oculto">
+    <div class="painel"><p class="dica" style="margin-top:0">Crie cupons com desconto em <strong>%</strong> ou <strong>valor fixo</strong>, data de validade e limite de usos. Na venda, a funcionária digita o código no campo "Cupom de desconto".</p>
+      <button class="btn principal largo" id="cupNovo">+ Novo cupom</button></div>
+    <ul id="cupLista" class="lista"></ul>
+  </section>
   <section id="tela-produtos" class="oculto">
     <div class="painel" id="prodModo"></div>
     <button class="btn principal largo" id="prodNovo">+ Adicionar produto</button>
@@ -566,9 +659,10 @@ registrarModulo({
   telas: [
     { tela: "pdv", titulo: "Nova venda", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv, pai: "vendas" },
     { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia, pai: "vendas" },
+    { tela: "cupons", titulo: "Cupons (admin)", cor: "#8E24AA", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirCupons, pai: "vendas" },
     { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos, pai: "vendas" },
   ],
-  telasAdmin: ["produtos", "vendasdia"],
+  telasAdmin: ["produtos", "vendasdia", "cupons"],
 });
 GRADES_EXTRAS.push(["gradeVendas", TELAS.filter(t => t.pai === "vendas")]);
 (function () { const i = MODULOS.findIndex(m => m.tela === "vendas"); if (i > 1) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(1, 0, it); } })();
@@ -619,7 +713,7 @@ document.addEventListener("input", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBusca") desenharProdutosPdv();
   if (id === "prodBusca") redesenharProdutos();
-  if (id === "pdvDesconto") atualizarTotaisPdv();
+
   if (e.target && e.target.dataset && e.target.dataset.pdvObsinput !== undefined) { const it = pdvCarrinho[Number(e.target.dataset.pdvObsinput)]; if (it) it.obs = e.target.value.trim(); }
   if (e.target && e.target.dataset && e.target.dataset.pdvValor) {
     pdvPag[e.target.dataset.pdvValor] = e.target.value;
@@ -628,6 +722,7 @@ document.addEventListener("input", e => {
     const novo = $("pdvV_" + v.dataset.pdvValor); if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch (x) {} }
   }
 });
+document.addEventListener("keydown", e => { if (e.target && e.target.id === "pdvCupom" && e.key === "Enter") { e.preventDefault(); aplicarCupomPdv(); } });
 document.addEventListener("change", e => {
   const id = e.target && e.target.id;
   if (id === "pdvBairro") { pdvBairro = e.target.value; atualizarTotaisPdv(); }
@@ -685,7 +780,7 @@ function htmlReciboPdv(v, largura) {
     "</table>" + (v.obs ? '<div class="sep"></div><div><b>OBS.:</b> ' + esc(v.obs) + "</div>" : "") + '<div class="sep"></div>' +
     linhaKV("QTD. TOTAL DE ITENS", qtdTotal) +
     linhaKV("VALOR TOTAL R$", num2(v.subtotal)) +
-    (v.desconto ? linhaKV("DESCONTO R$", "-" + num2(v.desconto)) : "") +
+    (v.desconto ? linhaKV("DESCONTO" + (v.cupom ? " " + esc(v.cupom) : "") + " R$", "-" + num2(v.desconto)) : "") +
     (v.taxa ? linhaKV("TAXA DE ENTREGA R$", num2(v.taxa)) : "") +
     linhaKV("VALOR A PAGAR R$", num2(v.total), true) +
     '<div class="sep"></div>' + linhaKV("FORMA DE PAGAMENTO", "Valor pago R$") +
@@ -730,7 +825,7 @@ async function pdfReciboPdv(v) {
   if (v.obs) { L("-", { sep: true }); L("OBS.: " + v.obs, { forte: true }); }
   L("-", { sep: true });
   kv("QTD. TOTAL DE ITENS", (v.itens || []).reduce((t, i) => t + i.qtd, 0)); kv("VALOR TOTAL R$", num2(v.subtotal));
-  if (v.desconto) kv("DESCONTO R$", "-" + num2(v.desconto)); if (v.taxa) kv("TAXA DE ENTREGA R$", num2(v.taxa)); kv("VALOR A PAGAR R$", num2(v.total), true);
+  if (v.desconto) kv("DESCONTO" + (v.cupom ? " " + v.cupom : "") + " R$", "-" + num2(v.desconto)); if (v.taxa) kv("TAXA DE ENTREGA R$", num2(v.taxa)); kv("VALOR A PAGAR R$", num2(v.total), true);
   L("-", { sep: true }); kv("FORMA DE PAGAMENTO", "Valor pago R$");
   [["Dinheiro", v.recebido > 0 ? v.recebido : v.dinheiro], ["Pix", v.pix], ["Cartão de débito", v.debito], ["Cartão de crédito", v.credito]].filter(x => x[1] > 0).forEach(x => kv(x[0], num2(x[1])));
   if (v.troco > 0) kv("Troco", num2(v.troco), true);

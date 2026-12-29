@@ -132,6 +132,7 @@ const PALAVRAS_ADMIN = {
   checklisthist: "check list historico estoque",
   caixaadmin: "caixa conferir corrigir excluir fechar administracao",
   produtos: "produtos cardapio preco pdv venda categoria",
+  cupons: "cupom cupons desconto promocao promoção porcentagem validade",
   vendasdia: "vendas do dia pedidos cancelar venda impressora comprovante",
   caixapainel: "painel grafico resumo vendas gastos lucro mes ano caixa ganho",
   manutequip: "equipamentos manutencao cadastro",
