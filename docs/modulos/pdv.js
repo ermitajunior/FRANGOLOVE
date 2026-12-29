@@ -465,7 +465,7 @@ function desenharModoPdvAdmin() {
 }
 // ---------------------------------------------------------------- Cupons (administrador)
 let cupLista = [], cupHoje = "";
-const dataBR = d => d ? d.split("-").reverse().join("/") : "";
+const dataBR = d => { const m = String(d || "").match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + "/" + m[2] + "/" + m[1] + (m[4] ? " às " + m[4] : "") : ""; };
 function situacaoCupom(c) {
   if (!c.ativo) return ["Desativado", "c-cinza"];
   if (c.validade && cupHoje > c.validade) return ["Vencido", "c-vermelho"];
@@ -490,7 +490,7 @@ function editarCupom(c) {
     '<div class="campo"><label for="mCupCod">Código do cupom</label><input id="mCupCod" maxlength="40" autocapitalize="off" value="' + esc(c.codigo || "") + '" placeholder="Ex.: menos15%"></div>' +
     '<label>Tipo de desconto</label><div class="afz-botoes" id="mCupTipo"><button class="forma-btn' + (c.tipo !== "Valor" ? " ativo" : "") + '" data-forma="Porcentagem">% Porcentagem</button><button class="forma-btn' + (c.tipo === "Valor" ? " ativo" : "") + '" data-forma="Valor">R$ Valor fixo</button></div>' +
     '<div class="campo"><label for="mCupVal" id="mCupValRot">' + (c.tipo === "Valor" ? "Valor do desconto (R$)" : "Porcentagem (%)") + '</label><input id="mCupVal" inputmode="decimal" value="' + (c.valor ? esc(String(c.valor).replace(".", ",")) : "") + '" placeholder="' + (c.tipo === "Valor" ? "10,00" : "15") + '"></div>' +
-    '<div class="campo"><label for="mCupAte">Válido até (deixe em branco para sem validade)</label><input id="mCupAte" type="date" value="' + esc(c.validade || "") + '"></div>' +
+    '<div class="campo"><label for="mCupAte">Válido até — data e hora (em branco = sem validade)</label><input id="mCupAte" type="datetime-local" value="' + esc(String(c.validade || "").replace(" ", "T")) + '"></div>' +
     '<label class="check"><input type="checkbox" id="mCupSemLim"' + (c.limite ? "" : " checked") + '> Pode usar sem limite</label>' +
     '<div class="campo' + (c.limite ? "" : " oculto") + '" id="mCupLimBox"><label for="mCupLim">Quantas vezes pode ser usado</label><input id="mCupLim" type="number" min="1" value="' + (c.limite || "") + '" placeholder="Ex.: 50"></div>' +
     (c.id ? '<p class="t2">Já usado ' + c.usos + ' vez(es).</p><label class="check"><input type="checkbox" id="mCupAtivo"' + (c.ativo ? " checked" : "") + "> Cupom ativo</label>" : "") +

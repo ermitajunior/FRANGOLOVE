@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 40; // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 41; // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -173,7 +173,7 @@ const ACOES = {
   atividades: { admin: true, fn: listarAtividades },
   // PDV
   produtos: { fn: () => ({ produtos: listarProdutos_(true) }) },
-  cupons: { admin: true, fn: () => ({ cupons: linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_).sort((a, b) => b.id - a.id), hoje: formatar(Date.now(), 'yyyy-MM-dd') }) },
+  cupons: { admin: true, fn: () => ({ cupons: linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_).sort((a, b) => b.id - a.id), hoje: formatar(Date.now(), 'yyyy-MM-dd HH:mm') }) },
   salvarCupom: { admin: true, fn: salvarCupom_ },
   excluirCupom: { admin: true, fn: req => comTrava(() => {
     const linha = linhaDoId('Cupons', req.id); if (linha < 0) throw new Error('Cupom não encontrado');
@@ -1855,13 +1855,16 @@ function registrarVenda(req) {
 const normCupom_ = c => String(c || '').trim().toLowerCase().replace(/\s+/g, '');
 function lerCupom_(l) {
   let ate = l[4];
-  if (ate instanceof Date) ate = formatar(ate.getTime(), 'yyyy-MM-dd');
+  if (ate instanceof Date) ate = formatar(ate.getTime(), 'yyyy-MM-dd HH:mm');
+  ate = String(ate || '').trim().replace('T', ' ');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ate)) ate += ' 23:59';   // cupons antigos (só data): vale o dia inteiro
   return { id: Number(l[0]), codigo: String(l[1]), tipo: String(l[2]) === 'Valor' ? 'Valor' : 'Porcentagem', valor: Number(l[3]) || 0,
-    validade: String(ate || ''), limite: l[5] === '' || l[5] === null ? 0 : Number(l[5]) || 0, usos: Number(l[6]) || 0,
+    validade: ate, limite: l[5] === '' || l[5] === null ? 0 : Number(l[5]) || 0, usos: Number(l[6]) || 0,
     ativo: String(l[7]) !== 'Não', criado: String(l[8] || ''), obs: String(l[9] || '') };
 }
+const validadeTxt_ = v => { const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' às ' + m[4] : '') : String(v); };
 function descreverCupom_(c) {
-  return c.codigo + ' — ' + (c.tipo === 'Valor' ? moedaTxt_(c.valor) : c.valor + '%') + (c.validade ? ' — até ' + c.validade.split('-').reverse().join('/') : ' — sem validade') +
+  return c.codigo + ' — ' + (c.tipo === 'Valor' ? moedaTxt_(c.valor) : c.valor + '%') + (c.validade ? ' — até ' + validadeTxt_(c.validade) : ' — sem validade') +
     ' — ' + (c.limite ? c.limite + ' uso(s)' : 'sem limite');
 }
 function salvarCupom_(req) {
@@ -1870,8 +1873,9 @@ function salvarCupom_(req) {
   const tipo = c.tipo === 'Valor' ? 'Valor' : 'Porcentagem', valor = moedaNum_(String(c.valor).replace(',', '.'));
   if (!(valor > 0)) throw new Error('Digite o desconto do cupom');
   if (tipo === 'Porcentagem' && valor > 100) throw new Error('A porcentagem não pode passar de 100%');
-  const validade = String(c.validade || '');
-  if (validade && !/^\d{4}-\d{2}-\d{2}$/.test(validade)) throw new Error('Data de validade inválida');
+  let validade = String(c.validade || '').trim().replace('T', ' ');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(validade)) validade += ' 23:59';
+  if (validade && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(validade)) throw new Error('Data e hora de validade inválidas');
   const limite = c.limite ? Math.max(1, Math.round(Number(c.limite))) : '';
   return comTrava(() => {
     const todos = linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_);
@@ -1895,7 +1899,7 @@ function conferirCupom_(codigo, momento, ignorarLimite) {
   if (!n) throw new Error('Digite o código do cupom');
   const c = linhas('Cupons').filter(l => l[0] !== '').map(lerCupom_).find(x => normCupom_(x.codigo) === n);
   if (!c || !c.ativo) throw new Error('Cupom inválido: "' + texto_(codigo, 40) + '" não está cadastrado.');
-  if (c.validade && formatar(momento, 'yyyy-MM-dd') > c.validade) throw new Error('O cupom ' + c.codigo + ' está vencido ou fora do prazo (válido até ' + c.validade.split('-').reverse().join('/') + ').');
+  if (c.validade && formatar(momento, 'yyyy-MM-dd HH:mm') > c.validade) throw new Error('O cupom ' + c.codigo + ' está vencido ou fora do prazo (válido até ' + validadeTxt_(c.validade) + ').');
   if (!ignorarLimite && c.limite && c.usos >= c.limite) throw new Error('O cupom ' + c.codigo + ' já atingiu o limite de ' + c.limite + ' uso(s).');
   return { id: c.id, codigo: c.codigo, tipo: c.tipo, valor: c.valor, restantes: c.limite ? Math.max(0, c.limite - c.usos) : null };
 }
