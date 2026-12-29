@@ -316,7 +316,7 @@ function textoComprovantePdv(v) {
 let vdDados = null;
 const imprimirSozinho = () => { try { return localStorage.getItem("pdv_auto_imprimir") === "1"; } catch (e) { return false; } };
 async function abrirVendasDia() {
-  $("pdvLargura").value = String(larguraRecibo()); $("pdvMargem").value = String(margemRecibo()); $("pdvLetra").value = String(letraRecibo()); $("pdvViaPedido").checked = viaPedidoLigada(); $("pdvAutoImp").checked = imprimirSozinho();
+  $("pdvLargura").value = String(larguraRecibo()); $("pdvMargem").value = String(margemRecibo()); $("pdvLetra").value = String(letraRecibo()); $("pdvViaPedido").checked = viaPedidoLigada(); $("pdvCortarVias").checked = cortarEntreVias(); $("pdvAutoImp").checked = imprimirSozinho();
   if (!$("vdDia").value) $("vdDia").value = diaChave(agoraCerta());
   atualizarAvisoFila(); enviarFilaPdv();
   carregarVendasDia();
@@ -492,6 +492,7 @@ registrarModulo({
         </div>
         <p class="dica">Se as letras saírem cortadas nas bordas, aumente a margem e toque em "Imprimir teste".</p>
         <label class="check"><input type="checkbox" id="pdvViaPedido"> Imprimir também a via do pedido (nº grande + itens, sem preço)</label>
+        <label class="check" style="margin-left:22px"><input type="checkbox" id="pdvCortarVias"> Cortar o papel entre as duas vias</label>
         <label class="check"><input type="checkbox" id="pdvAutoImp"> Imprimir sozinho ao finalizar a venda</label>
         <button class="btn largo" id="pdvTesteImp">Imprimir teste</button>
       </details></div>
@@ -577,6 +578,7 @@ document.addEventListener("change", e => {
   if (id === "vdDia") carregarVendasDia();
   if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); localStorage.removeItem("pdv_margem"); $("pdvMargem").value = String(margemRecibo()); } catch (x) {}
   if (id === "pdvMargem") try { localStorage.setItem("pdv_margem", e.target.value); } catch (x) {}
+  if (id === "pdvCortarVias") try { localStorage.setItem("pdv_cortar_vias", e.target.checked ? "1" : "0"); } catch (x) {}
   if (id === "pdvViaPedido") try { localStorage.setItem("pdv_via_pedido", e.target.checked ? "1" : "0"); } catch (x) {}
   if (id === "pdvLetra") try { localStorage.setItem("pdv_letra", e.target.value); } catch (x) {}
   if (id === "pdvAutoImp") try { localStorage.setItem("pdv_auto_imprimir", e.target.checked ? "1" : "0"); } catch (x) {}
@@ -610,7 +612,7 @@ function htmlReciboPdv(v, largura) {
     ".sep{border-top:1px dashed #000;margin:2mm 0}.kv{display:flex;justify-content:space-between;gap:4px}.forte{font-weight:bold}" +
     "table{width:100%;border-collapse:collapse}th,td{padding:0;vertical-align:top}th{font-weight:normal;text-align:left}.r{text-align:right}" +
     ".item td{padding-top:1mm}.obs{font-size:" + px(estreito ? 9 : 10) + "}" +
-    ".via{margin-top:12mm;padding-top:2mm}.via-tit{font-weight:bold;font-size:" + px(estreito ? 12 : 13) + ";letter-spacing:1px}" +
+    ".via{margin-top:12mm;padding-top:2mm}.corte{height:4mm}.via.cortada{break-before:page;page-break-before:always;margin-top:0;padding-top:3mm}.via-tit{font-weight:bold;font-size:" + px(estreito ? 12 : 13) + ";letter-spacing:1px}" +
     ".via-num{font-size:" + px(estreito ? 34 : 40) + ";font-weight:bold;line-height:1.1;margin:1mm 0}.via-tipo{font-weight:bold;margin-top:1mm}.b{font-weight:bold}" +
     ".via-item{font-size:" + px(estreito ? 12.5 : 14) + ";font-weight:bold;margin-top:1.5mm}.via-q{font-size:" + px(estreito ? 14 : 16) + "}" +
     ".via-obs{font-size:" + px(estreito ? 11.5 : 13) + ";margin-left:4mm;font-style:italic}" +
@@ -640,11 +642,12 @@ function htmlReciboPdv(v, largura) {
     "</body></html>";
 }
 /** 2ª via: número do pedido grande + itens com observações, sem preços (para a cozinha / retirada). */
+const cortarEntreVias = () => { try { return localStorage.getItem("pdv_cortar_vias") !== "0"; } catch (e) { return true; } };
 const viaPedidoLigada = () => { try { return localStorage.getItem("pdv_via_pedido") !== "0"; } catch (e) { return true; } };
 function htmlViaPedido(v) {
   const itens = v.itens || [];
-  return '<div class="via">' +
-    '<div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>' +
+  const cortar = cortarEntreVias();
+  return (cortar ? '<div class="corte"></div><div class="via cortada">' : '<div class="via"><div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>') +
     '<div class="c via-tit">VIA DO PEDIDO</div>' +
     (v.teste ? '<div class="c b">*** TESTE ***</div>' : "") +
     '<div class="c via-num">Nº ' + esc(String(v.pedido || "—")) + "</div>" +
