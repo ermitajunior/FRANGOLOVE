@@ -130,6 +130,8 @@ document.addEventListener("click", e => {
   if (bx) { e.stopPropagation(); const v = vdDados.vendas.find(x => x.id === Number(bx.dataset.vdExcluir)); if (v) excluirVendaPdv(v); return; }
   const mp = e.target && e.target.closest ? e.target.closest("[data-moto-pag]") : null;
   if (mp) { pdvMotoPago = mp.dataset.motoPag === "true"; document.querySelectorAll("[data-moto-pag]").forEach(b => b.classList.toggle("ativo", b === mp)); return; }
+  const rp = e.target && e.target.closest ? e.target.closest("[data-pdv-rapido]") : null;
+  if (rp) { pdvPag.Dinheiro = Number(rp.dataset.pdvRapido).toFixed(2).replace(".", ","); atualizarTotaisPdv(); return; }
   if (id === "pdvCupomAplicar") aplicarCupomPdv();
   else if (id === "pdvCupomTirar") tirarCupomPdv();
   else if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
@@ -316,7 +318,13 @@ function atualizarTotaisPdv() {
   $("pdvTotais").innerHTML = '<div class="linha-cx"><span>Subtotal</span><span>' + moeda(sub) + "</span></div>" +
     (des ? '<div class="linha-cx"><span>Desconto (cupom ' + esc(pdvCupom ? pdvCupom.codigo : "") + ')</span><span>− ' + moeda(des) + "</span></div>" : "") +
     (tx ? '<div class="linha-cx"><span>Taxa de entrega</span><span>+ ' + moeda(tx) + "</span></div>" : "") +
-    '<div class="linha-cx pdv-total"><span>Total</span><strong>' + moeda(tot) + "</strong></div>";
+    "";
+  $("pdvTotais").classList.toggle("oculto", !(des || tx));
+  $("pdvTotalGrande").textContent = moeda(tot);
+  const qtd = pdvCarrinho.reduce((t, i) => t + i.qtd, 0);
+  $("pdvResumoQtd").textContent = qtd + " item(ns) · " + (pdvTipo === "Delivery" ? "🛵 Delivery" : "🏪 Balcão");
+  $("pdvFinalizar").textContent = "✔ Finalizar venda · " + moeda(tot);
+  if (pdvCupom) $("pdvCupomBox").open = true;
   // formas de pagamento
   document.querySelectorAll("[data-pdv-forma]").forEach(b => b.classList.toggle("ativo", b.dataset.pdvForma in pdvPag));
   const formas = Object.keys(pdvPag);
@@ -326,6 +334,12 @@ function atualizarTotaisPdv() {
   }).join("");
   // troco / falta
   const restante = restantePdv();
+  // atalhos de dinheiro recebido: valor exato + próximas notas
+  if ("Dinheiro" in pdvPag && restante > 0) {
+    const notas = [10, 20, 50, 100, 200].filter(n => n > restante + 0.004).slice(0, 3), rec = lerMoeda(pdvPag.Dinheiro) || 0;
+    $("pdvRapidos").innerHTML = '<span class="t2" style="font-size:13px">Recebido:</span>' +
+      [["Exato", restante]].concat(notas.map(n => ["R$ " + n, n])).map(([t, v]) => '<button type="button" class="' + (Math.abs(rec - v) < 0.005 ? "ativo" : "") + '" data-pdv-rapido="' + v + '">' + t + "</button>").join("");
+  } else $("pdvRapidos").innerHTML = "";
   let msg = "";
   if (!formas.length) msg = '<span class="t2">Escolha a forma de pagamento</span>';
   else if ("Dinheiro" in pdvPag) {
@@ -378,7 +392,7 @@ async function finalizarVendaPdv() {
   const dados = r || { teste: teste, pedido: teste ? "T-" + proxNumTeste() : null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
     subtotal: subtotalPdv(), desconto: venda.desconto, cupom: venda.cupom, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
-  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvMotoboy = ""; pdvMotoPago = null; $("pdvMotoboyTel").value = ""; pdvCupom = null; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
+  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvMotoboy = ""; pdvMotoPago = null; $("pdvMotoboyTel").value = ""; pdvCupom = null; $("pdvCupomBox").open = false; $("pdvObsBox").open = false; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
   if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
   if (teste) { const l = pendTeste(); l.push(Object.assign({ id: "t" + Date.now(), momento: Date.now(), teste: true }, dados)); gravarPendTeste(l); }
@@ -710,30 +724,32 @@ registrarModulo({
       </div>
       <div id="pdvBarra" class="pdv-barra oculto"><span id="pdvBarraTxt"></span><button class="btn principal" id="pdvIrPagar">Pagar →</button></div>
     </div>
-    <div id="pdvVistaPagar" class="oculto">
+    <div id="pdvVistaPagar" class="oculto pdv-pagar">
       <button class="btn" id="pdvVoltar">← Adicionar mais itens</button>
-      <div class="painel" style="margin-top:10px"><h3 class="secao-titulo" style="margin-top:0">🧾 Pedido</h3><ul id="pdvItens" class="lista pdv-itens"></ul>
-        <label for="pdvObsGeral" style="margin-top:8px">📝 Observação do pedido (opcional)</label>
-        <textarea id="pdvObsGeral" rows="2" maxlength="300" placeholder="Ex.: retirar o milho, entregar no balcão 3, troco para R$ 100"></textarea>
-        <button class="btn largo perigo" id="pdvLimpar" style="margin-top:6px">Limpar pedido</button></div>
+      <div class="painel pag-topo" style="margin-top:10px">
+        <div class="pag-total"><span id="pdvResumoQtd" class="t2"></span><strong id="pdvTotalGrande">R$ 0,00</strong></div>
+        <div id="pdvTotais" class="resumo-caixa pag-detalhe"></div>
+        <div class="pdv-formas pag-formas">${FORMAS_PAG.map(f => '<button data-pdv-forma="' + f[0] + '">' + f[1] + " " + f[0] + "</button>").join("")}</div>
+        <small class="t2">Toque em mais de uma forma para dividir o pagamento.</small>
+        <div id="pdvValores"></div>
+        <div id="pdvRapidos" class="pag-rapidos"></div>
+        <div id="pdvTroco" class="pdv-troco-caixa"></div>
+      </div>
       <div class="painel">
-        <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
+        <h3 class="secao-titulo" style="margin-top:0">🧾 Pedido</h3><ul id="pdvItens" class="lista pdv-itens"></ul>
+        <div class="pdv-opcoes" style="margin-top:8px"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
         <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select><div class="linha" style="margin-top:6px"><div><input id="pdvMotoboy" maxlength="40" autocomplete="off" placeholder="🛵 Nome do motoboy"></div><div><input id="pdvMotoboyTel" type="tel" inputmode="tel" maxlength="20" placeholder="📞 Telefone (obrigatório)"></div></div>
           <div id="pdvMotoChips"></div>
           <small class="t2">Nome e telefone em branco = definir o motoboy depois.</small>
           <div class="afz-botoes" id="pdvMotoPag" style="margin-top:6px"><span class="t2" style="align-self:center;font-size:13px">Taxa do motoboy:</span><button class="forma-btn" data-moto-pag="true">✅ Pago na hora</button><button class="forma-btn" data-moto-pag="false">⏳ Fica a pagar</button></div></div>
-        <div class="campo" style="margin-top:8px"><label for="pdvCupom">🎟 Cupom de desconto</label>
-          <div class="cupom-linha" id="pdvCupomLinha"><input id="pdvCupom" maxlength="40" autocomplete="off" autocapitalize="off" placeholder="Digite o cupom (ex.: menos15%)"><button class="btn" id="pdvCupomAplicar">Aplicar</button></div>
-          <div id="pdvCupomInfo"></div></div>
-        <div id="pdvTotais" class="resumo-caixa"></div>
+        <details id="pdvCupomBox" class="pag-recolhe"><summary>🎟 Tenho cupom de desconto</summary>
+          <div class="cupom-linha" id="pdvCupomLinha" style="margin-top:6px"><input id="pdvCupom" maxlength="40" autocomplete="off" autocapitalize="off" placeholder="Digite o cupom (ex.: menos15%)"><button class="btn" id="pdvCupomAplicar">Aplicar</button></div>
+          <div id="pdvCupomInfo"></div></details>
+        <details id="pdvObsBox" class="pag-recolhe"><summary>📝 Adicionar observação do pedido</summary>
+          <textarea id="pdvObsGeral" rows="2" maxlength="300" placeholder="Ex.: entregar no balcão 3, troco para R$ 100" style="margin-top:6px"></textarea></details>
+        <button class="btn largo perigo" id="pdvLimpar" style="margin-top:10px">Limpar pedido</button>
       </div>
-      <div class="painel">
-        <h3 class="secao-titulo" style="margin-top:0">💳 Pagamento <small class="t2">(toque em mais de uma para dividir)</small></h3>
-        <div class="pdv-formas">${FORMAS_PAG.map(f => '<button data-pdv-forma="' + f[0] + '">' + f[1] + " " + f[0] + "</button>").join("")}</div>
-        <div id="pdvValores"></div>
-        <div id="pdvTroco" class="pdv-troco-caixa"></div>
-        <button class="btn principal largo" id="pdvFinalizar" style="font-size:18px;padding:16px;margin-top:10px">✔ Finalizar venda</button>
-      </div>
+      <div class="pag-fixo"><button class="btn principal largo" id="pdvFinalizar">✔ Finalizar venda</button></div>
     </div>
   </section>
   <section id="tela-vendasdia" class="oculto">

@@ -30,11 +30,19 @@ function desenharResumoInicio() {
   if (!r) return;
   let html = "";
   if (r.eu) {
-    const e = r.eu.escala, bat = r.eu.batidas || [];
-    const ultima = bat[bat.length - 1];
-    html += '<div class="hoje-linha"><span>📅 <strong>Hoje:</strong> ' +
-      (e ? esc(e.e1 + "–" + e.s1 + (e.e2 ? " / " + e.e2 + "–" + e.s2 : "")) + (Number(e.int) ? " <small>(intervalo " + textoIntervalo(Number(e.int)) + ")</small>" : "") : "sem escala lançada") + "</span></div>" +
-      '<div class="hoje-batidas">' + (bat.length ? bat.map(b => '<span class="etiqueta ' + (b.tipo === "SAIDA" ? "saida" : "entrada") + '">' + (b.tipo === "SAIDA" ? "Saída " : "Entrada ") + b.hora + "</span>").join(" ") : '<span class="t2">Nenhuma batida hoje</span>') + "</div>" +
+    // Cartão "Meu turno": ponto, caixa, pedidos pendentes e estoque num lugar só
+    const e = r.eu.escala, bat = r.eu.batidas || [], ultima = bat[bat.length - 1];
+    const linha = (ico, rot, txt, cor, ir, sub) => '<button class="turno-linha"' + (ir ? ' data-ir="' + ir + '"' : "") + "><span>" + ico + " " + rot + (sub ? '<small class="t2">' + sub + "</small>" : "") + '</span><span class="turno-chip ' + cor + '">' + txt + "</span></button>";
+    const escTxt = e ? esc(e.e1 + "–" + e.s1 + (e.e2 ? " / " + e.e2 + "–" + e.s2 : "")) + (Number(e.int) ? " · intervalo " + textoIntervalo(Number(e.int)) : "") : "sem escala lançada";
+    const ponto = !ultima ? ["sem entrada", "vermelho"] : ultima.tipo === "ENTRADA" ? ["entrada " + ultima.hora, "verde"] : ["saída " + ultima.hora, "cinza"];
+    const caixa = r.eu.caixaAberto ? ["aberto desde " + esc(r.eu.caixaAberto.slice(-5)), "verde"] : ["fechado", "cinza"];
+    const pend = Number(r.eu.pedidosPendentes) || 0;
+    html += '<div class="turno-titulo">☀️ Meu turno</div>' +
+      linha("⏱️", "Ponto", ponto[0], ponto[1], "ponto", "Escala: " + escTxt) +
+      linha("💰", "Caixa", caixa[0], caixa[1], "pdv") +
+      linha("📋", "Pedidos pendentes", pend ? pend + " aguardando" : "nenhum", pend ? "amarelo" : "verde", "pendentes") +
+      linha("📦", "Check list do estoque", r.checklistHoje ? "feito" : "não feito", r.checklistHoje ? "verde" : "amarelo", "checklist") +
+      (r.risco ? linha("⚠️", "Estoque", r.risco + " em risco/falta", "vermelho", "compras") : "") +
       '<button class="btn principal largo btn-hoje-ponto" data-ir="ponto">⏱️ Registrar ' + (ultima && ultima.tipo === "ENTRADA" ? "saída" : "entrada") + "</button>";
   }
   if (r.loja) {
@@ -46,9 +54,9 @@ function desenharResumoInicio() {
   cartao.innerHTML = html;
   cartao.classList.toggle("oculto", !html);
   const ch = [];
-  if (r.eu && r.eu.caixaAberto) ch.push(chipAviso("💰 Seu caixa está aberto desde " + esc(r.eu.caixaAberto.slice(-5)), "amarelo", "pdv"));
-  if (r.risco) ch.push(chipAviso("📦 " + r.risco + " item(ns) do estoque em risco/falta", "vermelho", "compras"));
-  if (!r.checklistHoje) ch.push(chipAviso("📋 Check list do estoque de hoje não feito", "cinza", "checklist"));
+  // funcionário: caixa, estoque e check list já aparecem no cartão "Meu turno"
+  if (!r.eu && r.risco) ch.push(chipAviso("📦 " + r.risco + " item(ns) do estoque em risco/falta", "vermelho", "compras"));
+  if (!r.eu && !r.checklistHoje) ch.push(chipAviso("📋 Check list do estoque de hoje não feito", "cinza", "checklist"));
   if (r.loja) {
     const l = r.loja;
     if (l.caixasAbertos.length) ch.push(chipAviso("💰 " + l.caixasAbertos.length + " caixa(s) aberto(s)", "amarelo", "caixaadmin"));
