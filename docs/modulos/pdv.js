@@ -51,13 +51,51 @@ function aplicarModoPdv() {
   $("pdvLayoutBtn").textContent = lista ? "▦ Ver em cartões" : "☰ Ver em lista";
 }
 async function atualizarProxNumero() {
+  if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: T-" + (n + 1); return; }
   try {
     const r = await apiSilenciosa("vendasDia", { pin: LOGIN.token });
     const n = r.vendas.reduce((m, v) => Math.max(m, v.pedido), 0) + 1;
     $("pdvProxNum").textContent = "Próximo pedido: nº " + n;
   } catch (e) { $("pdvProxNum").textContent = ""; }
 }
+// ---------------------------------------------------------------- Modo teste / em operação
+const pdvOperacao = () => { try { return localStorage.getItem("pdv_operacao") === "1"; } catch (e) { return false; } };
+function guardarModoPdv(op) { try { localStorage.setItem("pdv_operacao", op ? "1" : "0"); } catch (e) {} }
+function proxNumTeste() { let n = 0; try { n = (Number(localStorage.getItem("pdv_teste_num")) || 0) + 1; localStorage.setItem("pdv_teste_num", String(n)); } catch (e) { n = 1; } return n; }
+// ---------------------------------------------------------------- Regra: só vende com caixa aberto
+const chaveCaixaPdv = () => "pdv_caixa_" + (LOGIN && LOGIN.token ? String(LOGIN.token).split(".").slice(0, 3).join(".") : "");
+function caixaPdvGuardado() { try { return JSON.parse(localStorage.getItem(chaveCaixaPdv()) || "null"); } catch (e) { return null; } }
+function guardarCaixaPdv(c) { try { localStorage.setItem(chaveCaixaPdv(), JSON.stringify(c)); } catch (e) {} }
+function caixaPdvMudou() { try { Object.keys(localStorage).filter(k => k.startsWith("pdv_caixa_")).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+function mostrarBloqueioPdv(info) {
+  if (info && info.operacao !== undefined) guardarModoPdv(info.operacao);
+  const teste = !pdvOperacao();
+  $("pdvTesteFaixa").classList.toggle("oculto", !teste);
+  const el = $("pdvBloqueio"), aberto = teste || (info && info.caixa);
+  el.classList.toggle("oculto", !!aberto);
+  $("pdvVistaProdutos").classList.toggle("oculto", !aberto); if (!aberto) $("pdvVistaPagar").classList.add("oculto");
+  $("pdvCaixaInfo").textContent = !teste && info && info.caixa ? "💰 Caixa aberto desde " + info.caixa.abertura : "";
+  if (aberto) return;
+  el.innerHTML = info && info.administrador
+    ? '<div class="pdv-bloq-icone">🔒</div><h3>Vendas só com caixa aberto</h3><p>Cada venda fica no caixa de quem vendeu. Entre no app com o seu <strong>código de funcionário</strong> e abra o seu caixa para vender.</p>'
+    : '<div class="pdv-bloq-icone">🔒</div><h3>Abra o seu caixa para vender</h3><p>A Nova venda fica liberada quando o seu caixa estiver aberto. Todas as vendas entram sozinhas no seu fechamento (dinheiro, Pix, débito e crédito).</p>' +
+      '<button class="btn principal largo" id="pdvAbrirCaixa">💰 Abrir caixa agora</button>';
+  const b = $("pdvAbrirCaixa"); if (b) b.onclick = () => { location.hash = "caixaabrir"; };
+}
+async function conferirCaixaPdv() {
+  const guardado = caixaPdvGuardado();
+  if (guardado) mostrarBloqueioPdv(guardado);
+  else { $("pdvBloqueio").classList.remove("oculto"); $("pdvBloqueio").innerHTML = '<p class="vazio">Conferindo o seu caixa…</p>'; $("pdvVistaProdutos").classList.add("oculto"); }
+  try {
+    const r = await apiSilenciosa("meuCaixa", { pin: LOGIN.token });
+    guardarCaixaPdv(r); mostrarBloqueioPdv(r);
+  } catch (e) {
+    if (!(e instanceof TypeError)) { $("pdvBloqueio").innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
+    if (!guardado) { $("pdvBloqueio").innerHTML = '<div class="pdv-bloq-icone">📶</div><h3>Sem internet</h3><p>Não deu para conferir se o seu caixa está aberto. Conecte-se uma vez para liberar as vendas.</p>'; }
+  }
+}
 async function abrirPdv() {
+  conferirCaixaPdv();
   aplicarModoPdv(); atualizarProxNumero();
   mostrarVistaPdv("produtos");
   desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila();
@@ -229,19 +267,26 @@ async function finalizarVendaPdv() {
     pagamentos: formas.map(f => ({ forma: f, valor: f === "Dinheiro" ? Math.max(0, Math.round((total - outras) * 100) / 100) : lerMoeda(pdvPag[f]) || 0 })) };
   const b = $("pdvFinalizar"); b.disabled = true;
   let r = null, offline = false;
-  try { r = (await apiSilenciosa("registrarVenda", { venda: venda, pin: LOGIN.token })).venda; }
+  const teste = !pdvOperacao();
+  if (teste) { r = null; b.disabled = false; }
+  else try { r = (await apiSilenciosa("registrarVenda", { venda: venda, pin: LOGIN.token })).venda; }
   catch (e) {
     if (e instanceof TypeError) { offline = true; venda.offline = true; const f = pdvFila(); f.push(venda); gravarFila(f); }
-    else { aviso(e.message); b.disabled = false; return; }
+    else {
+      if (/MODO TESTE/.test(e.message)) { guardarModoPdv(false); conferirCaixaPdv(); }
+      if (/Abra o seu caixa|código de funcionário/.test(e.message)) { guardarCaixaPdv({ caixa: null }); mostrarBloqueioPdv({ caixa: null, administrador: /código de funcionário/.test(e.message) }); }
+      aviso(e.message); b.disabled = false; return;
+    }
   } finally { b.disabled = false; }
   const troco = Math.max(0, recebido - Math.max(0, total - outras));
-  const dados = r || { pedido: null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
+  const dados = r || { teste: teste, pedido: teste ? "T-" + proxNumTeste() : null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
     subtotal: subtotalPdv(), desconto: venda.desconto, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, obs: venda.obs, dinheiro: Math.max(0, total - outras),
     pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
   pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = ""; $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
-  modal(offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
+  modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
     '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
+    (teste ? '<p class="dica" style="color:var(--vermelho)">Modo teste: esta venda <strong>não foi gravada</strong> na planilha nem no caixa.</p>' : "") +
     "<div>Total <strong>" + moeda(dados.total) + "</strong></div>" +
     (dados.troco > 0 ? '<div class="pdv-ok-troco">Troco: <strong>' + moeda(dados.troco) + "</strong></div>" : "") +
     (offline ? '<p class="dica">A venda foi guardada neste aparelho e será enviada sozinha quando a internet voltar.</p>' : "") + "</div>",
@@ -253,6 +298,7 @@ async function finalizarVendaPdv() {
 function textoComprovantePdv(v) {
   const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + v.pedido + "*" : "") + " — " + v.data + " " + v.hora,
     "_Comprovante de pedido (não é documento fiscal)_", ""];
+  if (v.teste) l.splice(3, 0, "*🧪 VENDA DE TESTE — NÃO VALE*");
   (v.itens || []).forEach(i => l.push(i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "") + " — " + moeda(i.preco * i.qtd)));
   if (v.obs) l.push("", "📝 Obs.: " + v.obs);
   l.push("");
@@ -319,7 +365,22 @@ function cancelarVendaPdv(v) {
 
 // ---------------------------------------------------------------- Produtos (administrador)
 let prodTodos = [];
+function desenharModoPdvAdmin() {
+  const op = pdvOperacao();
+  $("prodModo").innerHTML = '<div class="linha-cx"><span><strong>Nova venda:</strong> ' + (op ? '<span class="dif-pos">✅ EM OPERAÇÃO</span><br><small class="t2">Grava na planilha, só vende com caixa aberto e entra no fechamento.</small>'
+    : '<span class="dif-neg">🧪 MODO TESTE</span><br><small class="t2">Nada é gravado na planilha nem no caixa. Use para ajustar produtos, preços e impressão.</small>') + "</span></div>" +
+    '<button class="btn largo ' + (op ? "" : "principal") + '" id="prodModoBtn" style="margin-top:8px">' + (op ? "🧪 Voltar para modo teste" : "✅ Colocar em operação") + "</button>";
+  $("prodModoBtn").onclick = () => modal(op ? "Voltar para modo teste?" : "Colocar a Nova venda em operação?",
+    op ? "<p>As vendas deixam de ser gravadas e não entram mais no fechamento do caixa.</p>"
+      : "<p>A partir de agora:</p><ul><li>as vendas são <strong>gravadas na planilha</strong>;</li><li>só vende quem estiver com o <strong>caixa aberto</strong>;</li><li>o fechamento puxa sozinho dinheiro, Pix, débito e crédito — alterar exige <strong>justificativa</strong>.</li></ul>",
+    [{ texto: "Cancelar" }, { texto: op ? "Voltar para teste" : "Colocar em operação", classe: "principal", acao: async () => {
+      try { const r = await api("modoPdv", { operacao: !op }); guardarModoPdv(r.pdvOperacao); caixaPdvMudou(); desenharModoPdvAdmin(); aviso(r.pdvOperacao ? "Nova venda em operação ✔" : "Nova venda em modo teste"); }
+      catch (e) { aviso(e.message); }
+    } }]);
+}
 async function abrirProdutos() {
+  desenharModoPdvAdmin();
+  apiSilenciosa("info").then(r => { if (r.pdvOperacao !== undefined) { guardarModoPdv(r.pdvOperacao); desenharModoPdvAdmin(); } }).catch(() => {});
   const ul = $("prodLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
   try { prodTodos = (await api("produtosTodos")).produtos; } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
   redesenharProdutos();
@@ -384,8 +445,10 @@ registrarModulo({
   <section id="tela-vendas" class="oculto"><div id="gradeVendas" class="grade"></div><div class="pdv-fila alerta-caixa oculto" style="margin-top:12px"></div></section>
   <section id="tela-pdv" class="oculto">
     <div class="pdv-fila alerta-caixa oculto"></div>
+    <div id="pdvTesteFaixa" class="pdv-teste-faixa oculto">🧪 <strong>MODO TESTE</strong> — as vendas não são gravadas na planilha nem no caixa</div>
+    <div id="pdvBloqueio" class="pdv-bloqueio oculto"></div>
     <div id="pdvVistaProdutos">
-      <div class="pdv-topo"><span id="pdvProxNum" class="t2"></span><button class="btn" id="pdvLayoutBtn"></button></div>
+      <div class="pdv-topo"><span><span id="pdvProxNum" class="t2"></span><br><small id="pdvCaixaInfo" class="t2"></small></span><button class="btn" id="pdvLayoutBtn"></button></div>
       <input id="pdvBusca" placeholder="🔎 Procurar produto ou digitar o código" autocomplete="off">
       <div class="pdv-corpo">
         <div id="pdvCats" class="pdv-cats"></div>
@@ -430,6 +493,7 @@ registrarModulo({
     <ul id="vdLista" class="lista"></ul>
   </section>
   <section id="tela-produtos" class="oculto">
+    <div class="painel" id="prodModo"></div>
     <button class="btn principal largo" id="prodNovo">+ Adicionar produto</button>
     <p class="dica">Produtos ativos aparecem no PDV, separados pela categoria. Só o administrador vê esta tela.</p>
     <input id="prodBusca" placeholder="🔎 Procurar produto" autocomplete="off" style="margin-bottom:8px">
@@ -537,7 +601,7 @@ function htmlReciboPdv(v, largura) {
     '<div class="peq">' + esc(d.razao || $("nomeEmpresa").textContent) + "<br>" +
     (d.cnpj ? "CNPJ: " + esc(d.cnpj) + "<br>" : "") + (d.endereco ? esc(d.endereco) + "<br>" : "") + (d.telefone ? "Tel.: " + esc(d.telefone) : "") + "</div>" +
     '<div class="c tit">PEDIDO Nº ' + (v.pedido || "—") + "</div>" +
-    '<div class="c peq">Comprovante de pedido — NÃO É DOCUMENTO FISCAL</div><div class="sep"></div>' +
+    '<div class="c peq">Comprovante de pedido — NÃO É DOCUMENTO FISCAL</div>' + (v.teste ? '<div class="c b">*** VENDA DE TESTE — NÃO VALE ***</div>' : "") + '<div class="sep"></div>' +
     "<table><tr><th>Cód</th><th>Descrição</th><th></th></tr><tr><th>Qtd.Un.</th><th class=\"r\">V.Unit.</th><th class=\"r\">V.Final</th></tr>" +
     itens.map(i => '<tr class="item"><td>' + (i.produtoId || "") + "</td><td colspan=\"2\">" + esc(i.nome) + "</td></tr>" +
       (i.obs ? '<tr><td></td><td colspan="2" class="obs">obs.: ' + esc(i.obs) + "</td></tr>" : "") +
@@ -565,7 +629,7 @@ async function pdfReciboPdv(v) {
   const kv = (a, b, forte) => L(a, { dir: String(b), forte: forte });
   const d = dadosRecibo();
   L(d.razao || $("nomeEmpresa").textContent, { peq: true }); if (d.cnpj) L("CNPJ: " + d.cnpj, { peq: true }); if (d.endereco) L(d.endereco, { peq: true }); if (d.telefone) L("Tel.: " + d.telefone, { peq: true });
-  L("PEDIDO Nº " + (v.pedido || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); L("-", { sep: true });
+  L("PEDIDO Nº " + (v.pedido || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); if (v.teste) L("*** VENDA DE TESTE — NÃO VALE ***", { centro: true }); L("-", { sep: true });
   (v.itens || []).forEach(i => { L((i.produtoId ? i.produtoId + "  " : "") + i.nome); if (i.obs) L("obs.: " + i.obs, { peq: true }); kv("   " + i.qtd + " UN x " + num2(i.preco), num2(i.preco * i.qtd)); });
   if (v.obs) { L("-", { sep: true }); L("OBS.: " + v.obs, { forte: true }); }
   L("-", { sep: true });

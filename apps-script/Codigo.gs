@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 35; // 35 = excluir produto do PDV (administrador)
+const VERSAO_CODIGO = 36; // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -55,7 +55,8 @@ const CABECALHOS = {
   Caixa: ['ID', 'Funcionário ID', 'Funcionário', 'Abertura', 'Valor abertura', 'Obs. abertura', 'Fechamento',
     'Valor fechamento', 'Justificativa / Obs.', 'Status', 'Abertura (ms)', 'Fechamento (ms)',
     'Conferido', 'Valor conferido', 'Conferido em', 'Obs. conferência', 'Correções',
-    'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão'],
+    'Vendas maquininha', 'Vendas dinheiro', 'Total gastos', 'Gastos em dinheiro', 'Gastos no cartão',
+    'Recebido Pix', 'Recebido débito', 'Recebido crédito', 'Vendas PDV (total)', 'PDV dinheiro', 'PDV Pix', 'PDV débito', 'PDV crédito', 'Justificativa ajuste recebimentos'],
   CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
   CaixaExcluidos: ['Excluído em', 'Caixa ID', 'Funcionário', 'Abertura', 'Fechamento', 'Motivo', 'Dados completos (para recuperar)'],
   Atividades: ['Data e hora', 'Quem', 'Área', 'Ação', 'Detalhes', 'Momento (ms)'],
@@ -121,6 +122,7 @@ const ACOES = {
   alterarAdmin: { admin: true, fn: alterarAdmin },
   salvarNomeEmpresa: { admin: true, fn: salvarNomeEmpresa },
   salvarOpcoes: { admin: true, fn: salvarOpcoes },
+  modoPdv: { admin: true, fn: req => { gravarConfig('pdv_operacao', req.operacao ? 'Sim' : ''); return { pdvOperacao: pdvEmOperacao_() }; } },
   salvarDadosRecibo: { admin: true, fn: req => { const d = req.recibo || {};
     [['recibo_razao', 'razao', 80], ['recibo_cnpj', 'cnpj', 30], ['recibo_endereco', 'endereco', 150], ['recibo_telefone', 'telefone', 30], ['recibo_rodape', 'rodape', 120]]
       .forEach(([k, c, n]) => gravarConfig(k, texto_(d[c], n)));
@@ -176,6 +178,7 @@ const ACOES = {
     return { id: Number(req.id), produto: nome, preco: preco };
   }) },
   registrarVenda: { fn: registrarVenda },
+  meuCaixa: { fn: meuCaixa_ },
   vendasDia: { fn: vendasDia },
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
   cancelarVenda: { admin: true, fn: cancelarVenda },
@@ -214,6 +217,7 @@ function info() {
     exigirFoto: lerConfig('exigir_foto', 'Sim') === 'Sim',
     exigirGps: lerConfig('exigir_gps', 'Sim') === 'Sim',
     tolerancia: Number(lerConfig('tolerancia_min', '10')) || 0,
+    pdvOperacao: pdvEmOperacao_(),
     recibo: { razao: lerConfig('recibo_razao', ''), cnpj: lerConfig('recibo_cnpj', ''), endereco: lerConfig('recibo_endereco', ''), telefone: lerConfig('recibo_telefone', ''), rodape: lerConfig('recibo_rodape', 'Obrigado pela preferência!') },
   };
 }
@@ -288,6 +292,8 @@ function comTrava(fn) {
 
 // ------------------------------------------------------------------ Configurações e segurança
 
+/** Nova venda em operação (grava na planilha e exige caixa aberto) ou em teste (nada é gravado). */
+function pdvEmOperacao_() { return lerConfig('pdv_operacao', '') === 'Sim'; }
 function lerConfig(chave, padrao) {
   const dados = linhas(ABA_CFG);
   for (let i = 0; i < dados.length; i++) {
@@ -998,6 +1004,9 @@ function lerCaixa_(l) {
     obsConferencia: String(l[15] || ''), correcoes: String(l[16] || ''),
     vendasMaquininha: numeroOuVazio(l[17]), vendasDinheiro: numeroOuVazio(l[18]), totalGastos: numeroOuVazio(l[19]),
     gastosDinheiro: numeroOuVazio(l[20]), gastosCartao: numeroOuVazio(l[21]),
+    recebidoPix: numeroOuVazio(l[22]), recebidoDebito: numeroOuVazio(l[23]), recebidoCredito: numeroOuVazio(l[24]),
+    vendasPdv: numeroOuVazio(l[25]), pdvDinheiro: numeroOuVazio(l[26]), pdvPix: numeroOuVazio(l[27]), pdvDebito: numeroOuVazio(l[28]), pdvCredito: numeroOuVazio(l[29]),
+    justificativaRecebimentos: String(l[30] || ''),
   };
 }
 
@@ -1026,7 +1035,7 @@ function caixaAbrir(req) {
 
 function caixaAberto(req) {
   const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
-  return { funcionario: x.f.nome, caixa: x.aberto, pdv: x.aberto ? totaisPdvDoCaixa_(x.aberto.id) : null };
+  return { funcionario: x.f.nome, caixa: x.aberto, pdvOperacao: pdvEmOperacao_(), pdv: x.aberto && pdvEmOperacao_() ? totaisPdvDoCaixa_(x.aberto.id) : null };
 }
 
 const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
@@ -1074,9 +1083,18 @@ function caixaFechar(req) {
   const gastos = validarGastos_(req.gastos);
   if (req.vendasMaquininha === undefined || req.vendasMaquininha === null || req.vendasMaquininha === '') throw new Error('Informe o valor recebido na maquininha');
   if (req.vendasDinheiro === undefined || req.vendasDinheiro === null || req.vendasDinheiro === '') throw new Error('Informe o valor recebido em dinheiro');
-  const maquininha = valorDinheiro_(req.vendasMaquininha), dinheiro = valorDinheiro_(req.vendasDinheiro);
+  const temSeparado = ['recebidoPix', 'recebidoDebito', 'recebidoCredito'].some(k => req[k] !== undefined && req[k] !== null && req[k] !== '');
+  const pix = temSeparado ? valorDinheiro_(req.recebidoPix || 0) : 0, deb = temSeparado ? valorDinheiro_(req.recebidoDebito || 0) : 0, cred = temSeparado ? valorDinheiro_(req.recebidoCredito || 0) : 0;
+  const maquininha = temSeparado ? moedaNum_(pix + deb + cred) : valorDinheiro_(req.vendasMaquininha), dinheiro = valorDinheiro_(req.vendasDinheiro);
   const x0 = caixaDoFuncionario_(req.funcionarioId, req.pin);
   if (!x0.aberto) throw new Error('Não há caixa aberto para este funcionário');
+  // Recebimentos vêm das vendas do PDV; se forem alterados, a justificativa é obrigatória
+  const pdv = totaisPdvDoCaixa_(x0.aberto.id) || { total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0 };
+  const justRec = texto_(req.justificativaRecebimentos, 500);
+  const dif_ = (a, b) => Math.abs(moedaNum_(a) - moedaNum_(b)) > 0.009;
+  const alterado = temSeparado ? (dif_(pix, pdv.pix) || dif_(deb, pdv.debito) || dif_(cred, pdv.credito) || dif_(dinheiro, pdv.dinheiro))
+    : (dif_(maquininha, pdv.pix + pdv.debito + pdv.credito) || dif_(dinheiro, pdv.dinheiro));
+  if (alterado && pdvEmOperacao_() && justRec.length < 5) throw new Error('Os recebimentos estão diferentes das vendas do PDV. Escreva a justificativa da alteração.');
   const obs = texto_(req.obs, 500);
   if (valor < x0.aberto.valorAbertura && obs.length < 5) {
     throw new Error('O valor de fechamento é menor que o de abertura. Escreva a justificativa.');
@@ -1098,7 +1116,9 @@ function caixaFechar(req) {
     const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
     if (!x.aberto) throw new Error('Não há caixa aberto para este funcionário');
     atualizarLinha('Caixa', x.aberto.id, { 7: formatar(agora, 'dd/MM/yyyy HH:mm'), 8: valor, 9: obs, 10: 'Fechado', 12: agora,
-      18: maquininha, 19: dinheiro, 20: total, 21: emDinheiro, 22: noCartao });
+      18: maquininha, 19: dinheiro, 20: total, 21: emDinheiro, 22: noCartao,
+      23: temSeparado ? pix : '', 24: temSeparado ? deb : '', 25: temSeparado ? cred : '',
+      26: pdv.total, 27: pdv.dinheiro, 28: pdv.pix, 29: pdv.debito, 30: pdv.credito, 31: alterado ? justRec : '' });
     const quando = formatar(agora, 'dd/MM/yyyy HH:mm');
     const linhasGastos = gastos.map(g => [x.aberto.id, quando, x.f.nome, g.categoria, g.gasto ? 'Gasto' : 'Não gasto',
       g.gasto ? g.valor : '', g.descricao, g.url || '', g.forma || '']);
@@ -1106,7 +1126,8 @@ function caixaFechar(req) {
     sh.getRange(sh.getLastRow() + 1, 1, linhasGastos.length, linhasGastos[0].length).setValues(linhasGastos);
     return { id: x.aberto.id, funcionario: x.f.nome, valorAbertura: x.aberto.valorAbertura, valorFechamento: valor,
       diferenca: Math.round((valor - x.aberto.valorAbertura) * 100) / 100, momento: agora,
-      totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro };
+      totalGastos: total, gastosDinheiro: emDinheiro, gastosCartao: noCartao, vendasMaquininha: maquininha, vendasDinheiro: dinheiro,
+      recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, vendasPdv: pdv.total, ajustado: alterado, justificativaRecebimentos: alterado ? justRec : '' };
   });
 }
 
@@ -1497,6 +1518,7 @@ const ACOES_LOG_ = {
   excluirRegistro: (q, r, c) => ['Ponto', 'Excluiu batida de ponto', (c.reg ? c.reg.nome + ' — ' + descreverBatida(c.reg) + ' — ' : '') + 'motivo: ' + q.motivo],
   alterarAdmin: () => ['Configurações', 'Alterou a senha do administrador', ''],
   salvarNomeEmpresa: q => ['Configurações', 'Alterou o nome da empresa', q.nome],
+  modoPdv: q => ['Vendas (PDV)', q.operacao ? 'Colocou a Nova venda EM OPERAÇÃO' : 'Colocou a Nova venda em MODO TESTE', ''],
   salvarDadosRecibo: () => ['Configurações', 'Alterou os dados do comprovante', ''],
   salvarOpcoes: q => ['Configurações', 'Alterou as opções do ponto', 'foto ' + (q.exigirFoto ? 'obrigatória' : 'opcional') + ', GPS ' + (q.exigirGps ? 'obrigatório' : 'opcional') + (q.tolerancia !== undefined ? ', tolerância ' + q.tolerancia + ' min' : '')],
   salvarEscala: (q, r) => ['Escala', 'Lançou a escala', nomeFunc_(q.funcionarioId) + ' — ' + q.mes.slice(5, 7) + '/' + q.mes.slice(0, 4) + ' — ' + r.dias + ' dia(s)'],
@@ -1513,7 +1535,8 @@ const ACOES_LOG_ = {
     return ['Estoque', 'Fez o check list do estoque', 'nº ' + r.checklistId + ' — ' + n('Risco') + ' em risco, ' + n('Falta') + ' em falta' + ((r.compras || []).length ? ' — ' + r.compras.length + ' item(ns) enviados para a lista de compras' : '')];
   },
   caixaAbrir: (q, r) => ['Caixa', 'Abriu o caixa', 'valor de abertura ' + moedaTxt_(r.valor)],
-  caixaFechar: (q, r) => ['Caixa', 'Fechou o caixa', 'abertura ' + moedaTxt_(r.valorAbertura) + ' → fechamento ' + moedaTxt_(r.valorFechamento) + ' — gastos ' + moedaTxt_(r.totalGastos)],
+  caixaFechar: (q, r) => ['Caixa', 'Fechou o caixa', 'abertura ' + moedaTxt_(r.valorAbertura) + ' → fechamento ' + moedaTxt_(r.valorFechamento) + ' — gastos ' + moedaTxt_(r.totalGastos) +
+    (r.ajustado ? ' — ⚠ recebimentos alterados (PDV ' + moedaTxt_(r.vendasPdv) + ' → ' + moedaTxt_(r.vendasMaquininha + r.vendasDinheiro) + '): ' + r.justificativaRecebimentos : '')],
   caixaCorrigir: (q, r, c) => ['Caixa', 'Corrigiu valores do caixa', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — motivo: ' + q.motivo],
   caixaConferir: (q, r, c) => ['Caixa', 'Conferiu o caixa (check)', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — contado ' + moedaTxt_(q.valorConferido)],
   caixaFecharAdmin: (q, r, c) => ['Caixa', 'Fechou o caixa pelo administrador', (c.caixa ? 'caixa de ' + c.caixa.funcionario + ' (' + c.caixa.abertura + ')' : 'caixa nº ' + q.id) + ' — ' + moedaTxt_(q.valor)],
@@ -1680,6 +1703,7 @@ function lerVenda_(l) {
     status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || '') };
 }
 function registrarVenda(req) {
+  if (!pdvEmOperacao_()) throw new Error('A Nova venda está em MODO TESTE: nada é gravado. O administrador coloca em operação em Administrador → Vendas (PDV).');
   const v = req.venda || {};
   const quem = vendedor_(req);
   const itens = (v.itens || []).slice(0, 100).map(i => ({ produtoId: Number(i.produtoId) || 0, nome: texto_(i.nome, 80), preco: moedaNum_(i.preco),
@@ -1705,11 +1729,14 @@ function registrarVenda(req) {
     let pedido = 0;
     todas.forEach(l => { if (dia_(Number(l[4]) || 0) === hoje) pedido = Math.max(pedido, Number(l[1]) || 0); });
     pedido++;
-    let caixaId = 0;
-    if (quem.id) {
-      const ab = linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === quem.id && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
-      if (ab) caixaId = ab.id;
-    }
+    // Só vende com caixa aberto: a venda fica ligada ao caixa de quem vendeu
+    if (!quem.id) throw new Error('Para vender, entre no app com o seu código de funcionário e abra o seu caixa.');
+    const caixas = linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === quem.id);
+    let cx = caixas.filter(c => c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
+    // venda feita sem internet: vale o caixa que estava aberto na hora da venda
+    if (!cx && v.offline) cx = caixas.find(c => c.aberturaMs <= agora && c.fechamentoMs && c.fechamentoMs >= agora);
+    if (!cx) throw new Error('Abra o seu caixa antes de vender (Caixa → Abertura de Caixa).');
+    const caixaId = cx.id;
     const tipo = v.tipo === 'Delivery' ? 'Delivery' : 'Balcão';
     const texto = itens.map(i => i.qtd + 'x ' + i.nome + (i.obs ? ' (' + i.obs + ')' : '') + ' ' + moedaTxt_(i.preco * i.qtd)).join('; ');
     const id = proximoId('Vendas');
@@ -1718,6 +1745,13 @@ function registrarVenda(req) {
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
     return { venda: venda };
   });
+}
+/** Caixa aberto de quem está logado (para liberar a Nova venda). */
+function meuCaixa_(req) {
+  const q = vendedor_(req);
+  if (!q.id) return { caixa: null, administrador: true, operacao: pdvEmOperacao_() };
+  const c = linhas('Caixa').map(lerCaixa_).filter(x => x.funcionarioId === q.id && x.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
+  return { caixa: c ? { id: c.id, abertura: c.abertura, funcionario: c.funcionario } : null, funcionario: q.nome, operacao: pdvEmOperacao_() };
 }
 function totaisVendas_(lista) {
   const t = { qtd: 0, total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0, desconto: 0, taxa: 0, canceladas: 0 };

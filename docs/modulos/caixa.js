@@ -15,6 +15,7 @@ async function confirmarAbertura() {
   const b = $("cxaConfirmar"); b.disabled = true;
   try {
     const r = await api("caixaAbrir", { funcionarioId: fid, pin: pin, valor: valor, obs: $("cxaObs").value.trim() });
+    if (typeof caixaPdvMudou === "function") caixaPdvMudou();
     $("cxaPin").value = "";
     modal("Caixa aberto ✔", '<p class="valor-grande">' + moeda(r.valor) + "</p><p>" + esc(r.funcionario) + "<br>" + fmtData(r.momento) + " às " + fmtHoraCurta(r.momento) + "</p>",
       [{ texto: "OK", classe: "principal" }]);
@@ -61,7 +62,7 @@ function cxDadosRascunho() {
     caixaId: cxfAberto.caixa.id, fid: cxfAberto.fid, funcionario: cxfAberto.funcionario, abertura: cxfAberto.caixa.abertura, salvoEm: Date.now(),
     gastos: JSON.parse(JSON.stringify(cxfGastos)), fotos: Object.assign({}, cxfFotos),
     outroDesc: $("cxfOutroDesc").value, outroValor: $("cxfOutroValor").value, outroForma: cxfOutroForma,
-    maquininha: $("cxfMaquininha").value, dinheiro: $("cxfDinheiro").value, valor: $("cxfValor").value, obs: $("cxfObs").value,
+    pix: $("cxfPix").value, debito: $("cxfDebito").value, credito: $("cxfCredito").value, justRec: $("cxfJustRec").value, recEditado: cxfRecEditado, dinheiro: $("cxfDinheiro").value, valor: $("cxfValor").value, obs: $("cxfObs").value,
     etapa: cxfEtapa,
   };
 }
@@ -112,7 +113,8 @@ function cxAplicarRascunho(r) {
     Object.keys(cxfFotos).forEach(cat => mostrarFotoGasto(cat));
     $("cxfOutroDesc").value = r.outroDesc || ""; $("cxfOutroValor").value = r.outroValor || "";
     cxfOutroForma = r.outroForma || ""; marcarForma($("cxfOutroForma"), cxfOutroForma);
-    $("cxfMaquininha").value = r.maquininha || ""; $("cxfDinheiro").value = r.dinheiro || "";
+    $("cxfPix").value = r.pix || ""; $("cxfDebito").value = r.debito || ""; $("cxfCredito").value = r.credito || ""; $("cxfDinheiro").value = r.dinheiro || "";
+    $("cxfJustRec").value = r.justRec || ""; cxfRecEditado = !!r.recEditado;
     $("cxfValor").value = r.valor || ""; $("cxfObs").value = r.obs || "";
   } finally { cxfRestaurando = false; }
   cxfRecuperado = true;
@@ -124,7 +126,7 @@ async function limparFechamento() {
   if (!(await confirmar("Limpar o fechamento?", "Todos os valores, textos e fotos preenchidos serão apagados deste aparelho.", "🧹 Limpar", true))) return;
   clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
   cxfRestaurando = true;
-  try { montarGastos(); $("cxfValor").value = ""; $("cxfObs").value = ""; verificarDiferenca(); atualizarResumoCaixa(); irEtapa(1, false); }
+  try { montarGastos(); mostrarPdvNoFechamento(); atualizarRecebimentos(); $("cxfValor").value = ""; $("cxfObs").value = ""; verificarDiferenca(); atualizarResumoCaixa(); irEtapa(1, false); }
   finally { cxfRestaurando = false; }
   await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
   cxfRecuperado = false; $("cxfSalvo").textContent = "Formulário limpo.";
@@ -181,7 +183,8 @@ function montarGastos() {
     ligarFormaPagamento(d, f => { cxfGastos[cat].forma = f; });
     div.appendChild(d);
   });
-  ["cxfOutroDesc", "cxfOutroValor", "cxfMaquininha", "cxfDinheiro"].forEach(id => { $(id).value = ""; });
+  ["cxfOutroDesc", "cxfOutroValor", "cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfJustRec"].forEach(id => { $(id).value = ""; });
+  cxfRecEditado = false;
   cxfOutroForma = "";
   $("cxfOutroForma").querySelectorAll(".forma-btn").forEach(b => b.classList.remove("ativo"));
   ligarFormaPagamento($("cxfOutroForma"), f => { cxfOutroForma = f; });
@@ -247,7 +250,7 @@ function totalGastosDigitados(forma) {
 function atualizarResumoCaixa() {
   if (!cxfAberto) return;
   const gastos = totalGastosDigitados();
-  const maq = lerMoeda($("cxfMaquininha").value), din = lerMoeda($("cxfDinheiro").value);
+  const maq = maquininhaDigitada(), din = lerMoeda($("cxfDinheiro").value);
   const vendas = (isNaN(maq) ? 0 : maq) + (isNaN(din) ? 0 : din);
   const gDin = totalGastosDigitados("Dinheiro"), gCar = totalGastosDigitados("Cartão");
   const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gDin;
@@ -280,8 +283,7 @@ async function buscarCaixaAberto(automatico) {
       return;
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
-    cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null };
-    mostrarPdvNoFechamento();
+    cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null, operacao: !!r.pdvOperacao };
     $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong><br>Aberto em " + esc(r.caixa.abertura) +
       '<br>Valor de abertura: <span class="valor-grande" style="font-size:22px">' + moeda(r.caixa.valorAbertura) + "</span>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
@@ -292,6 +294,8 @@ async function buscarCaixaAberto(automatico) {
     let rasc = null;
     try { rasc = await cxLerRascunho(r.caixa.id); } catch (e) { /* nada */ }
     if (rasc) cxAplicarRascunho(rasc);
+    mostrarPdvNoFechamento();
+    atualizarRecebimentos();
     verificarDiferenca();
     atualizarResumoCaixa();
   } catch (e) { aviso(e.message); }
@@ -305,19 +309,55 @@ function verificarDiferenca() {
   $("cxfObsRotulo").textContent = menor ? "Justificativa (obrigatória) — por que o valor é menor que a abertura?" : "Observação (opcional)";
   $("cxfObs").style.borderColor = menor ? "var(--vermelho)" : "";
 }
-/** Vendas lançadas no PDV durante este caixa: mostra os totais e preenche os recebimentos com um toque. */
+/** Recebimentos: em operação vêm das vendas do PDV deste caixa (travados); alterar exige justificativa. */
+let cxfRecEditado = false;
+const CAMPOS_REC = [["cxfDinheiro", "dinheiro"], ["cxfPix", "pix"], ["cxfDebito", "debito"], ["cxfCredito", "credito"]];
+const fmtCampo = v => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
+function pdvDoCaixa() { const t = cxfAberto && cxfAberto.pdv; return t || { qtd: 0, total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0 }; }
+function maquininhaDigitada() { return ["cxfPix", "cxfDebito", "cxfCredito"].reduce((s, id) => { const v = lerMoeda($(id).value); return s + (isNaN(v) ? 0 : v); }, 0); }
+function recebimentosAlterados() {
+  if (!cxfAberto || !cxfAberto.operacao) return false;
+  const t = pdvDoCaixa();
+  return CAMPOS_REC.some(([id, k]) => { const v = lerMoeda($(id).value); return Math.abs((isNaN(v) ? 0 : v) - t[k]) > 0.009; });
+}
 function mostrarPdvNoFechamento() {
-  const el = $("cxfPdv"), t = cxfAberto && cxfAberto.pdv;
-  el.classList.toggle("oculto", !t);
-  if (!t) { el.innerHTML = ""; return; }
-  const maq = Math.round((t.pix + t.debito + t.credito) * 100) / 100;
-  el.innerHTML = "🧾 <strong>Vendas no PDV neste caixa:</strong> " + t.qtd + " pedido(s) — " + moeda(t.total) +
-    "<br>💵 Dinheiro " + moeda(t.dinheiro) + " • ⚡ Pix " + moeda(t.pix) + " • 💳 Cartão " + moeda(t.debito + t.credito) +
-    '<br><button class="btn" id="cxfUsarPdv" style="margin-top:8px">Usar esses valores (maquininha ' + moeda(maq) + " • dinheiro " + moeda(t.dinheiro) + ")</button>";
-  $("cxfUsarPdv").onclick = () => {
-    $("cxfMaquininha").value = maq.toFixed(2).replace(".", ","); $("cxfDinheiro").value = t.dinheiro.toFixed(2).replace(".", ",");
-    atualizarResumoCaixa(); aviso("Recebimentos preenchidos com as vendas do PDV — confira com a maquininha");
-  };
+  const el = $("cxfPdv"), op = cxfAberto && cxfAberto.operacao, t = pdvDoCaixa();
+  el.classList.remove("oculto");
+  if (!op) {
+    el.innerHTML = "🧪 A Nova venda está em <strong>modo teste</strong>: digite os valores conferidos na maquininha e no dinheiro.";
+    CAMPOS_REC.forEach(([id]) => { $(id).readOnly = false; $(id + "Pdv").textContent = ""; });
+    $("cxfEditarRec").classList.add("oculto"); $("cxfEditarVoltar").classList.add("oculto"); $("cxfJustRecBox").classList.add("oculto");
+    return;
+  }
+  el.innerHTML = "🧾 <strong>Vendas do PDV neste caixa:</strong> " + t.qtd + " pedido(s) — " + moeda(t.total) +
+    '<br><small>Os valores abaixo vieram das vendas. Confira com a maquininha e a gaveta.</small>' +
+    (typeof pdvFila === "function" && pdvFila().length ? '<br><strong style="color:var(--vermelho)">⚠ Há ' + pdvFila().length + " venda(s) guardada(s) neste aparelho sem internet — conecte para enviar antes de fechar.</strong>" : "");
+  if (!cxfRecEditado) CAMPOS_REC.forEach(([id, k]) => { $(id).value = fmtCampo(t[k]); });
+  CAMPOS_REC.forEach(([id, k]) => { $(id).readOnly = !cxfRecEditado; $(id + "Pdv").textContent = "PDV: " + moeda(t[k]); });
+  $("cxfEditarRec").classList.toggle("oculto", cxfRecEditado);
+  $("cxfEditarVoltar").classList.toggle("oculto", !cxfRecEditado);
+}
+function atualizarRecebimentos() {
+  if (!cxfAberto) return;
+  const op = cxfAberto.operacao, t = pdvDoCaixa(), alt = recebimentosAlterados();
+  CAMPOS_REC.forEach(([id, k]) => {
+    const v = lerMoeda($(id).value), mudou = op && Math.abs((isNaN(v) ? 0 : v) - t[k]) > 0.009;
+    $(id + "Pdv").classList.toggle("mudou", mudou);
+    if (op) $(id + "Pdv").textContent = "PDV: " + moeda(t[k]) + (mudou ? " • alterado" : "");
+  });
+  $("cxfJustRecBox").classList.toggle("oculto", !alt);
+  $("cxfMaqTotal").textContent = moeda(maquininhaDigitada());
+}
+function editarRecebimentos() {
+  modal("Editar recebimentos?", "<p>Os valores vieram das vendas registradas no PDV. Se você alterar, será obrigatório escrever o <strong>motivo</strong>, e o administrador verá o valor do PDV e o valor alterado.</p>",
+    [{ texto: "Cancelar" }, { texto: "✏️ Editar", classe: "principal", acao: () => {
+      cxfRecEditado = true; CAMPOS_REC.forEach(([id]) => { $(id).readOnly = false; }); $("cxfEditarRec").classList.add("oculto");
+      $("cxfEditarVoltar").classList.remove("oculto"); setTimeout(() => $("cxfDinheiro").focus(), 50); cxSalvarRascunho();
+    } }]);
+}
+function voltarValoresPdv() {
+  cxfRecEditado = false; $("cxfJustRec").value = ""; $("cxfEditarVoltar").classList.add("oculto");
+  mostrarPdvNoFechamento(); atualizarRecebimentos(); atualizarResumoCaixa();
 }
 
 // ---------------------------------------------------------------- Etapas do fechamento
@@ -356,10 +396,15 @@ function coletarGastosTela() {
   return gastos;
 }
 function recebimentosOk() {
-  const maq = lerMoeda($("cxfMaquininha").value), din = lerMoeda($("cxfDinheiro").value);
-  if (isNaN(maq) || maq < 0) { irEtapa(2, false); aviso("Informe o valor recebido na maquininha (pode ser 0)"); $("cxfMaquininha").focus(); return null; }
-  if (isNaN(din) || din < 0) { irEtapa(2, false); aviso("Informe o valor recebido em dinheiro (pode ser 0)"); $("cxfDinheiro").focus(); return null; }
-  return { maq: maq, din: din };
+  const nomes = { cxfDinheiro: "dinheiro", cxfPix: "Pix", cxfDebito: "débito", cxfCredito: "crédito" }, val = {};
+  for (const [id] of CAMPOS_REC) {
+    const txt = $(id).value.trim(), v = txt === "" ? 0 : lerMoeda(txt);
+    if (isNaN(v) || v < 0) { irEtapa(2, false); aviso("Valor inválido em " + nomes[id]); $(id).focus(); return null; }
+    val[id] = v;
+  }
+  const just = $("cxfJustRec").value.trim();
+  if (recebimentosAlterados() && just.length < 5) { irEtapa(2, false); aviso("Você alterou os valores do PDV: escreva a justificativa"); $("cxfJustRec").focus(); return null; }
+  return { din: val.cxfDinheiro, pix: val.cxfPix, deb: val.cxfDebito, cred: val.cxfCredito, maq: Math.round((val.cxfPix + val.cxfDebito + val.cxfCredito) * 100) / 100, just: recebimentosAlterados() ? just : "" };
 }
 function proximaEtapa(n) {
   if (n >= 2 && !coletarGastosTela()) return;
@@ -381,7 +426,8 @@ async function confirmarFechamento() {
   try {
     b.textContent = "Enviando…";
     const r = await api("caixaFechar", { funcionarioId: cxfAberto.fid, pin: cxfAberto.pin, valor: v, obs: obs,
-      gastos: gastos, vendasMaquininha: maq, vendasDinheiro: din });
+      gastos: gastos, vendasMaquininha: maq, vendasDinheiro: din, recebidoPix: rec.pix, recebidoDebito: rec.deb, recebidoCredito: rec.cred, justificativaRecebimentos: rec.just });
+    if (typeof caixaPdvMudou === "function") caixaPdvMudou();
     clearTimeout(cxfTimerRascunho); cxfTimerRascunho = null;
     await cxApagarRascunho(cxfAberto.caixa.id).catch(() => {});
     const cls = r.diferenca < 0 ? "dif-neg" : "dif-pos";
@@ -389,8 +435,10 @@ async function confirmarFechamento() {
       "<p>Abertura: <strong>" + moeda(r.valorAbertura) + "</strong><br>Fechamento: <strong>" + moeda(r.valorFechamento) + "</strong><br>" +
       'Diferença: <span class="' + cls + '">' + (r.diferenca >= 0 ? "+" : "") + moeda(r.diferenca) + "</span></p>" +
       (r.totalGastos !== undefined ? "<p>Gastos: <strong>" + moeda(r.totalGastos) + "</strong>" +
-        (r.gastosDinheiro !== undefined ? " (dinheiro " + moeda(r.gastosDinheiro) + " • cartão " + moeda(r.gastosCartao) + ")" : "") + "<br>Vendas na maquininha: <strong>" + moeda(r.vendasMaquininha) +
-        "</strong><br>Vendas em dinheiro: <strong>" + moeda(r.vendasDinheiro) + "</strong></p>" : ""),
+        (r.gastosDinheiro !== undefined ? " (dinheiro " + moeda(r.gastosDinheiro) + " • cartão " + moeda(r.gastosCartao) + ")" : "") +
+        "<br>Vendas em dinheiro: <strong>" + moeda(r.vendasDinheiro) + "</strong><br>Pix: <strong>" + moeda(r.recebidoPix || 0) + "</strong> • Débito: <strong>" + moeda(r.recebidoDebito || 0) +
+        "</strong> • Crédito: <strong>" + moeda(r.recebidoCredito || 0) + "</strong></p>" +
+        (r.ajustado ? '<p class="dif-neg">⚠ Recebimentos alterados em relação ao PDV (' + moeda(r.vendasPdv) + ").<br>Motivo: " + esc(r.justificativaRecebimentos) + "</p>" : "") : ""),
       [{ texto: "OK", classe: "principal" }]);
     abrirCaixaFechamento();
   } catch (e) { aviso(e.message); } finally { b.disabled = false; b.textContent = "🔒 Fechar caixa"; }
@@ -464,6 +512,10 @@ function htmlVendasGastos(c) {
   const gastos = (c.gastos || []).filter(g => g.gasto), nao = (c.gastos || []).filter(g => !g.gasto);
   return '<div class="bloco-vg">' +
     (c.vendasMaquininha !== null || c.vendasDinheiro !== null ? '<div class="linha-cx"><span>💳 Maquininha</span><strong>' + moeda(c.vendasMaquininha) + "</strong></div>" +
+      (c.recebidoPix !== null && c.recebidoPix !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>⚡ Pix ' + moeda(c.recebidoPix) + " • débito " + moeda(c.recebidoDebito) + " • crédito " + moeda(c.recebidoCredito) + "</span></div>" : "") +
+      (c.vendasPdv !== null && c.vendasPdv !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>🧾 Vendas no PDV: ' + moeda(c.vendasPdv) + " (dinheiro " + moeda(c.pdvDinheiro) + " • Pix " + moeda(c.pdvPix) +
+        " • débito " + moeda(c.pdvDebito) + " • crédito " + moeda(c.pdvCredito) + ")</span></div>" : "") +
+      (c.justificativaRecebimentos ? '<div class="alerta-caixa" style="margin:4px 0;font-size:13px">⚠ <strong>Recebimentos alterados em relação ao PDV.</strong><br>Motivo: ' + esc(c.justificativaRecebimentos) + "</div>" : "") +
       '<div class="linha-cx"><span>💵 Vendas em dinheiro</span><strong>' + moeda(c.vendasDinheiro) + "</strong></div>" : "") +
     '<div class="linha-cx"><span>💸 Gastos</span><strong class="dif-neg">' + moeda(c.totalGastos || 0) + "</strong></div>" +
     (c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>em dinheiro ' + moeda(c.gastosDinheiro) + " • no cartão " + moeda(c.gastosCartao) + "</span></div>" : "") +
@@ -618,10 +670,17 @@ registrarModulo({
       <div data-etapa="2" class="oculto">
       <h3 class="secao-titulo">💰 Recebimentos de vendas</h3>
       <div id="cxfPdv" class="alerta-caixa oculto" style="background:#E3F2FD;border-color:#64B5F6;color:#0D47A1"></div>
-      <div class="linha">
-        <div><label>Maquininha (cartão, débito e Pix)</label><input id="cxfMaquininha" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"></div>
-        <div><label>Dinheiro</label><input id="cxfDinheiro" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"></div>
+      <div class="rec-grade">
+        <div><label>💵 Dinheiro</label><input id="cxfDinheiro" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"><div class="rec-pdv" id="cxfDinheiroPdv"></div></div>
+        <div><label>⚡ Pix</label><input id="cxfPix" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"><div class="rec-pdv" id="cxfPixPdv"></div></div>
+        <div><label>💳 Débito</label><input id="cxfDebito" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"><div class="rec-pdv" id="cxfDebitoPdv"></div></div>
+        <div><label>💳 Crédito</label><input id="cxfCredito" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"><div class="rec-pdv" id="cxfCreditoPdv"></div></div>
       </div>
+      <div class="linha-cx" style="margin-top:6px"><span>Total na maquininha (Pix + débito + crédito)</span><strong id="cxfMaqTotal">R$ 0,00</strong></div>
+      <button class="btn largo oculto" id="cxfEditarRec" style="margin-top:8px">✏️ Editar valores</button>
+      <button class="btn largo oculto" id="cxfEditarVoltar" style="margin-top:8px">↩ Voltar aos valores do PDV</button>
+      <div class="campo oculto" id="cxfJustRecBox"><label for="cxfJustRec" style="color:var(--vermelho)">Justificativa da alteração (obrigatória) — por que os valores estão diferentes do PDV?</label>
+        <textarea id="cxfJustRec" rows="3" maxlength="500" placeholder="Ex.: cliente pagou no Pix mas foi lançado como débito" style="border-color:var(--vermelho)"></textarea></div>
       <div class="botoes-etapa"><button class="btn" data-etapa-ir="1">← Voltar</button><button class="btn principal" data-etapa-proxima="3">Próximo: Conferir →</button></div>
       </div>
       <div data-etapa="3" class="oculto">
@@ -658,6 +717,8 @@ document.addEventListener("click", e => {
   if (id === "cxfBuscar") buscarCaixaAberto();
   if (id === "cxfConfirmar") confirmarFechamento();
   if (id === "cxfLimpar") limparFechamento();
+  if (id === "cxfEditarRec") editarRecebimentos();
+  if (id === "cxfEditarVoltar") voltarValoresPdv();
   const et = e.target && e.target.closest ? e.target.closest("[data-etapa-ir],[data-etapa-proxima]") : null;
   if (et && et.closest("#cxfPasso2")) {
     if (et.dataset.etapaProxima) proximaEtapa(Number(et.dataset.etapaProxima));
@@ -667,8 +728,9 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   if (!e.target) return;
   if (e.target.id === "cxfValor") verificarDiferenca();
-  if (["cxfValor", "cxfObs", "cxfOutroDesc"].includes(e.target.id)) cxSalvarRascunho();
-  if (["cxfMaquininha", "cxfDinheiro", "cxfOutroValor"].includes(e.target.id)) atualizarResumoCaixa();
+  if (["cxfValor", "cxfObs", "cxfOutroDesc", "cxfJustRec"].includes(e.target.id)) cxSalvarRascunho();
+  if (["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro"].includes(e.target.id)) atualizarRecebimentos();
+  if (["cxfPix", "cxfDebito", "cxfCredito", "cxfDinheiro", "cxfOutroValor"].includes(e.target.id)) atualizarResumoCaixa();
 });
 document.addEventListener("click", e => {
   const t = e.target && e.target.closest ? e.target.closest("[data-foto],[data-anexo],[data-remover-foto]") : null;
