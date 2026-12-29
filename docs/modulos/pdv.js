@@ -59,11 +59,18 @@ function mostrarVistaPdv(v) {
 }
 function desenharProdutosPdv() {
   const cats = [...new Set(pdvProdutos.map(p => p.categoria))];
+  if (!cats.includes("Bebidas")) cats.push("Bebidas");   // aba Bebidas sempre aparece
   if (pdvCategoria && !cats.includes(pdvCategoria)) pdvCategoria = "";
   $("pdvCats").innerHTML = ['<button class="' + (!pdvCategoria ? "ativo" : "") + '" data-pdv-cat="">Todos</button>']
     .concat(cats.map(c => '<button class="' + (c === pdvCategoria ? "ativo" : "") + '" data-pdv-cat="' + esc(c) + '">' + esc(c) + "</button>")).join("");
   const busca = $("pdvBusca").value.trim().toLowerCase();
   const lista = pdvProdutos.filter(p => (!pdvCategoria || p.categoria === pdvCategoria) && (!busca || p.produto.toLowerCase().includes(busca)));
+  if (pdvCategoria && !lista.length && !busca) {
+    $("pdvGrade").innerHTML = '<p class="vazio">Nenhum produto em <strong>' + esc(pdvCategoria) + "</strong> ainda." +
+      (ehAdminLogado() ? '<br><button class="btn principal" data-pdv-novo-cat="' + esc(pdvCategoria) + '" style="margin-top:10px">+ Cadastrar em ' + esc(pdvCategoria) + "</button>" : "<br>Peça ao administrador para cadastrar.") + "</p>";
+    desenharResumoPdv();
+    return;
+  }
   if (!pdvProdutos.length) {
     $("pdvGrade").innerHTML = '<p class="vazio">Nenhum produto cadastrado.' + (ehAdminLogado() ? '<br>Cadastre em <strong>Admin → Vendas (PDV) → Produtos</strong>.' : "<br>Peça ao administrador para cadastrar.") + "</p>";
     return;
@@ -306,8 +313,8 @@ function excluirProduto(p) {
       await api("excluirProduto", { id: p.id }); aviso("Produto excluído"); abrirProdutos();
     } }]);
 }
-function editarProduto(p) {
-  const v = p || { produto: "", categoria: "", preco: "", ordem: 0, ativo: true };
+function editarProduto(p, modelo, depois) {
+  const v = p || Object.assign({ produto: "", categoria: "", preco: "", ordem: 0, ativo: true }, modelo || {});
   const cats = [...new Set(prodTodos.map(x => x.categoria))];
   modal(p ? "Editar produto" : "Novo produto",
     '<div class="campo"><label>Nome</label><input id="mPrNome" maxlength="80" value="' + esc(v.produto) + '" placeholder="Ex.: Balde 10 pedaços"></div>' +
@@ -321,7 +328,7 @@ function editarProduto(p) {
       if (!$("mPrNome").value.trim()) throw new Error("Informe o nome");
       if (isNaN(preco) || preco < 0) throw new Error("Informe o preço");
       await api("salvarProduto", { produto: { id: p ? p.id : 0, produto: $("mPrNome").value, categoria: $("mPrCat").value, preco: preco, ordem: $("mPrOrdem").value, ativo: $("mPrAtivo").checked } });
-      aviso("Produto salvo"); abrirProdutos();
+      aviso("Produto salvo"); if (depois) depois(); else abrirProdutos();
     } }]);
 }
 
@@ -420,6 +427,7 @@ document.addEventListener("click", e => {
   else if (d.pdvEnviar !== undefined) enviarFilaPdv();
   else if (d.vd) detalheVenda(d.vd);
   else if (t.id === "prodNovo") editarProduto(null);
+  else if (d.pdvNovoCat) editarProduto(null, { categoria: d.pdvNovoCat, ordem: 900 }, () => abrirPdv());
   else if (t.id === "pdvTesteImp") imprimirComprovantePdv({ pedido: 0, data: fmtData(agoraCerta()), hora: fmtHoraCurta(agoraCerta()), funcionario: LOGIN ? LOGIN.nome : "", tipo: "Balcão",
     itens: [{ produtoId: 1, nome: "Teste de impressão", preco: 10, qtd: 1, obs: "" }], subtotal: 10, desconto: 0, taxa: 0, total: 10, dinheiro: 10, recebido: 20, troco: 10, pix: 0, debito: 0, credito: 0 });
   else if (d.prod) editarProduto(prodTodos.find(p => p.id === Number(d.prod)));
