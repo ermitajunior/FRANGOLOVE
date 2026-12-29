@@ -275,3 +275,36 @@ body:not(.com-nav) .rodape-caixa { bottom: calc(8px + env(safe-area-inset-bottom
 .pc-par .v, .pc-par .g { width: 45%; max-width: 16px; border-radius: 3px 3px 0 0; min-height: 0; }
 .pc-par .v { background: #1565C0; } .pc-par .g { background: #FB8C00; }
 .pc-col small { font-size: 10px; color: var(--texto2); margin-top: 2px; white-space: nowrap; }
+
+/* PDV */
+.pdv-cats { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; margin-bottom: 4px; }
+.pdv-cats button { flex: none; border: 1px solid var(--borda); background: var(--cartao); color: var(--texto); border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.pdv-cats button.ativo { background: var(--marca); border-color: var(--marca); color: #fff; }
+.pdv-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding-bottom: 80px; }
+.pdv-prod { position: relative; background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 10px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; cursor: pointer; color: var(--texto); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.pdv-prod:active { transform: scale(.97); }
+.pdv-prod .nome { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.pdv-prod .preco { color: var(--marca); font-weight: 800; font-size: 16px; margin-top: 6px; }
+.pdv-qtd { position: absolute; top: -6px; right: -6px; background: var(--marca); color: #fff; border-radius: 999px; min-width: 26px; height: 26px; display: grid; place-items: center; font-weight: 800; font-size: 14px; padding: 0 6px; }
+.pdv-barra { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #263238; color: #fff; border-radius: 14px; padding: 10px 10px 10px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.25); margin-top: -70px; }
+body:not(.com-nav) .pdv-barra { bottom: 10px; }
+.pdv-itens .pdv-item { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+.pdv-item-info { display: flex; flex-direction: column; } .pdv-item-info small { color: var(--texto2); font-size: 12px; }
+.pdv-item-acoes { display: flex; align-items: center; gap: 6px; } .pdv-item-acoes button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--marca-clara); color: var(--marca); font-size: 20px; font-weight: 800; cursor: pointer; }
+.pdv-item-acoes span { min-width: 20px; text-align: center; font-weight: 800; }
+.pdv-item-total { text-align: right; font-weight: 700; display: flex; flex-direction: column; align-items: flex-end; }
+.link { background: none; border: 0; color: #1565C0; font-size: 12px; cursor: pointer; padding: 2px 0; }
+.pdv-opcoes, .pdv-formas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pdv-opcoes button, .pdv-formas button { border: 2px solid var(--borda); background: var(--cartao); color: var(--texto); border-radius: 12px; padding: 12px; font-weight: 700; font-size: 15px; cursor: pointer; }
+.pdv-opcoes button.ativo, .pdv-formas button.ativo { border-color: var(--marca); background: var(--marca-clara); color: var(--marca); }
+.pdv-valor { margin-top: 8px; } .pdv-valor input { font-size: 20px; font-weight: 700; }
+.pdv-total span, .pdv-total strong { font-size: 20px; }
+.pdv-troco-caixa { margin-top: 10px; font-size: 18px; text-align: center; }
+.pdv-troco { color: #2E7D32; } .pdv-falta { color: #C62828; }
+.pdv-ok { text-align: center; font-size: 17px; line-height: 1.6; }
+.pdv-ok-num { font-size: 44px; font-weight: 900; color: var(--marca); }
+.pdv-ok-troco { font-size: 22px; color: #2E7D32; }
+.pdv-venda.cancelada { opacity: .6; text-decoration: line-through; }
+.pdv-cat-titulo { background: none !important; box-shadow: none !important; font-weight: 800; color: var(--texto2); font-size: 13px; text-transform: uppercase; padding: 10px 4px 2px !important; }
+html[data-tema="escuro"] .pdv-barra { background: #000; }
+.lista li.pdv-venda { display: block; line-height: 1.45; }

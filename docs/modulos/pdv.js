@@ -1,0 +1,373 @@
+"use strict";
+// PDV — ponto de venda (pedido não fiscal; a nota fiscal continua no sistema de nota da loja).
+// Nova venda: escolhe os produtos, Balcão/Delivery, desconto, forma(s) de pagamento e troco.
+// Sem internet, a venda fica guardada no aparelho e é enviada sozinha quando a conexão voltar.
+
+const FORMAS_PAG = [["Dinheiro", "💵"], ["Pix", "⚡"], ["Débito", "💳"], ["Crédito", "💳"]];
+let pdvProdutos = [], pdvCategoria = "", pdvCarrinho = [], pdvTipo = "Balcão", pdvBairro = "", pdvPag = {};
+try { pdvProdutos = JSON.parse(localStorage.getItem("pdv_produtos") || "[]"); } catch (e) { pdvProdutos = []; }
+
+// ---------------------------------------------------------------- Fila offline
+const pdvFila = () => { try { return JSON.parse(localStorage.getItem("pdv_fila") || "[]"); } catch (e) { return []; } };
+const gravarFila = f => { try { localStorage.setItem("pdv_fila", JSON.stringify(f)); } catch (e) {} };
+let enviandoFila = false;
+async function enviarFilaPdv() {
+  const fila = pdvFila();
+  if (!fila.length || enviandoFila || !LOGIN || !scriptUrl()) return;
+  enviandoFila = true;
+  try {
+    for (const v of fila) {
+      try {
+        await apiSilenciosa("registrarVenda", { venda: v, pin: LOGIN.token });
+        gravarFila(pdvFila().filter(x => x.idCliente !== v.idCliente));
+      } catch (e) {
+        if (!(e instanceof TypeError)) {   // erro da planilha (não de internet): tira da fila e avisa
+          gravarFila(pdvFila().filter(x => x.idCliente !== v.idCliente));
+          aviso("Uma venda guardada não pôde ser enviada: " + e.message);
+        } else break;
+      }
+    }
+  } finally { enviandoFila = false; atualizarAvisoFila(); }
+}
+function atualizarAvisoFila() {
+  const n = pdvFila().length;
+  document.querySelectorAll(".pdv-fila").forEach(el => {
+    el.classList.toggle("oculto", !n);
+    el.innerHTML = n ? "⏳ " + n + " venda(s) guardada(s) neste aparelho, aguardando internet. <button class=\"btn\" data-pdv-enviar>Enviar agora</button>" : "";
+  });
+}
+window.addEventListener("online", enviarFilaPdv);
+setInterval(enviarFilaPdv, 60000);
+
+// ---------------------------------------------------------------- Nova venda
+async function abrirPdv() {
+  mostrarVistaPdv("produtos");
+  desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila();
+  enviarFilaPdv();
+  try {
+    const r = await apiSilenciosa("produtos");
+    pdvProdutos = r.produtos;
+    try { localStorage.setItem("pdv_produtos", JSON.stringify(pdvProdutos)); } catch (e) {}
+    desenharProdutosPdv();
+  } catch (e) { if (!pdvProdutos.length) $("pdvGrade").innerHTML = '<p class="vazio">' + esc(e instanceof TypeError ? "Sem internet e sem produtos guardados." : e.message) + "</p>"; }
+}
+function mostrarVistaPdv(v) {
+  $("pdvVistaProdutos").classList.toggle("oculto", v !== "produtos");
+  $("pdvVistaPagar").classList.toggle("oculto", v !== "pagar");
+  if (v === "pagar") desenharPagamentoPdv();
+  window.scrollTo({ top: 0 });
+}
+function desenharProdutosPdv() {
+  const cats = [...new Set(pdvProdutos.map(p => p.categoria))];
+  if (pdvCategoria && !cats.includes(pdvCategoria)) pdvCategoria = "";
+  $("pdvCats").innerHTML = ['<button class="' + (!pdvCategoria ? "ativo" : "") + '" data-pdv-cat="">Todos</button>']
+    .concat(cats.map(c => '<button class="' + (c === pdvCategoria ? "ativo" : "") + '" data-pdv-cat="' + esc(c) + '">' + esc(c) + "</button>")).join("");
+  const busca = $("pdvBusca").value.trim().toLowerCase();
+  const lista = pdvProdutos.filter(p => (!pdvCategoria || p.categoria === pdvCategoria) && (!busca || p.produto.toLowerCase().includes(busca)));
+  if (!pdvProdutos.length) {
+    $("pdvGrade").innerHTML = '<p class="vazio">Nenhum produto cadastrado.' + (ehAdminLogado() ? '<br>Cadastre em <strong>Admin → Vendas (PDV) → Produtos</strong>.' : "<br>Peça ao administrador para cadastrar.") + "</p>";
+    return;
+  }
+  $("pdvGrade").innerHTML = lista.map(p => {
+    const q = pdvCarrinho.filter(i => i.produtoId === p.id).reduce((t, i) => t + i.qtd, 0);
+    return '<button class="pdv-prod" data-pdv-add="' + p.id + '">' + (q ? '<span class="pdv-qtd">' + q + "</span>" : "") +
+      '<span class="nome">' + esc(p.produto) + '</span><span class="preco">' + moeda(p.preco) + "</span></button>";
+  }).join("") || '<p class="vazio">Nada encontrado.</p>';
+}
+const totalItens = () => pdvCarrinho.reduce((t, i) => t + i.qtd, 0);
+const subtotalPdv = () => Math.round(pdvCarrinho.reduce((t, i) => t + i.preco * i.qtd, 0) * 100) / 100;
+function taxaPdv() { if (pdvTipo !== "Delivery" || !pdvBairro) return 0; const t = (typeof TAXAS_DELIVERY !== "undefined" ? TAXAS_DELIVERY : []).find(x => x[0] === pdvBairro); return t ? t[1] : 0; }
+function descontoPdv() { const d = lerMoeda($("pdvDesconto").value); return isNaN(d) || d < 0 ? 0 : Math.min(d, subtotalPdv()); }
+const totalPdv = () => Math.round((subtotalPdv() - descontoPdv() + taxaPdv()) * 100) / 100;
+function desenharBarraPdv() {
+  const n = totalItens();
+  $("pdvBarra").classList.toggle("oculto", !n);
+  $("pdvBarraTxt").innerHTML = "🛒 <strong>" + n + "</strong> item(ns) • <strong>" + moeda(subtotalPdv()) + "</strong>";
+}
+function adicionarPdv(id) {
+  const p = pdvProdutos.find(x => x.id === Number(id)); if (!p) return;
+  const i = pdvCarrinho.find(x => x.produtoId === p.id && !x.obs);
+  if (i) i.qtd++; else pdvCarrinho.push({ produtoId: p.id, nome: p.produto, preco: p.preco, qtd: 1, obs: "" });
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  desenharProdutosPdv(); desenharBarraPdv();
+}
+
+// ---------------------------------------------------------------- Carrinho e pagamento
+function desenharPagamentoPdv() {
+  $("pdvItens").innerHTML = pdvCarrinho.map((i, k) =>
+    '<li class="pdv-item"><div class="pdv-item-info"><strong>' + esc(i.nome) + "</strong>" + (i.obs ? '<small>📝 ' + esc(i.obs) + "</small>" : "") +
+    '<small>' + moeda(i.preco) + " cada</small></div>" +
+    '<div class="pdv-item-acoes"><button data-pdv-menos="' + k + '" aria-label="Menos">−</button><span>' + i.qtd + '</span><button data-pdv-mais="' + k + '" aria-label="Mais">+</button></div>' +
+    '<div class="pdv-item-total">' + moeda(i.preco * i.qtd) + '<button class="link" data-pdv-obs="' + k + '">obs.</button></div></li>').join("");
+  document.querySelectorAll("[data-pdv-tipo]").forEach(b => b.classList.toggle("ativo", b.dataset.pdvTipo === pdvTipo));
+  $("pdvDelivery").classList.toggle("oculto", pdvTipo !== "Delivery");
+  const sel = $("pdvBairro");
+  if (sel.options.length <= 1 && typeof TAXAS_DELIVERY !== "undefined") {
+    sel.innerHTML = '<option value="">Escolha o bairro / local</option>' + TAXAS_DELIVERY.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[0]) + " — " + moeda(t[1]) + "</option>").join("");
+  }
+  sel.value = pdvBairro;
+  atualizarTotaisPdv();
+}
+function restantePdv() {
+  const pago = Object.keys(pdvPag).reduce((t, f) => t + (f === "Dinheiro" ? 0 : (lerMoeda(pdvPag[f]) || 0)), 0);
+  return Math.round((totalPdv() - pago) * 100) / 100;
+}
+function atualizarTotaisPdv() {
+  const sub = subtotalPdv(), des = descontoPdv(), tx = taxaPdv(), tot = totalPdv();
+  $("pdvTotais").innerHTML = '<div class="linha-cx"><span>Subtotal</span><span>' + moeda(sub) + "</span></div>" +
+    (des ? '<div class="linha-cx"><span>Desconto</span><span>− ' + moeda(des) + "</span></div>" : "") +
+    (tx ? '<div class="linha-cx"><span>Taxa de entrega</span><span>+ ' + moeda(tx) + "</span></div>" : "") +
+    '<div class="linha-cx pdv-total"><span>Total</span><strong>' + moeda(tot) + "</strong></div>";
+  // formas de pagamento
+  document.querySelectorAll("[data-pdv-forma]").forEach(b => b.classList.toggle("ativo", b.dataset.pdvForma in pdvPag));
+  const formas = Object.keys(pdvPag);
+  $("pdvValores").innerHTML = formas.map(f => {
+    const dinheiro = f === "Dinheiro";
+    return '<div class="pdv-valor"><label for="pdvV_' + f + '">' + (dinheiro ? "💵 Dinheiro recebido" : f) + '</label><input id="pdvV_' + f + '" data-pdv-valor="' + f + '" inputmode="decimal" value="' + esc(pdvPag[f]) + '" placeholder="0,00"></div>';
+  }).join("");
+  // troco / falta
+  const restante = restantePdv();
+  let msg = "";
+  if (!formas.length) msg = '<span class="t2">Escolha a forma de pagamento</span>';
+  else if ("Dinheiro" in pdvPag) {
+    const rec = lerMoeda(pdvPag.Dinheiro) || 0;
+    msg = rec >= restante ? '<span class="pdv-troco">Troco: <strong>' + moeda(rec - Math.max(restante, 0)) + "</strong></span>" : '<span class="pdv-falta">Falta: <strong>' + moeda(restante - rec) + "</strong></span>";
+  } else msg = Math.abs(restante) < 0.005 ? '<span class="pdv-troco">✔ Pagamento completo</span>' : restante > 0 ? '<span class="pdv-falta">Falta: <strong>' + moeda(restante) + "</strong></span>" : '<span class="pdv-falta">Passou ' + moeda(-restante) + " do total</span>";
+  $("pdvTroco").innerHTML = msg;
+}
+function alternarForma(f) {
+  if (f in pdvPag) delete pdvPag[f];
+  else {
+    const r = restantePdv() - ("Dinheiro" in pdvPag ? (lerMoeda(pdvPag.Dinheiro) || 0) : 0);
+    pdvPag[f] = r > 0 ? r.toFixed(2).replace(".", ",") : "";
+    if (f === "Dinheiro") pdvPag[f] = r > 0 ? r.toFixed(2).replace(".", ",") : "";
+  }
+  atualizarTotaisPdv();
+  const inp = $("pdvV_" + f); if (inp) { inp.focus(); inp.select(); }
+}
+function novoIdCliente() { return "V" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+async function finalizarVendaPdv() {
+  if (!pdvCarrinho.length) { aviso("O pedido está vazio"); return; }
+  if (pdvTipo === "Delivery" && !pdvBairro) { aviso("Escolha o bairro da entrega"); return; }
+  const formas = Object.keys(pdvPag);
+  if (!formas.length) { aviso("Escolha a forma de pagamento"); return; }
+  const total = totalPdv(), outras = formas.filter(f => f !== "Dinheiro").reduce((t, f) => t + (lerMoeda(pdvPag[f]) || 0), 0);
+  const recebido = "Dinheiro" in pdvPag ? (lerMoeda(pdvPag.Dinheiro) || 0) : 0;
+  if (outras - total > 0.004) { aviso("Os valores de Pix/cartão passam do total"); return; }
+  if (outras + recebido + 0.004 < total) { aviso("Falta " + moeda(total - outras - recebido) + " para completar o pagamento"); return; }
+  const venda = { idCliente: novoIdCliente(), itens: pdvCarrinho.map(i => Object.assign({}, i)), tipo: pdvTipo, bairro: pdvTipo === "Delivery" ? pdvBairro : "",
+    taxaEntrega: taxaPdv(), desconto: descontoPdv(), recebido: recebido, momentoCliente: agoraCerta(),
+    pagamentos: formas.map(f => ({ forma: f, valor: f === "Dinheiro" ? Math.max(0, Math.round((total - outras) * 100) / 100) : lerMoeda(pdvPag[f]) || 0 })) };
+  const b = $("pdvFinalizar"); b.disabled = true;
+  let r = null, offline = false;
+  try { r = (await apiSilenciosa("registrarVenda", { venda: venda, pin: LOGIN.token })).venda; }
+  catch (e) {
+    if (e instanceof TypeError) { offline = true; venda.offline = true; const f = pdvFila(); f.push(venda); gravarFila(f); }
+    else { aviso(e.message); b.disabled = false; return; }
+  } finally { b.disabled = false; }
+  const troco = Math.max(0, recebido - Math.max(0, total - outras));
+  const dados = r || { pedido: null, total: total, troco: troco, hora: fmtHoraCurta(agoraCerta()), data: fmtData(agoraCerta()), itens: venda.itens, tipo: venda.tipo, bairro: venda.bairro,
+    subtotal: subtotalPdv(), desconto: venda.desconto, taxa: venda.taxaEntrega, funcionario: LOGIN.nome, dinheiro: Math.max(0, total - outras),
+    pix: lerMoeda(pdvPag.Pix) || 0, debito: lerMoeda(pdvPag["Débito"]) || 0, credito: lerMoeda(pdvPag["Crédito"]) || 0, recebido: recebido };
+  pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; $("pdvDesconto").value = "";
+  mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila();
+  modal(offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
+    '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
+    "<div>Total <strong>" + moeda(dados.total) + "</strong></div>" +
+    (dados.troco > 0 ? '<div class="pdv-ok-troco">Troco: <strong>' + moeda(dados.troco) + "</strong></div>" : "") +
+    (offline ? '<p class="dica">A venda foi guardada neste aparelho e será enviada sozinha quando a internet voltar.</p>' : "") + "</div>",
+    [{ texto: "📲 Comprovante", acao: () => { enviarWhatsApp(textoComprovantePdv(dados)); return false; } },
+     { texto: "Nova venda", classe: "principal" }]);
+}
+function textoComprovantePdv(v) {
+  const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + v.pedido + "*" : "") + " — " + v.data + " " + v.hora,
+    "_Comprovante de pedido (não é documento fiscal)_", ""];
+  (v.itens || []).forEach(i => l.push(i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "") + " — " + moeda(i.preco * i.qtd)));
+  l.push("");
+  if (v.desconto) l.push("Desconto: − " + moeda(v.desconto));
+  if (v.taxa) l.push("Entrega (" + v.bairro + "): " + moeda(v.taxa));
+  l.push("*Total: " + moeda(v.total) + "*");
+  const pg = [["Dinheiro", v.dinheiro], ["Pix", v.pix], ["Débito", v.debito], ["Crédito", v.credito]].filter(x => x[1] > 0).map(x => x[0] + " " + moeda(x[1]));
+  if (pg.length) l.push("Pago: " + pg.join(" + "));
+  if (v.troco > 0) l.push("Troco: " + moeda(v.troco));
+  l.push("", "Obrigado pela preferência! ❤️");
+  return l.join("\n");
+}
+
+// ---------------------------------------------------------------- Vendas do dia
+let vdDados = null;
+async function abrirVendasDia() {
+  if (!$("vdDia").value) $("vdDia").value = diaChave(agoraCerta());
+  atualizarAvisoFila(); enviarFilaPdv();
+  carregarVendasDia();
+}
+async function carregarVendasDia() {
+  const ul = $("vdLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
+  try { vdDados = await api("vendasDia", { dia: $("vdDia").value, pin: LOGIN.token }); }
+  catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; $("vdTotais").innerHTML = ""; return; }
+  const t = vdDados.totais;
+  $("vdTotais").innerHTML = '<div class="pc-cards">' +
+    '<div class="pc-card entrou"><span>💰 Vendido</span><strong>' + moeda(t.total) + "</strong></div>" +
+    '<div class="pc-card"><span>🧾 Pedidos</span><strong>' + t.qtd + "</strong><small>ticket médio " + moeda(t.qtd ? t.total / t.qtd : 0) + "</small></div></div>" +
+    '<p class="dica" style="margin:8px 2px">💵 Dinheiro ' + moeda(t.dinheiro) + " • ⚡ Pix " + moeda(t.pix) + " • 💳 Débito " + moeda(t.debito) + " • 💳 Crédito " + moeda(t.credito) +
+    (t.canceladas ? " • ❌ " + t.canceladas + " cancelada(s)" : "") + "</p>";
+  if (!vdDados.vendas.length) { ul.innerHTML = '<li class="vazio">Nenhuma venda neste dia.</li>'; return; }
+  ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
+    '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><strong>" + moeda(v.total) + "</strong></div>" +
+    '<div class="t2" style="font-size:13px">' + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
+    '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome).join(", ")) + "</div></li>").join("");
+}
+function detalheVenda(id) {
+  const v = vdDados.vendas.find(x => x.id === Number(id)); if (!v) return;
+  const botoes = [{ texto: "📲 Comprovante", acao: () => { enviarWhatsApp(textoComprovantePdv(v)); return false; } }];
+  if (ehAdminLogado() && v.status !== "Cancelada") botoes.push({ texto: "Cancelar venda", classe: "perigo", acao: () => { setTimeout(() => cancelarVendaPdv(v), 50); } });
+  botoes.push({ texto: "Fechar", classe: "principal" });
+  modal("Pedido nº " + v.pedido + " — " + v.hora,
+    "<p>" + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + "</p>" +
+    '<ul class="lista">' + v.itens.map(i => "<li><span>" + i.qtd + "x " + esc(i.nome) + (i.obs ? " <small>(" + esc(i.obs) + ")</small>" : "") + "</span><strong>" + moeda(i.preco * i.qtd) + "</strong></li>").join("") + "</ul>" +
+    '<div class="resumo-caixa">' + (v.desconto ? '<div class="linha-cx"><span>Desconto</span><span>− ' + moeda(v.desconto) + "</span></div>" : "") +
+    (v.taxa ? '<div class="linha-cx"><span>Entrega</span><span>' + moeda(v.taxa) + "</span></div>" : "") +
+    '<div class="linha-cx"><span>Total</span><strong>' + moeda(v.total) + "</strong></div>" +
+    [["💵 Dinheiro", v.dinheiro], ["⚡ Pix", v.pix], ["💳 Débito", v.debito], ["💳 Crédito", v.credito]].filter(x => x[1] > 0).map(x => '<div class="linha-cx"><span>' + x[0] + "</span><span>" + moeda(x[1]) + "</span></div>").join("") +
+    (v.troco ? '<div class="linha-cx"><span>Troco</span><span>' + moeda(v.troco) + "</span></div>" : "") + "</div>" +
+    (v.status === "Cancelada" ? '<div class="alerta-caixa">❌ Cancelada: ' + esc(v.cancelamento) + "</div>" : ""), botoes);
+}
+function cancelarVendaPdv(v) {
+  modal("Cancelar pedido nº " + v.pedido, '<p>Total ' + moeda(v.total) + ". A venda continua no histórico, marcada como cancelada, e sai dos totais.</p>" +
+    '<div class="campo"><label>Motivo (obrigatório)</label><textarea id="mVdMotivo" rows="3" maxlength="300"></textarea></div>',
+    [{ texto: "Voltar" }, { texto: "Cancelar venda", classe: "perigo", acao: async () => {
+      const m = $("mVdMotivo").value.trim(); if (m.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
+      await api("cancelarVenda", { id: v.id, motivo: m }); aviso("Venda cancelada"); carregarVendasDia();
+    } }]);
+}
+
+// ---------------------------------------------------------------- Produtos (administrador)
+let prodTodos = [];
+async function abrirProdutos() {
+  const ul = $("prodLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
+  try { prodTodos = (await api("produtosTodos")).produtos; } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
+  if (!prodTodos.length) { ul.innerHTML = '<li class="vazio">Nenhum produto. Toque em "+ Adicionar produto".</li>'; return; }
+  let cat = null, html = "";
+  prodTodos.forEach(p => {
+    if (p.categoria !== cat) { cat = p.categoria; html += '<li class="pdv-cat-titulo">' + esc(cat) + "</li>"; }
+    html += '<li class="clicavel" data-prod="' + p.id + '"><span>' + esc(p.produto) + (p.ativo ? "" : ' <small class="t2">(inativo)</small>') + "</span><strong>" + moeda(p.preco) + "</strong></li>";
+  });
+  ul.innerHTML = html;
+}
+function editarProduto(p) {
+  const v = p || { produto: "", categoria: "", preco: "", ordem: 0, ativo: true };
+  const cats = [...new Set(prodTodos.map(x => x.categoria))];
+  modal(p ? "Editar produto" : "Novo produto",
+    '<div class="campo"><label>Nome</label><input id="mPrNome" maxlength="80" value="' + esc(v.produto) + '" placeholder="Ex.: Balde 10 pedaços"></div>' +
+    '<div class="linha"><div><label>Categoria</label><input id="mPrCat" list="mPrCats" maxlength="40" value="' + esc(v.categoria) + '" placeholder="Ex.: Baldes"></div>' +
+    '<div><label>Preço (R$)</label><input id="mPrPreco" inputmode="decimal" value="' + (v.preco === "" ? "" : String(v.preco).replace(".", ",")) + '"></div></div>' +
+    '<datalist id="mPrCats">' + cats.map(c => '<option value="' + esc(c) + '">').join("") + "</datalist>" +
+    '<div class="campo" style="margin-top:8px"><label>Ordem na tela (menor aparece primeiro)</label><input id="mPrOrdem" type="number" value="' + (Number(v.ordem) || 0) + '" style="max-width:120px"></div>' +
+    '<label class="check"><input type="checkbox" id="mPrAtivo"' + (v.ativo ? " checked" : "") + "> Ativo (aparece no PDV)</label>",
+    [{ texto: "Cancelar" }, { texto: "Salvar", classe: "principal", acao: async () => {
+      const preco = lerMoeda($("mPrPreco").value);
+      if (!$("mPrNome").value.trim()) throw new Error("Informe o nome");
+      if (isNaN(preco) || preco < 0) throw new Error("Informe o preço");
+      await api("salvarProduto", { produto: { id: p ? p.id : 0, produto: $("mPrNome").value, categoria: $("mPrCat").value, preco: preco, ordem: $("mPrOrdem").value, ativo: $("mPrAtivo").checked } });
+      aviso("Produto salvo"); abrirProdutos();
+    } }]);
+}
+
+// ---------------------------------------------------------------- Registro do módulo
+registrarModulo({
+  icones: {
+    pdv: "M7,18C5.9,18 5,18.9 5,20s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM1,2v2h2l3.6,7.59 -1.35,2.45C4.52,15.37 5.48,17 7,17h12v-2H7l1.1,-2h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49A1,1 0 0,0 20,4H5.21l-0.94,-2H1zM17,18c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+    recibo: "M18,17H6v-2h12v2zM18,13H6v-2h12v2zM18,9H6V7h12v2zM3,22l1.5,-1.5L6,22l1.5,-1.5L9,22l1.5,-1.5L12,22l1.5,-1.5L15,22l1.5,-1.5L18,22l1.5,-1.5L21,22V2l-1.5,1.5L18,2l-1.5,1.5L15,2l-1.5,1.5L12,2l-1.5,1.5L9,2 7.5,3.5 6,2 4.5,3.5 3,2v20z",
+    etiqueta: "M21.41,11.58l-9,-9C12.05,2.22 11.55,2 11,2H4c-1.1,0 -2,0.9 -2,2v7c0,0.55 0.22,1.05 0.59,1.42l9,9c0.36,0.36 0.86,0.58 1.41,0.58s1.05,-0.22 1.41,-0.59l7,-7c0.37,-0.36 0.59,-0.86 0.59,-1.41s-0.23,-1.06 -0.59,-1.42zM5.5,7C4.67,7 4,6.33 4,5.5S4.67,4 5.5,4 7,4.67 7,5.5 6.33,7 5.5,7z",
+  },
+  html: `
+  <section id="tela-vendas" class="oculto"><div id="gradeVendas" class="grade"></div><div class="pdv-fila alerta-caixa oculto" style="margin-top:12px"></div></section>
+  <section id="tela-pdv" class="oculto">
+    <div class="pdv-fila alerta-caixa oculto"></div>
+    <div id="pdvVistaProdutos">
+      <input id="pdvBusca" placeholder="🔎 Procurar produto" autocomplete="off">
+      <div id="pdvCats" class="pdv-cats"></div>
+      <div id="pdvGrade" class="pdv-grade"></div>
+      <div id="pdvBarra" class="pdv-barra oculto"><span id="pdvBarraTxt"></span><button class="btn principal" id="pdvIrPagar">Pagar →</button></div>
+    </div>
+    <div id="pdvVistaPagar" class="oculto">
+      <button class="btn" id="pdvVoltar">← Adicionar mais itens</button>
+      <div class="painel" style="margin-top:10px"><h3 class="secao-titulo" style="margin-top:0">🧾 Pedido</h3><ul id="pdvItens" class="lista pdv-itens"></ul>
+        <button class="btn largo perigo" id="pdvLimpar" style="margin-top:6px">Limpar pedido</button></div>
+      <div class="painel">
+        <div class="pdv-opcoes"><button data-pdv-tipo="Balcão">🏪 Balcão</button><button data-pdv-tipo="Delivery">🛵 Delivery</button></div>
+        <div id="pdvDelivery" class="oculto" style="margin-top:8px"><select id="pdvBairro"></select></div>
+        <div class="campo" style="margin-top:8px"><label for="pdvDesconto">Desconto (R$)</label><input id="pdvDesconto" inputmode="decimal" placeholder="0,00" style="max-width:160px"></div>
+        <div id="pdvTotais" class="resumo-caixa"></div>
+      </div>
+      <div class="painel">
+        <h3 class="secao-titulo" style="margin-top:0">💳 Pagamento <small class="t2">(toque em mais de uma para dividir)</small></h3>
+        <div class="pdv-formas">${FORMAS_PAG.map(f => '<button data-pdv-forma="' + f[0] + '">' + f[1] + " " + f[0] + "</button>").join("")}</div>
+        <div id="pdvValores"></div>
+        <div id="pdvTroco" class="pdv-troco-caixa"></div>
+        <button class="btn principal largo" id="pdvFinalizar" style="font-size:18px;padding:16px;margin-top:10px">✔ Finalizar venda</button>
+      </div>
+    </div>
+  </section>
+  <section id="tela-vendasdia" class="oculto">
+    <div class="pdv-fila alerta-caixa oculto"></div>
+    <div class="painel"><label for="vdDia">Dia</label><input type="date" id="vdDia"></div>
+    <div id="vdTotais"></div>
+    <ul id="vdLista" class="lista"></ul>
+  </section>
+  <section id="tela-produtos" class="oculto">
+    <button class="btn principal largo" id="prodNovo">+ Adicionar produto</button>
+    <p class="dica">Produtos ativos aparecem no PDV, separados pela categoria.</p>
+    <ul id="prodLista" class="lista"></ul>
+  </section>`,
+  inicio: { tela: "vendas", titulo: "Vendas (PDV)", cor: "#C62828", icone: "pdv", admin: false, abrir: () => atualizarAvisoFila() },
+  telas: [
+    { tela: "pdv", titulo: "Nova venda", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv, pai: "vendas" },
+    { tela: "vendasdia", titulo: "Vendas do dia", cor: "#6D4C41", icone: "recibo", admin: false, abrir: abrirVendasDia, pai: "vendas" },
+    { tela: "produtos", titulo: "Produtos", cor: "#00897B", icone: "etiqueta", admin: true, abrir: abrirProdutos, pai: "vendas" },
+  ],
+  telasAdmin: ["produtos"],
+});
+GRADES_EXTRAS.push(["gradeVendas", TELAS.filter(t => t.pai === "vendas")]);
+(function () { const i = MODULOS.findIndex(m => m.tela === "vendas"); if (i > 1) { const [it] = MODULOS.splice(i, 1); MODULOS.splice(1, 0, it); } })();
+
+document.addEventListener("click", e => {
+  const t = e.target && e.target.closest ? e.target.closest("button,li") : null;
+  if (!t) return;
+  const d = t.dataset;
+  if (d.pdvAdd) adicionarPdv(d.pdvAdd);
+  else if (d.pdvCat !== undefined && t.closest("#pdvCats")) { pdvCategoria = d.pdvCat; desenharProdutosPdv(); }
+  else if (t.id === "pdvIrPagar") mostrarVistaPdv("pagar");
+  else if (t.id === "pdvVoltar") { mostrarVistaPdv("produtos"); desenharProdutosPdv(); }
+  else if (d.pdvMais) { pdvCarrinho[Number(d.pdvMais)].qtd++; desenharPagamentoPdv(); desenharBarraPdv(); }
+  else if (d.pdvMenos) { const i = pdvCarrinho[Number(d.pdvMenos)]; i.qtd--; if (i.qtd <= 0) pdvCarrinho.splice(Number(d.pdvMenos), 1); if (!pdvCarrinho.length) { mostrarVistaPdv("produtos"); desenharProdutosPdv(); } else desenharPagamentoPdv(); desenharBarraPdv(); }
+  else if (d.pdvObs) {
+    const i = pdvCarrinho[Number(d.pdvObs)];
+    modal("Observação — " + i.nome, '<input id="mPdvObs" maxlength="120" value="' + esc(i.obs) + '" placeholder="Ex.: sem cebola, molho à parte">',
+      [{ texto: "Cancelar" }, { texto: "OK", classe: "principal", acao: () => { i.obs = $("mPdvObs").value.trim(); desenharPagamentoPdv(); } }]);
+  }
+  else if (d.pdvTipo) { pdvTipo = d.pdvTipo; desenharPagamentoPdv(); }
+  else if (d.pdvForma) alternarForma(d.pdvForma);
+  else if (t.id === "pdvFinalizar") finalizarVendaPdv();
+  else if (t.id === "pdvLimpar") { pdvCarrinho = []; pdvPag = {}; mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); }
+  else if (d.pdvEnviar !== undefined) enviarFilaPdv();
+  else if (d.vd) detalheVenda(d.vd);
+  else if (t.id === "prodNovo") editarProduto(null);
+  else if (d.prod) editarProduto(prodTodos.find(p => p.id === Number(d.prod)));
+});
+document.addEventListener("input", e => {
+  const id = e.target && e.target.id;
+  if (id === "pdvBusca") desenharProdutosPdv();
+  if (id === "pdvDesconto") atualizarTotaisPdv();
+  if (e.target && e.target.dataset && e.target.dataset.pdvValor) {
+    pdvPag[e.target.dataset.pdvValor] = e.target.value;
+    // atualiza só o troco/falta, sem redesenhar o campo que está sendo digitado
+    const v = e.target, pos = v.selectionStart; atualizarTotaisPdv();
+    const novo = $("pdvV_" + v.dataset.pdvValor); if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch (x) {} }
+  }
+});
+document.addEventListener("change", e => {
+  const id = e.target && e.target.id;
+  if (id === "pdvBairro") { pdvBairro = e.target.value; atualizarTotaisPdv(); }
+  if (id === "vdDia") carregarVendasDia();
+});

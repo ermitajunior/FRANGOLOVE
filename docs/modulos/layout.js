@@ -56,12 +56,14 @@ function desenharResumoInicio() {
     if (l.problemas) ch.push(chipAviso("🔧 " + l.problemas + " problema(s) de manutenção (48h)", "vermelho", "manuthist"));
     if (l.compras) ch.push(chipAviso("🛒 " + l.compras + " item(ns) na lista de compras", "cinza", "compras"));
   }
+  if (typeof pdvFila === "function" && pdvFila().length) ch.unshift(chipAviso("⏳ " + pdvFila().length + " venda(s) aguardando internet", "amarelo", "vendasdia"));
   avisos.innerHTML = ch.join("");
 }
 
 // ---------------------------------------------------------------- Barra fixa embaixo
 function itensNav() {
   const it = [{ tela: "", rotulo: "Início", icone: "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" },
+    { tela: "pdv", rotulo: "Vender", icone: ICONES.pdv || ICONES.ponto },
     { tela: "pontomenu", rotulo: "Ponto", icone: ICONES.ponto },
     { tela: "caixa", rotulo: "Caixa", icone: ICONES.caixa || ICONES.ponto }];
   if (ehAdminLogado()) it.push({ tela: "adminmenu", rotulo: "Admin", icone: ICONES.admin || ICONES.config });
@@ -80,9 +82,9 @@ function desenharNav(nome) {
   const nav = $("navInferior");
   if (!LOGIN) { nav.classList.add("oculto"); document.body.classList.remove("com-nav"); return; }
   const raiz = nome === "inicio" ? null : raizDaTela(nome);
-  const ativa = raiz ? raiz.tela : "";
+  const ativa = nome === "pdv" ? "pdv" : raiz ? raiz.tela : "";
   nav.innerHTML = itensNav().map(i => {
-    const sel = i.tela === ativa || (i.tela === "meuponto" && nome === "meuponto");
+    const sel = i.tela === ativa || (i.tela === "meuponto" && nome === "meuponto") || (i.tela === "pdv" && nome === "pdv");
     return '<button data-ir="' + i.tela + '" class="' + (sel ? "ativo" : "") + '" aria-current="' + (sel ? "page" : "false") + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + i.icone + '"/></svg><span>' + i.rotulo + "</span></button>";
   }).join("");
@@ -129,6 +131,7 @@ const PALAVRAS_ADMIN = {
   estoqueitens: "estoque itens politica maximo normal risco",
   checklisthist: "check list historico estoque",
   caixaadmin: "caixa conferir corrigir excluir fechar administracao",
+  produtos: "produtos cardapio preco pdv venda categoria",
   caixapainel: "painel grafico resumo vendas gastos lucro mes ano caixa ganho",
   manutequip: "equipamentos manutencao cadastro",
   manuthist: "problemas manutencao historico",

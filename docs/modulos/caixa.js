@@ -280,7 +280,8 @@ async function buscarCaixaAberto(automatico) {
       return;
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
-    cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario };
+    cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null };
+    mostrarPdvNoFechamento();
     $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong><br>Aberto em " + esc(r.caixa.abertura) +
       '<br>Valor de abertura: <span class="valor-grande" style="font-size:22px">' + moeda(r.caixa.valorAbertura) + "</span>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
@@ -304,6 +305,21 @@ function verificarDiferenca() {
   $("cxfObsRotulo").textContent = menor ? "Justificativa (obrigatória) — por que o valor é menor que a abertura?" : "Observação (opcional)";
   $("cxfObs").style.borderColor = menor ? "var(--vermelho)" : "";
 }
+/** Vendas lançadas no PDV durante este caixa: mostra os totais e preenche os recebimentos com um toque. */
+function mostrarPdvNoFechamento() {
+  const el = $("cxfPdv"), t = cxfAberto && cxfAberto.pdv;
+  el.classList.toggle("oculto", !t);
+  if (!t) { el.innerHTML = ""; return; }
+  const maq = Math.round((t.pix + t.debito + t.credito) * 100) / 100;
+  el.innerHTML = "🧾 <strong>Vendas no PDV neste caixa:</strong> " + t.qtd + " pedido(s) — " + moeda(t.total) +
+    "<br>💵 Dinheiro " + moeda(t.dinheiro) + " • ⚡ Pix " + moeda(t.pix) + " • 💳 Cartão " + moeda(t.debito + t.credito) +
+    '<br><button class="btn" id="cxfUsarPdv" style="margin-top:8px">Usar esses valores (maquininha ' + moeda(maq) + " • dinheiro " + moeda(t.dinheiro) + ")</button>";
+  $("cxfUsarPdv").onclick = () => {
+    $("cxfMaquininha").value = maq.toFixed(2).replace(".", ","); $("cxfDinheiro").value = t.dinheiro.toFixed(2).replace(".", ",");
+    atualizarResumoCaixa(); aviso("Recebimentos preenchidos com as vendas do PDV — confira com a maquininha");
+  };
+}
+
 // ---------------------------------------------------------------- Etapas do fechamento
 let cxfEtapa = 1;
 function irEtapa(n, rolar) {
@@ -601,6 +617,7 @@ registrarModulo({
       </div>
       <div data-etapa="2" class="oculto">
       <h3 class="secao-titulo">💰 Recebimentos de vendas</h3>
+      <div id="cxfPdv" class="alerta-caixa oculto" style="background:#E3F2FD;border-color:#64B5F6;color:#0D47A1"></div>
       <div class="linha">
         <div><label>Maquininha (cartão, débito e Pix)</label><input id="cxfMaquininha" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"></div>
         <div><label>Dinheiro</label><input id="cxfDinheiro" inputmode="decimal" placeholder="R$ 0,00" style="font-size:20px;font-weight:700"></div>

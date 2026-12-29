@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 28; // 28 = resumo do dia para a nova tela inicial (cartão Hoje e avisos)
+const VERSAO_CODIGO = 29; // 29 = PDV (ponto de venda): produtos, vendas, cancelamento, integração com o caixa
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -59,6 +59,10 @@ const CABECALHOS = {
   CaixaGastos: ['Caixa ID', 'Data', 'Funcionário', 'Categoria', 'Gasto', 'Valor', 'Descrição', 'Comprovante', 'Forma de pagamento'],
   CaixaExcluidos: ['Excluído em', 'Caixa ID', 'Funcionário', 'Abertura', 'Fechamento', 'Motivo', 'Dados completos (para recuperar)'],
   Atividades: ['Data e hora', 'Quem', 'Área', 'Ação', 'Detalhes', 'Momento (ms)'],
+  Produtos: ['ID', 'Produto', 'Categoria', 'Preço', 'Ativo', 'Ordem', 'Criado em'],
+  Vendas: ['ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
+    'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco',
+    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
 };
@@ -156,6 +160,14 @@ const ACOES = {
   caixaFecharAdmin: { admin: true, fn: caixaFecharAdmin },
   caixaExcluir: { admin: true, fn: caixaExcluir },
   atividades: { admin: true, fn: listarAtividades },
+  // PDV
+  produtos: { fn: () => ({ produtos: listarProdutos_(true) }) },
+  produtosTodos: { admin: true, fn: () => ({ produtos: listarProdutos_(false) }) },
+  salvarProduto: { admin: true, fn: salvarProduto },
+  registrarVenda: { fn: registrarVenda },
+  vendasDia: { fn: vendasDia },
+  vendasPeriodo: { admin: true, fn: vendasPeriodo },
+  cancelarVenda: { admin: true, fn: cancelarVenda },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -992,7 +1004,7 @@ function caixaAbrir(req) {
 
 function caixaAberto(req) {
   const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
-  return { funcionario: x.f.nome, caixa: x.aberto };
+  return { funcionario: x.f.nome, caixa: x.aberto, pdv: x.aberto ? totaisPdvDoCaixa_(x.aberto.id) : null };
 }
 
 const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
@@ -1486,6 +1498,8 @@ const ACOES_LOG_ = {
   salvarEquipamento: q => ['Manutenção', (q.equipamento || {}).id ? 'Alterou equipamento' : 'Cadastrou equipamento', (q.equipamento || {}).equipamento],
   informarProblema: (q, r) => ['Manutenção', 'Informou problema em equipamento', r.equipamento + ' — ' + r.problema],
   atualizarCodigo: () => ['Configurações', 'Atualizou a planilha pelo botão', ''],
+  salvarProduto: q => ['Vendas (PDV)', (q.produto || {}).id ? 'Alterou produto' : 'Cadastrou produto', (q.produto || {}).produto + ' — ' + moedaTxt_(Number((q.produto || {}).preco) || 0)],
+  cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {
   const desc = ACOES_LOG_[req.acao];
@@ -1564,4 +1578,127 @@ function resumoInicio(req) {
     };
   }
   return saida;
+}
+
+// ------------------------------------------------------------------ PDV (ponto de venda)
+// Pedido não fiscal: a nota fiscal continua no sistema de nota da loja. Aqui ficam pedidos, pagamentos e troco.
+const FORMAS_PDV = ['Dinheiro', 'Pix', 'Débito', 'Crédito'];
+function listarProdutos_(apenasAtivos) {
+  return linhas('Produtos').filter(l => l[0] !== '' && l[1] !== '').map(l => ({
+    id: Number(l[0]), produto: String(l[1]), categoria: String(l[2] || 'Outros'), preco: Number(l[3]) || 0, ativo: simNao(l[4]), ordem: Number(l[5]) || 0,
+  })).filter(p => !apenasAtivos || p.ativo)
+    .sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.ordem - b.ordem || a.produto.localeCompare(b.produto, 'pt-BR'));
+}
+function salvarProduto(req) {
+  const p = req.produto || {};
+  const nome = texto_(p.produto, 80), cat = texto_(p.categoria, 40) || 'Outros', preco = Math.round(Number(p.preco) * 100) / 100;
+  if (!nome) throw new Error('Informe o nome do produto');
+  if (!(preco >= 0)) throw new Error('Preço inválido');
+  return comTrava(() => {
+    const linha = [nome, cat, preco, p.ativo === false ? 'Não' : 'Sim', Number(p.ordem) || 0];
+    if (p.id) {
+      const n = linhaDoId('Produtos', p.id); if (n < 0) throw new Error('Produto não encontrado');
+      aba('Produtos').getRange(n, 2, 1, 5).setValues([linha]); return { id: Number(p.id) };
+    }
+    const id = proximoId('Produtos');
+    aba('Produtos').appendRow([id].concat(linha).concat([formatar(Date.now(), 'dd/MM/yyyy HH:mm')]));
+    return { id: id };
+  });
+}
+/** Quem está vendendo: funcionário logado (token/PIN) ou o administrador. */
+function vendedor_(req) {
+  const t = String(req.pin || req.sessao || '');
+  if (/^T1\.A\./.test(t)) { verificarAdmin(t); return { id: 0, nome: 'Administrador' }; }
+  const f = funcionarioPorPin(t);
+  return { id: f.id, nome: f.nome };
+}
+const moedaNum_ = v => Math.round((Number(v) || 0) * 100) / 100;
+function lerVenda_(l) {
+  let itens = [];
+  try { itens = JSON.parse(String(l[24] || '[]')); } catch (e) { itens = []; }
+  return { id: Number(l[0]), pedido: Number(l[1]), data: String(l[2]), hora: String(l[3]), momento: Number(l[4]) || 0,
+    funcionarioId: Number(l[5]) || 0, funcionario: String(l[6]), caixaId: Number(l[7]) || 0, tipo: String(l[8]), bairro: String(l[9] || ''),
+    itensTexto: String(l[10] || ''), subtotal: moedaNum_(l[11]), desconto: moedaNum_(l[12]), taxa: moedaNum_(l[13]), total: moedaNum_(l[14]),
+    dinheiro: moedaNum_(l[15]), pix: moedaNum_(l[16]), debito: moedaNum_(l[17]), credito: moedaNum_(l[18]), recebido: moedaNum_(l[19]), troco: moedaNum_(l[20]),
+    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens };
+}
+function registrarVenda(req) {
+  const v = req.venda || {};
+  const quem = vendedor_(req);
+  const itens = (v.itens || []).slice(0, 100).map(i => ({ produtoId: Number(i.produtoId) || 0, nome: texto_(i.nome, 80), preco: moedaNum_(i.preco),
+    qtd: Math.max(1, Math.round(Number(i.qtd) || 1)), obs: texto_(i.obs, 120) })).filter(i => i.nome);
+  if (!itens.length) throw new Error('Pedido sem itens');
+  const subtotal = moedaNum_(itens.reduce((t, i) => t + i.preco * i.qtd, 0));
+  const desconto = Math.min(moedaNum_(v.desconto), subtotal), taxa = moedaNum_(v.taxaEntrega);
+  const total = moedaNum_(subtotal - desconto + taxa);
+  const pag = {}; FORMAS_PDV.forEach(f => { pag[f] = 0; });
+  (v.pagamentos || []).forEach(p => { if (FORMAS_PDV.indexOf(p.forma) >= 0) pag[p.forma] = moedaNum_(pag[p.forma] + moedaNum_(p.valor)); });
+  const recebido = moedaNum_(v.recebido || pag.Dinheiro);
+  const pagoSemTroco = moedaNum_(pag.Pix + pag['Débito'] + pag['Crédito']);
+  if (moedaNum_(pagoSemTroco + Math.max(pag.Dinheiro, recebido)) + 0.001 < total) throw new Error('Pagamento menor que o total do pedido');
+  // dinheiro que fica no caixa = total − outras formas; o resto é troco
+  const dinheiroFica = Math.max(0, moedaNum_(total - pagoSemTroco));
+  const troco = Math.max(0, moedaNum_(recebido - dinheiroFica));
+  const idCliente = texto_(v.idCliente, 60);
+  return comTrava(() => {
+    const todas = linhas('Vendas');
+    if (idCliente) { const ja = todas.find(l => String(l[23]) === idCliente); if (ja) { const x = lerVenda_(ja); return { venda: x, repetida: true }; } }
+    const agora = Number(v.momentoCliente) && Math.abs(Date.now() - Number(v.momentoCliente)) < 3 * 86400000 && v.offline ? Number(v.momentoCliente) : Date.now();
+    const hoje = dia_(agora);
+    let pedido = 0;
+    todas.forEach(l => { if (dia_(Number(l[4]) || 0) === hoje) pedido = Math.max(pedido, Number(l[1]) || 0); });
+    pedido++;
+    let caixaId = 0;
+    if (quem.id) {
+      const ab = linhas('Caixa').map(lerCaixa_).filter(c => c.funcionarioId === quem.id && c.status === 'Aberto').sort((a, b) => b.aberturaMs - a.aberturaMs)[0];
+      if (ab) caixaId = ab.id;
+    }
+    const tipo = v.tipo === 'Delivery' ? 'Delivery' : 'Balcão';
+    const texto = itens.map(i => i.qtd + 'x ' + i.nome + (i.obs ? ' (' + i.obs + ')' : '') + ' ' + moedaTxt_(i.preco * i.qtd)).join('; ');
+    const id = proximoId('Vendas');
+    aba('Vendas').appendRow([id, pedido, formatar(agora, 'dd/MM/yyyy'), formatar(agora, 'HH:mm'), agora, quem.id, quem.nome, caixaId, tipo, texto_(v.bairro, 60), texto,
+      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens)]);
+    const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
+    return { venda: venda };
+  });
+}
+function totaisVendas_(lista) {
+  const t = { qtd: 0, total: 0, dinheiro: 0, pix: 0, debito: 0, credito: 0, desconto: 0, taxa: 0, canceladas: 0 };
+  lista.forEach(v => {
+    if (v.status === 'Cancelada') { t.canceladas++; return; }
+    t.qtd++; t.total += v.total; t.dinheiro += v.dinheiro; t.pix += v.pix; t.debito += v.debito; t.credito += v.credito; t.desconto += v.desconto; t.taxa += v.taxa;
+  });
+  Object.keys(t).forEach(k => { t[k] = moedaNum_(t[k]); });
+  return t;
+}
+function totaisPdvDoCaixa_(caixaId) {
+  const lista = linhas('Vendas').filter(l => Number(l[7]) === Number(caixaId)).map(lerVenda_);
+  return lista.length ? totaisVendas_(lista) : null;
+}
+function vendasDia(req) {
+  vendedor_(req);   // só quem está logado
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
+  const lista = linhas('Vendas').map(lerVenda_).filter(v => dia_(v.momento) === dia).sort((a, b) => b.momento - a.momento);
+  return { dia: dia, vendas: lista, totais: totaisVendas_(lista) };
+}
+function vendasPeriodo(req) {
+  const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();
+  const lista = linhas('Vendas').map(lerVenda_).filter(v => v.momento >= inicio && v.momento <= fim);
+  const produtos = {};
+  lista.filter(v => v.status !== 'Cancelada').forEach(v => v.itens.forEach(i => {
+    const p = produtos[i.nome] = produtos[i.nome] || { nome: i.nome, qtd: 0, total: 0 };
+    p.qtd += i.qtd; p.total = moedaNum_(p.total + i.preco * i.qtd);
+  }));
+  return { totais: totaisVendas_(lista), produtos: Object.keys(produtos).map(k => produtos[k]).sort((a, b) => b.total - a.total),
+    porDia: lista.filter(v => v.status !== 'Cancelada').reduce((m, v) => { const d = dia_(v.momento); m[d] = moedaNum_((m[d] || 0) + v.total); return m; }, {}) };
+}
+function cancelarVenda(req) {
+  const motivo = validarMotivo(req.motivo);
+  return comTrava(() => {
+    const n = linhaDoId('Vendas', req.id); if (n < 0) throw new Error('Venda não encontrada');
+    const sh = aba('Vendas'), v = lerVenda_(sh.getRange(n, 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
+    if (v.status === 'Cancelada') throw new Error('Esta venda já está cancelada');
+    sh.getRange(n, 22, 1, 2).setValues([['Cancelada', formatar(Date.now(), 'dd/MM/yyyy HH:mm') + ' — ' + motivo]]);
+    return { id: v.id, pedido: v.pedido, total: v.total };
+  });
 }

@@ -79,15 +79,23 @@ async function carregarPainelCaixa() {
     const r = await api("caixaHistorico", { inicio: p.antIni, fim: p.fimMs });
     const atual = r.caixas.filter(c => c.aberturaMs >= p.iniMs && c.aberturaMs <= p.fimMs);
     const antes = r.caixas.filter(c => c.aberturaMs >= p.antIni && c.aberturaMs <= p.antFim);
-    painelDados = { p: p, atual: atual, t: somarCaixas(atual), a: somarCaixas(antes) };
+    painelDados = { p: p, atual: atual, t: somarCaixas(atual), a: somarCaixas(antes), pdv: null };
+    try { const v = await api("vendasPeriodo", { inicio: p.iniMs, fim: p.fimMs }); if (v.totais.qtd) painelDados.pdv = v; } catch (e) { /* sem PDV ainda */ }
   } catch (e) { corpo.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
   desenharPainelCaixa();
 }
 
 function desenharPainelCaixa() {
   const { p, atual, t, a } = painelDados, corpo = $("pcCorpo");
-  if (!t.fechados) {
+  if (!t.fechados && !painelDados.pdv) {
     corpo.innerHTML = '<p class="vazio">Nenhum caixa fechado em ' + esc(p.nome) + "." + (t.abertos ? "<br>" + t.abertos + " caixa(s) ainda aberto(s)." : "") + "</p>";
+    return;
+  }
+  if (!t.fechados) {   // ainda sem caixa fechado no período: mostra só as vendas do PDV
+    const pdv0 = painelDados.pdv, top0 = pdv0.produtos.slice(0, 8), max0 = Math.max(1, ...top0.map(x => x.total));
+    corpo.innerHTML = '<div class="pc-frase">Ainda não há caixa fechado em <strong>' + esc(p.nome) + "</strong>. Pelo PDV foram <strong>" + pdv0.totais.qtd + " pedido(s)</strong>, somando <strong>" + moeda(pdv0.totais.total) + "</strong>.</div>" +
+      '<div class="painel pc-bloco"><h3>🍗 Mais vendidos (PDV)</h3>' + top0.map((x, i) => '<div class="pc-barra-h' + (i === 0 ? " topo" : "") + '"><div class="pc-rot"><span>' + esc(x.nome) + " <small>(" + x.qtd + ")</small></span><span><strong>" + moeda(x.total) + "</strong></span></div>" +
+        '<div class="pc-trilho"><div style="width:' + Math.max(x.total / max0 * 100, 2).toFixed(1) + '%;background:#1565C0"></div></div></div>').join("") + "</div>";
     return;
   }
   const cats = Object.entries(t.porCategoria).sort((x, y) => y[1] - x[1]);
@@ -142,6 +150,14 @@ function desenharPainelCaixa() {
     '<div class="pc-legenda"><span><i class="v"></i> Vendas</span><span><i class="g"></i> Gastos</span>' +
     (melhor ? "<span>⭐ Melhor " + (p.agrupar === "mes" ? "mês" : "dia") + ": <strong>" + (p.agrupar === "mes" ? MESES_CURTOS[Number(melhor.slice(5, 7)) - 1] + "/" + melhor.slice(0, 4) : diaExibir(melhor)) + "</strong> (" + moeda(grupos[melhor].v) + ")</span>" : "") +
     "</div></div>";
+  const pdv = painelDados.pdv;
+  if (pdv) {
+    const top = pdv.produtos.slice(0, 6), maxP = Math.max(1, ...top.map(x => x.total));
+    html += '<div class="painel pc-bloco"><h3>🍗 Mais vendidos (PDV)</h3>' +
+      '<p class="dica" style="margin-top:0">' + pdv.totais.qtd + " pedido(s) • ticket médio <strong>" + moeda(pdv.totais.total / pdv.totais.qtd) + "</strong>" + (pdv.totais.canceladas ? " • " + pdv.totais.canceladas + " cancelado(s)" : "") + "</p>" +
+      top.map((x, i) => '<div class="pc-barra-h' + (i === 0 ? " topo" : "") + '"><div class="pc-rot"><span>' + esc(x.nome) + " <small>(" + x.qtd + ")</small></span><span><strong>" + moeda(x.total) + "</strong></span></div>" +
+        '<div class="pc-trilho"><div style="width:' + Math.max(x.total / maxP * 100, 2).toFixed(1) + '%;background:#1565C0"></div></div></div>').join("") + "</div>";
+  }
   html += '<button class="btn whats largo" id="pcWhats">📲 Enviar resumo no WhatsApp</button>';
   corpo.innerHTML = html;
   $("pcWhats").onclick = () => {

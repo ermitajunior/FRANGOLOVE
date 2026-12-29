@@ -155,3 +155,11 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - Ícone colorido da área no topo de cada tela; busca de configurações no Administrador; modo escuro (botão 🌙 no topo da tela inicial).
 - Fechamento de caixa em 3 etapas (Gastos → Recebimentos → Conferir e fechar) com o dinheiro esperado sempre visível.
 - **Painel do Caixa** (Administrador → Caixa): escolha o período (este mês, mês passado, 7/30 dias, este ano, ano passado ou datas) e veja quanto entrou (vendas), quanto saiu (gastos), quanto sobrou, comparação com o mesmo período anterior, onde mais gastou (barras por categoria), como recebeu (maquininha × dinheiro) e o gráfico dia a dia ou mês a mês. Resumo também pelo WhatsApp.
+
+## Vendas (PDV)
+- **Nova venda** (também no botão "Vender" da barra de baixo): produtos por categoria e busca, quantidade, observação por item, Balcão ou Delivery (taxa automática pela tabela do Delivery), desconto, pagamento em Dinheiro/Pix/Débito/Crédito (pode dividir) com cálculo de troco. Gera o nº do pedido do dia e o comprovante (não fiscal) pelo WhatsApp.
+- **Sem internet**: a venda fica guardada no aparelho e é enviada sozinha quando a conexão volta (aviso no início e nas telas de venda).
+- **Vendas do dia**: total, nº de pedidos, ticket médio, por forma de pagamento; detalhe de cada pedido; o administrador pode cancelar (com motivo — fica no Histórico).
+- **Produtos** (Admin → Vendas (PDV)): nome, categoria, preço, ordem e ativo.
+- **Integração**: no fechamento de caixa aparecem as vendas do PDV daquele caixa com o botão "Usar esses valores"; no Painel do Caixa aparecem os mais vendidos e o ticket médio.
+- A nota fiscal (NFC-e) continua sendo emitida no sistema de nota da loja.
