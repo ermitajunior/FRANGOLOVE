@@ -524,7 +524,8 @@ function desenharPendentes() {
         '<div style="margin:2px 0 6px"><span class="chip-mini">' + (v.tipo === "Delivery" ? "🛵 Delivery" + (v.bairro ? " · " + esc(v.bairro) : "") : "🍽 Balcão") + '</span> <span class="t2" style="font-size:13px">' + moeda(v.total) + " · " + esc(formaPagPendente(v)) + "</span></div>" +
         (v.itens || []).map(it => '<div class="pend-item">' + esc(String(it.qtd)) + "x " + esc(it.nome) + "</div>" + (it.obs ? '<div class="pend-obs">→ ' + esc(it.obs) + "</div>" : "")).join("") +
         (v.obs ? '<div class="pend-obs">Obs.: ' + esc(v.obs) + "</div>" : "") +
-        '<div class="pend-bts"><button class="btn pend-ok" data-pend-ok="' + i + '">✅ Entregue</button><button class="btn pend-cancel" data-pend-cancel="' + i + '">✖ Cancelar</button></div></div>';
+        '<div class="pend-bts"><button class="btn pend-ok" data-pend-ok="' + i + '">✅ Entregue</button><button class="btn pend-cancel" data-pend-cancel="' + i + '">✖ Cancelar</button></div>' +
+        '<button class="btn largo pend-via" data-pend-via="' + i + '">🖨 Imprimir via da cozinha</button></div>';
     }).join("");
 }
 function resumoItensPend(v) { return (v.itens || []).map(it => "<b>" + esc(String(it.qtd)) + "x " + esc(it.nome) + "</b>" + (it.obs ? " (" + esc(it.obs) + ")" : "")).join("<br>"); }
@@ -556,8 +557,9 @@ function pedidoCancelar(i) {
   $("mPendDev").querySelectorAll(".forma-btn").forEach(b => b.onclick = () => $("mPendDev").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b)));
 }
 document.addEventListener("click", e => {
-  const t = e.target && e.target.closest ? e.target.closest("#pdvPendBtn,[data-pend-ok],[data-pend-cancel]") : null; if (!t) return;
+  const t = e.target && e.target.closest ? e.target.closest("#pdvPendBtn,[data-pend-ok],[data-pend-cancel],[data-pend-via]") : null; if (!t) return;
   if (t.id === "pdvPendBtn") location.hash = "pendentes";
+  else if (t.dataset.pendVia !== undefined) { const v = pdvPendentes[Number(t.dataset.pendVia)]; if (v) imprimirComprovantePdv(v, true); }
   else if (t.dataset.pendOk !== undefined) pedidoEntregue(Number(t.dataset.pendOk));
   else if (t.dataset.pendCancel !== undefined) pedidoCancelar(Number(t.dataset.pendCancel));
 });
@@ -917,11 +919,11 @@ function htmlReciboPdv(v, largura) {
 /** 2ª via: número do pedido grande + itens com observações, sem preços (para a cozinha / retirada). */
 const cortarEntreVias = () => { try { return localStorage.getItem("pdv_cortar_vias") !== "0"; } catch (e) { return true; } };
 const viaPedidoLigada = () => { try { return localStorage.getItem("pdv_via_pedido") !== "0"; } catch (e) { return true; } };
-function htmlViaPedido(v) {
+function htmlViaPedido(v, sozinha) {
   const itens = v.itens || [];
   const cortar = cortarEntreVias();
-  return (cortar ? '<div class="corte"></div><div class="via cortada">' : '<div class="via"><div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>') +
-    '<div class="c via-tit">VIA DO PEDIDO</div>' +
+  return (sozinha ? '<div class="via" style="margin-top:0;padding-top:0">' : cortar ? '<div class="corte"></div><div class="via cortada">' : '<div class="via"><div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>') +
+    '<div class="c via-tit">VIA DO PEDIDO</div>' + (sozinha ? '<div class="c peq">(reimpressão ' + esc(fmtHoraCurta(agoraCerta())) + ")</div>" : "") +
     (v.teste ? '<div class="c b">*** TESTE ***</div>' : "") +
     '<div class="c via-num">Nº ' + esc(String(v.pedido || "—")) + "</div>" +
     '<div class="c">' + esc(v.data || fmtData(agoraCerta())) + " " + esc(v.hora || fmtHoraCurta(agoraCerta())) + "</div>" +
@@ -934,7 +936,7 @@ function htmlViaPedido(v) {
     "</div>";
 }
 /** PDF do tamanho da bobina (para mandar ao app da impressora no Android). */
-async function pdfReciboPdv(v) {
+async function pdfReciboPdv(v, soVia) {
   await novoPdf();
   const mm = larguraRecibo(), m = margemRecibo(), w = mm - 2 * m, fs = (mm < 70 ? 7 : 8) * letraRecibo() / 100;
   const linhas = [];
@@ -967,7 +969,7 @@ async function pdfReciboPdv(v) {
       y += l.grande ? 6 : 4.2;
     });
   });
-  if (viaPedidoLigada()) {
+  if (viaPedidoLigada() || soVia) {
     const itens = v.itens || [], V = [];
     V.push(["VIA DO PEDIDO", fs + 1, true]); if (v.teste) V.push(["*** TESTE ***", fs, true]);
     V.push(["Nº " + (v.pedido || "—"), fs + 16, true, 12]); V.push([(v.data || "") + " " + (v.hora || ""), fs, false]);
@@ -984,15 +986,21 @@ async function pdfReciboPdv(v) {
       doc.splitTextToSize(t, w).forEach(p => { doc.text(p, esq ? m : mm / 2, yv, { align: esq ? "left" : "center" }); yv += tam * 0.45 + 1.2; });
     });
   }
+  if (soVia && doc.getNumberOfPages() > 1) doc.deletePage(1);
   return doc;
 }
-async function imprimirComprovantePdv(v) {
+/** Só a via do pedido (cozinha), para reimprimir. */
+function htmlSoViaPedido(v) {
+  const doc = htmlReciboPdv(v), i = doc.indexOf("<body>");
+  return doc.slice(0, i + 6) + htmlViaPedido(v, true) + "</body></html>";
+}
+async function imprimirComprovantePdv(v, soVia) {
   await atualizarDadosRecibo();
-  const html = htmlReciboPdv(v);
+  const html = soVia ? htmlSoViaPedido(v) : htmlReciboPdv(v);
   if (window.AndroidPonto && window.AndroidPonto.imprimirHtml) {
-    modal("Imprimir pedido nº " + (v.pedido || ""), '<p>Escolha como imprimir:</p><p class="dica">Impressora Epson de cupom no celular: instale o app <strong>Epson TM Print Assistant</strong> e use a 2ª opção, ou ative um serviço de impressão do Android para usar a 1ª.</p>',
+    modal((soVia ? "Imprimir via da cozinha nº " : "Imprimir pedido nº ") + (v.pedido || ""), '<p>Escolha como imprimir:</p><p class="dica">Impressora Epson de cupom no celular: instale o app <strong>Epson TM Print Assistant</strong> e use a 2ª opção, ou ative um serviço de impressão do Android para usar a 1ª.</p>',
       [{ texto: "🖨 Impressoras do Android", classe: "principal", acao: () => { window.AndroidPonto.imprimirHtml("Pedido " + (v.pedido || ""), html, larguraRecibo()); } },
-       { texto: "📄 Enviar PDF para o app da impressora", acao: async () => { const doc = await pdfReciboPdv(v); await compartilharArquivo({ blob: doc.output("blob"), nome: "Pedido_" + (v.pedido || "offline") + ".pdf", tipo: "application/pdf" }); } },
+       { texto: "📄 Enviar PDF para o app da impressora", acao: async () => { const doc = await pdfReciboPdv(v, soVia); await compartilharArquivo({ blob: doc.output("blob"), nome: "Pedido_" + (v.pedido || "offline") + ".pdf", tipo: "application/pdf" }); } },
        { texto: "Cancelar" }]);
     return;
   }
