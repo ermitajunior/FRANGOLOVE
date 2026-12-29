@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 32; // 32 = cabeçalho do comprovante: Frango Love Ltda + telefone
+const VERSAO_CODIGO = 33; // 33 = cabeçalho do comprovante: Frango Love Ltda, CNPJ, endereço e telefone
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -193,12 +193,12 @@ function configurar() {
 
 /** Cabeçalho do comprovante pedido pelo dono (aplicado uma única vez; depois pode mudar em Configurações). */
 function ajustarRecibo_() {
-  if (lerConfig('recibo_ajuste_1', '')) return;
+  if (lerConfig('recibo_ajuste_2', '')) return;
   gravarConfig('recibo_razao', 'Frango Love Ltda');
+  gravarConfig('recibo_cnpj', '46.437.593/0001-59');
+  gravarConfig('recibo_endereco', 'Cacoal Shopping — Praça de Alimentação — Cacoal/RO');
   gravarConfig('recibo_telefone', '(69) 98160-6871');
-  gravarConfig('recibo_cnpj', '');
-  gravarConfig('recibo_endereco', '');
-  gravarConfig('recibo_ajuste_1', 'Sim');
+  gravarConfig('recibo_ajuste_2', 'Sim');
 }
 function info() {
   try { ajustarRecibo_(); } catch (e) { /* segue */ }
