@@ -327,3 +327,43 @@ html[data-tema="escuro"] .pdv-itens .pdv-obs-item { background: #2A2614; border-
 .prod-info { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
 .prod-acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .prod-acoes .btn { padding: 8px 4px; min-height: 40px; font-size: 13px; }
+
+/* ===== PDV — layout em lista (padrão) ===== */
+.pdv-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pdv-topo .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.pdv-cats button i { font-style: normal; margin-right: 4px; }
+.pdv-modo-lista .pdv-corpo { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.pdv-modo-lista .pdv-cats { flex-direction: column; overflow: visible; padding: 0; gap: 4px; position: sticky; top: 64px; align-self: start; }
+.pdv-modo-lista .pdv-cats button { border-radius: 12px; padding: 8px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; line-height: 1.15; }
+.pdv-modo-lista .pdv-cats button i { font-size: 20px; margin: 0; }
+.pdv-modo-lista .pdv-grade { display: block; background: var(--cartao); border-radius: 14px; padding: 0 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.pdv-linha { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.pdv-linha:last-child { border-bottom: 0; }
+.pdv-linha-info { flex: 1; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
+.pdv-linha-info .nome { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.pdv-linha-info .preco { color: var(--marca); font-weight: 800; font-size: 14px; }
+.pdv-linha-info .preco small { font-weight: 400; font-size: 11px; }
+.pdv-linha.tem .nome { color: var(--marca); }
+.pdv-bt { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 0; font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; }
+.pdv-bt.mais { background: var(--marca); color: #fff; }
+.pdv-bt.menos { background: var(--marca-clara); color: var(--marca); }
+.pdv-q { min-width: 18px; text-align: center; font-size: 16px; }
+.pdv-painel { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 4; grid-column: 1 / -1; background: var(--cartao); border: 2px solid var(--marca); border-radius: 16px; padding: 10px 12px; box-shadow: 0 -4px 16px rgba(0,0,0,.12); margin-top: 10px; }
+body:not(.com-nav) .pdv-painel { bottom: 10px; }
+.pdv-painel-tit { font-size: 12px; font-weight: 700; color: var(--texto2); margin-bottom: 4px; }
+.pdv-painel-itens { max-height: 96px; overflow-y: auto; }
+.pdv-painel-item { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 2px 0; }
+.pdv-painel-rodape { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; border-top: 1px solid var(--borda); padding-top: 8px; }
+.pdv-painel-rodape div { display: flex; flex-direction: column; }
+.pdv-painel-rodape strong { font-size: 20px; }
+.pdv-painel-rodape .btn { padding: 12px 22px; font-size: 16px; }
+/* tablet / computador: três colunas (categorias | produtos | pedido) */
+@media (min-width: 900px) {
+  .pdv-modo-lista .pdv-corpo { grid-template-columns: 90px minmax(0, 1fr) 320px; align-items: start; }
+  .pdv-modo-lista .pdv-painel { position: sticky; top: 64px; bottom: auto; grid-column: auto; margin-top: 0; display: block !important; min-height: 160px; }
+  .pdv-modo-lista .pdv-painel.oculto:empty::before { content: "🧾 O pedido aparece aqui"; color: var(--texto2); }
+  .pdv-modo-lista .pdv-painel-itens { max-height: 50vh; }
+}
+@media (min-width: 900px) { body:has(#tela-pdv:not(.oculto)) main { max-width: 1280px; } }
+.pdv-modo-lista .pdv-meio { padding-bottom: 170px; }
+@media (min-width: 900px) { .pdv-modo-lista .pdv-meio { padding-bottom: 12px; } }
