@@ -1,7 +1,7 @@
 "use strict";
 // Login do app: ao abrir, pede o código de entrada. Senha do administrador = acesso total;
 // código de um funcionário = só as funções do dia a dia (sem as áreas administrativas).
-// Fica logado neste aparelho até tocar em "Sair".
+// Fica logado neste aparelho até tocar em "Sair" — e todas as contas saem sozinhas todo dia às 00:01 (Rondônia).
 
 document.querySelector("main").insertAdjacentHTML("afterbegin", `
   <section id="tela-login" class="oculto">
@@ -41,7 +41,7 @@ async function entrarNoApp() {
   try {
     const r = await api("entrar", { pin: pin });
     $("loginPin").value = "";
-    salvarLogin({ papel: r.papel, id: r.id, nome: r.nome, token: r.token });
+    salvarLogin({ papel: r.papel, id: r.id, nome: r.nome, token: r.token, em: agoraCerta() });
     montarTodasGrades();
     if (location.hash) location.hash = ""; else rota();
     aviso(r.papel === "admin" ? "Bem-vindo, administrador" : "Olá, " + r.nome + "!");
@@ -61,8 +61,33 @@ function sairDoApp(semPerguntar) {
   modal("Sair do app?", "<p>Para entrar de novo será preciso digitar o código de entrada.</p>",
     [{ texto: "Cancelar" }, { texto: "Sair", classe: "perigo", acao: sair }]);
 }
+// ---------------------------------------------------------------- Saída automática diária às 00:01 (horário de Rondônia)
+function corteDiarioLogin(agora) {
+  const d = emRondonia(agora);
+  let corte = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 1) - FUSO_RONDONIA_MS;   // hoje 00:01 em Rondônia
+  if (agora < corte) corte -= 864e5;                                                                     // entre 00:00 e 00:01 vale o de ontem
+  return corte;
+}
+function conferirSaidaDiaria() {
+  if (!LOGIN) return false;
+  const agora = agoraCerta();
+  if (!LOGIN.em) { salvarLogin(Object.assign({}, LOGIN, { em: agora })); return false; }   // logins antigos: contam a partir de agora
+  if (LOGIN.em < corteDiarioLogin(agora)) {
+    salvarLogin(null);
+    try { sessionStorage.removeItem("ponto_admin"); } catch (e) {}
+    montarTodasGrades();
+    if (location.hash) location.hash = ""; else rota();
+    setTimeout(() => modal("Novo dia, novo acesso", "<p>Por segurança, todas as contas saem sozinhas todo dia às <strong>00:01</strong>.</p><p>Digite o seu código de entrada para continuar.</p>", [{ texto: "OK", classe: "principal" }]), 300);
+    return true;
+  }
+  return false;
+}
+setInterval(conferirSaidaDiaria, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirSaidaDiaria(); });
+
 /** Ao abrir o app, confere se o login salvo ainda vale (código ou senha podem ter mudado). */
 async function conferirSessao() {
+  if (conferirSaidaDiaria()) return;
   if (!LOGIN || !scriptUrl()) return;
   try {
     const r = await api("entrar", { token: LOGIN.token });
