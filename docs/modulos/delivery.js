@@ -60,18 +60,30 @@ function guardarMotoboys(l) { try { localStorage.setItem("motoboys", JSON.string
 function motoboysGuardados() { try { return JSON.parse(localStorage.getItem("motoboys") || "null") || [{ nome: "Samuel", telefone: "5569984722093" }, { nome: "Igor", telefone: "5569993958828" }]; } catch (e) { return []; } }
 function hojeInput() { return diaChave(agoraCerta()); }
 /** Nomes sugeridos ao digitar o motoboy: os cadastrados + os já digitados neste aparelho. */
+const DIAS_RECENTE = 7, MAX_BOTOES_MOTO = 6;
+/** Uso recente: { nome minúsculo: [Nome, último uso em ms] } (deste aparelho + o que vem da planilha). */
+function usoMotoboys() { try { return JSON.parse(localStorage.getItem("motoboys_uso") || "{}"); } catch (e) { return {}; } }
+function guardarRecentes(lista) {   // nomes da planilha (entregas dos últimos 7 dias, mais recente primeiro)
+  try { localStorage.setItem("motoboys_recentes_srv", JSON.stringify(lista || [])); } catch (e) {}
+}
+/** Só quem trabalhou nos últimos 7 dias, no máximo 6, do mais recente para o mais antigo. */
 function nomesMotoboys() {
-  let usados = []; try { usados = JSON.parse(localStorage.getItem("motoboys_usados") || "[]"); } catch (e) {}
-  return [...new Set(motoboysGuardados().map(m => m.nome).concat(usados).filter(Boolean))];
+  let srv = []; try { srv = JSON.parse(localStorage.getItem("motoboys_recentes_srv") || "[]"); } catch (e) {}
+  const u = usoMotoboys(), limite = Date.now() - DIAS_RECENTE * 864e5;
+  const locais = Object.keys(u).map(k => u[k]).filter(x => x[1] >= limite).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const vistos = new Set(), out = [];
+  locais.concat(srv).forEach(n => { const k = String(n).toLowerCase(); if (n && !vistos.has(k)) { vistos.add(k); out.push(n); } });
+  return out.slice(0, MAX_BOTOES_MOTO);
 }
 function lembrarMotoboy(nome) {
   nome = String(nome || "").trim(); if (!nome) return;
-  try { const u = JSON.parse(localStorage.getItem("motoboys_usados") || "[]").filter(x => x.toLowerCase() !== nome.toLowerCase()); u.unshift(nome); localStorage.setItem("motoboys_usados", JSON.stringify(u.slice(0, 15))); } catch (e) {}
+  const u = usoMotoboys(); u[nome.toLowerCase()] = [nome, Date.now()];
+  try { localStorage.setItem("motoboys_uso", JSON.stringify(u)); } catch (e) {}
 }
 function preencherListaMotoboys() { /* sugestões agora são botões (htmlChipsMotoboys) */ }
 /** Botões com os motoboys já usados: um toque preenche nome e telefone (a lista do Android ficava transparente). */
 function htmlChipsMotoboys(idNome, idTel) {
-  const nomes = nomesMotoboys().slice(0, 8);
+  const nomes = nomesMotoboys();
   if (!nomes.length) return "";
   return '<div class="moto-chips">' + nomes.map(n => '<button type="button" class="chip-moto" data-moto-nome="' + esc(n) + '" data-alvo="' + idNome + '" data-alvo-tel="' + idTel + '">🛵 ' + esc(n) + "</button>").join("") + "</div>";
 }
@@ -125,7 +137,7 @@ async function abrirAcerto() {
 }
 async function carregarAcerto() {
   const div = $("acLista"); div.innerHTML = '<p class="vazio">Carregando…</p>';
-  try { acDados = await api("entregasDia", { dia: hojeInput(), pin: LOGIN.token }); guardarMotoboys(acDados.motoboys); }
+  try { acDados = await api("entregasDia", { dia: hojeInput(), pin: LOGIN.token }); guardarMotoboys(acDados.motoboys); guardarRecentes(acDados.recentes); }
   catch (e) { div.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; return; }
   const p = acDados.pendentes, r = acDados.resumo, hoje = acDados.dia;
   $("acResumo").innerHTML = '<div class="pc-cards"><div class="pc-card saiu"><span>⏳ A pagar</span><strong>' + moeda(p.total) + "</strong><small>" + p.qtd + " entrega(s)</small></div>" +

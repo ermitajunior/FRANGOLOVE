@@ -157,7 +157,7 @@ async function conferirCaixaPdv() {
 async function abrirPdv() {
   conferirCaixaPdv();
   carregarPendentes();
-  apiSilenciosa("motoboys", { pin: LOGIN.token }).then(r => { if (typeof guardarMotoboys === "function") guardarMotoboys(r.motoboys); }).catch(() => {});
+  apiSilenciosa("motoboys", { pin: LOGIN.token }).then(r => { if (typeof guardarMotoboys === "function") { guardarMotoboys(r.motoboys); guardarRecentes(r.recentes); } }).catch(() => {});
   aplicarModoPdv(); atualizarProxNumero();
   mostrarVistaPdv("produtos");
   desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila();

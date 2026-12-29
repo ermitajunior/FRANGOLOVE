@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 53; // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 54; // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -202,7 +202,7 @@ const ACOES = {
   pedidosPendentes: { fn: req => { vendedor_(req); return { pedidos: pedidosPendentes_() }; } },
   pedidoEntregue: { fn: pedidoEntregue_ },
   pedidoCancelar: { fn: pedidoCancelar_ },
-  motoboys: { fn: req => { vendedor_(req); return { motoboys: motoboys_() }; } },
+  motoboys: { fn: req => { vendedor_(req); return { motoboys: motoboys_(), recentes: motoboysRecentes_() }; } },
   salvarMotoboys: { admin: true, fn: req => { const l = (Array.isArray(req.motoboys) ? req.motoboys : []).map(m => ({ nome: texto_(m.nome, 40), telefone: String(m.telefone || '').replace(/\D/g, '').slice(0, 15) })).filter(m => m.nome);
     gravarConfig('motoboys', JSON.stringify(l)); return { motoboys: l }; } },
   entregasDia: { fn: entregasDia_ },
@@ -2003,6 +2003,13 @@ function excluirVendasDia_(req) {
 }
 // ---------------------------------------------------------------- Delivery: acerto com motoboys
 const MOTOBOYS_PADRAO = [{ nome: 'Samuel', telefone: '5569984722093' }, { nome: 'Igor', telefone: '5569993958828' }];
+/** Motoboys que fizeram entrega nos últimos 7 dias, do mais recente para o mais antigo. */
+function motoboysRecentes_() {
+  const limite = Date.now() - 7 * 24 * 3600 * 1000, vistos = {};
+  linhas('Entregas').filter(l => l[0] !== '').map(lerEntrega_).filter(e => e.motoboy && e.momento >= limite && e.status !== 'Cancelada')
+    .forEach(e => { const k = e.motoboy.toLowerCase(); if (!vistos[k] || vistos[k].momento < e.momento) vistos[k] = { nome: e.motoboy, momento: e.momento }; });
+  return Object.keys(vistos).map(k => vistos[k]).sort((a, b) => b.momento - a.momento).map(x => x.nome);
+}
 function motoboys_() { try { const l = JSON.parse(lerConfig('motoboys', '') || 'null'); if (Array.isArray(l)) return l; } catch (e) { /* padrão */ } return MOTOBOYS_PADRAO; }
 /** Guarda nome + telefone na lista de motoboys (para sugerir e preencher o telefone depois). */
 function registrarMotoboy_(nome, tel) {
@@ -2036,7 +2043,7 @@ function entregasDia_(req) {
   vendedor_(req);
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
   const lista = linhas('Entregas').filter(x => x[0] !== '').map(lerEntrega_).filter(e => dia_(e.momento) === dia && e.status !== 'Cancelada').sort((a, b) => a.momento - b.momento);
-  return { dia: dia, entregas: lista, pendentes: pendentesMotoboys_(), motoboys: motoboys_(), resumo: resumoEntregas_(dia) };
+  return { dia: dia, entregas: lista, pendentes: pendentesMotoboys_(), motoboys: motoboys_(), recentes: motoboysRecentes_(), resumo: resumoEntregas_(dia) };
 }
 function salvarEntrega_(req) {
   const q = vendedor_(req), e = req.entrega || {};
