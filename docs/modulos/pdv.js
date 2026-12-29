@@ -502,20 +502,21 @@ function htmlBotaoPendentes() {
 }
 function atualizarBotaoPendentes() { const b = $("pdvPendBtn"); if (b) b.outerHTML = htmlBotaoPendentes(); }
 async function carregarPendentes() {
-  if (!pdvOperacao()) pdvPendentes = pendTeste();
-  else { try { pdvPendentes = (await apiSilenciosa("pedidosPendentes", { pin: LOGIN.token })).pedidos; } catch (e) { /* mantém a última lista */ } }
+  // sempre busca na planilha (vale para o administrador sem caixa) e junta os pedidos de teste deste aparelho
+  try { pdvPendentes = (await apiSilenciosa("pedidosPendentes", { pin: LOGIN.token })).pedidos.concat(pendTeste()); }
+  catch (e) { if (!pdvPendentes.length) pdvPendentes = pendTeste(); }
   atualizarBotaoPendentes();
-  if (location.hash === "#pendentes") desenharPendentes();
+  if (location.hash === "#pendentes" || location.hash === "#pendentesadmin") desenharPendentes();
 }
 async function abrirPendentes() { desenharPendentes(); await carregarPendentes(); }
 function formaPagPendente(v) {
   return [["Dinheiro", v.dinheiro], ["Pix", v.pix], ["Débito", v.debito], ["Crédito", v.credito]].filter(x => Number(x[1]) > 0).map(x => x[0]).join(" + ") || "—";
 }
 function desenharPendentes() {
-  const ul = $("pendLista"); if (!ul) return;
+  const ul = $(location.hash === "#pendentesadmin" ? "pendListaAdm" : "pendLista"); if (!ul) return;
   if (!pdvPendentes.length) { ul.innerHTML = '<p class="vazio">✔ Nenhum pedido pendente.</p>'; return; }
   const agora = agoraCerta().getTime ? agoraCerta().getTime() : Date.now();
-  ul.innerHTML = (!pdvOperacao() ? '<p class="dica" style="color:var(--vermelho)">🧪 Modo teste: estes pedidos ficam só neste aparelho.</p>' : "") +
+  ul.innerHTML = (pdvPendentes.some(v => v.teste) ? '<p class="dica" style="color:var(--vermelho)">🧪 Pedidos de teste ficam só neste aparelho.</p>' : "") +
     pdvPendentes.map((v, i) => {
       const min = Math.max(0, Math.round((agora - Number(v.momento || agora)) / 60000)), cor = min >= 15 ? "#C62828" : min >= 5 ? "#FB8C00" : "#9E9E9E";
       return '<div class="painel pend-card" style="border-left-color:' + cor + '"><div class="pend-topo"><span class="pend-num">Nº ' + esc(String(v.pedido)) + "</span>" +
@@ -560,7 +561,7 @@ document.addEventListener("click", e => {
   else if (t.dataset.pendOk !== undefined) pedidoEntregue(Number(t.dataset.pendOk));
   else if (t.dataset.pendCancel !== undefined) pedidoCancelar(Number(t.dataset.pendCancel));
 });
-setInterval(() => { if ((location.hash === "#pdv" || location.hash === "#pendentes") && document.visibilityState === "visible" && temIdentidade()) carregarPendentes(); }, 60000);
+setInterval(() => { if ((location.hash === "#pdv" || location.hash === "#pendentes" || location.hash === "#pendentesadmin") && document.visibilityState === "visible" && temIdentidade()) carregarPendentes(); }, 60000);
 
 // ---------------------------------------------------------------- Cupons (administrador)
 let cupLista = [], cupHoje = "";
@@ -755,6 +756,10 @@ registrarModulo({
     <p class="dica" style="margin:0 0 10px">Pedidos aguardando entrega, do mais antigo para o mais novo.</p>
     <div id="pendLista"></div>
   </section>
+  <section id="tela-pendentesadmin" class="oculto">
+    <p class="dica" style="margin:0 0 10px">Pedidos de todos os caixas aguardando entrega. Atualiza sozinho a cada minuto.</p>
+    <div id="pendListaAdm"></div>
+  </section>
   <section id="tela-cupons" class="oculto">
     <div class="painel"><p class="dica" style="margin-top:0">Crie cupons com desconto em <strong>%</strong> ou <strong>valor fixo</strong>, data de validade e limite de usos. Na venda, a funcionária digita o código no campo "Cupom de desconto".</p>
       <button class="btn principal largo" id="cupNovo">+ Novo cupom</button></div>
@@ -772,6 +777,7 @@ registrarModulo({
   telas: [
     { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia },
     { tela: "pendentes", titulo: "Pedidos pendentes", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPendentes, pai: "pdv" },
+    { tela: "pendentesadmin", titulo: "Pedidos pendentes", cor: "#C62828", icone: "recibo", admin: true, noModulo: true, abrir: abrirPendentes },
     { tela: "cupons", titulo: "Cupons (admin)", cor: "#8E24AA", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirCupons },
     { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos },
   ],

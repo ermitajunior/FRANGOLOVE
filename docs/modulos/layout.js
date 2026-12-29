@@ -52,6 +52,7 @@ function desenharResumoInicio() {
   if (r.loja) {
     const l = r.loja;
     if (l.caixasAbertos.length) ch.push(chipAviso("💰 " + l.caixasAbertos.length + " caixa(s) aberto(s)", "amarelo", "caixaadmin"));
+    if (l.pedidosPendentes) ch.push(chipAviso("📋 " + l.pedidosPendentes + " pedido(s) aguardando entrega", "amarelo", "pendentesadmin"));
     if (l.motoboysPendente && l.motoboysPendente.qtd) ch.push(chipAviso("🛵 " + moeda(l.motoboysPendente.total) + " a pagar aos motoboys (" + l.motoboysPendente.qtd + ")", "amarelo", "acerto"));
     if (l.caixasSemConferir) ch.push(chipAviso("✔ " + l.caixasSemConferir + " caixa(s) sem conferência", "azul", "caixaadmin"));
     if (l.problemas) ch.push(chipAviso("🔧 " + l.problemas + " problema(s) de manutenção (48h)", "vermelho", "manuthist"));
@@ -133,6 +134,7 @@ const PALAVRAS_ADMIN = {
   caixaadmin: "caixa conferir corrigir excluir fechar administracao",
   produtos: "produtos cardapio preco pdv venda categoria",
   cupons: "cupom cupons desconto promocao promoção porcentagem validade",
+  pendentesadmin: "pedidos pendentes entrega aguardando cancelar entregue",
   vendasdia: "vendas do dia pedidos cancelar venda impressora comprovante",
   caixapainel: "painel grafico resumo vendas gastos lucro mes ano caixa ganho",
   manutequip: "equipamentos manutencao cadastro",
