@@ -316,7 +316,7 @@ function textoComprovantePdv(v) {
 let vdDados = null;
 const imprimirSozinho = () => { try { return localStorage.getItem("pdv_auto_imprimir") === "1"; } catch (e) { return false; } };
 async function abrirVendasDia() {
-  $("pdvLargura").value = String(larguraRecibo()); $("pdvMargem").value = String(margemRecibo()); $("pdvLetra").value = String(letraRecibo()); $("pdvAutoImp").checked = imprimirSozinho();
+  $("pdvLargura").value = String(larguraRecibo()); $("pdvMargem").value = String(margemRecibo()); $("pdvLetra").value = String(letraRecibo()); $("pdvViaPedido").checked = viaPedidoLigada(); $("pdvAutoImp").checked = imprimirSozinho();
   if (!$("vdDia").value) $("vdDia").value = diaChave(agoraCerta());
   atualizarAvisoFila(); enviarFilaPdv();
   carregarVendasDia();
@@ -491,6 +491,7 @@ registrarModulo({
           <div><label for="pdvLetra">Tamanho da letra</label><select id="pdvLetra"><option value="85">Pequena</option><option value="100">Normal</option><option value="115">Grande</option></select></div>
         </div>
         <p class="dica">Se as letras saírem cortadas nas bordas, aumente a margem e toque em "Imprimir teste".</p>
+        <label class="check"><input type="checkbox" id="pdvViaPedido"> Imprimir também a via do pedido (nº grande + itens, sem preço)</label>
         <label class="check"><input type="checkbox" id="pdvAutoImp"> Imprimir sozinho ao finalizar a venda</label>
         <button class="btn largo" id="pdvTesteImp">Imprimir teste</button>
       </details></div>
@@ -576,6 +577,7 @@ document.addEventListener("change", e => {
   if (id === "vdDia") carregarVendasDia();
   if (id === "pdvLargura") try { localStorage.setItem("pdv_largura", e.target.value); localStorage.removeItem("pdv_margem"); $("pdvMargem").value = String(margemRecibo()); } catch (x) {}
   if (id === "pdvMargem") try { localStorage.setItem("pdv_margem", e.target.value); } catch (x) {}
+  if (id === "pdvViaPedido") try { localStorage.setItem("pdv_via_pedido", e.target.checked ? "1" : "0"); } catch (x) {}
   if (id === "pdvLetra") try { localStorage.setItem("pdv_letra", e.target.value); } catch (x) {}
   if (id === "pdvAutoImp") try { localStorage.setItem("pdv_auto_imprimir", e.target.checked ? "1" : "0"); } catch (x) {}
 });
@@ -608,6 +610,10 @@ function htmlReciboPdv(v, largura) {
     ".sep{border-top:1px dashed #000;margin:2mm 0}.kv{display:flex;justify-content:space-between;gap:4px}.forte{font-weight:bold}" +
     "table{width:100%;border-collapse:collapse}th,td{padding:0;vertical-align:top}th{font-weight:normal;text-align:left}.r{text-align:right}" +
     ".item td{padding-top:1mm}.obs{font-size:" + px(estreito ? 9 : 10) + "}" +
+    ".via{margin-top:12mm;padding-top:2mm}.via-tit{font-weight:bold;font-size:" + px(estreito ? 12 : 13) + ";letter-spacing:1px}" +
+    ".via-num{font-size:" + px(estreito ? 34 : 40) + ";font-weight:bold;line-height:1.1;margin:1mm 0}.via-tipo{font-weight:bold;margin-top:1mm}.b{font-weight:bold}" +
+    ".via-item{font-size:" + px(estreito ? 12.5 : 14) + ";font-weight:bold;margin-top:1.5mm}.via-q{font-size:" + px(estreito ? 14 : 16) + "}" +
+    ".via-obs{font-size:" + px(estreito ? 11.5 : 13) + ";margin-left:4mm;font-style:italic}" +
     "</style></head><body>" +
     '<img class="logo" src="' + base + 'logo.png" alt="">' +
     '<div class="peq">' + esc(d.razao || $("nomeEmpresa").textContent) + "<br>" +
@@ -630,7 +636,26 @@ function htmlReciboPdv(v, largura) {
     '<div class="sep"></div><div class="peq">' + esc(v.data || fmtData(agoraCerta())) + " " + esc(v.hora || fmtHoraCurta(agoraCerta())) +
     " • Atendente: " + esc(v.funcionario || (LOGIN ? LOGIN.nome : "")) + "<br>" + esc(v.tipo || "Balcão") + (v.bairro ? " — entrega: " + esc(v.bairro) : "") + "</div>" +
     '<div class="sep"></div><div class="c">' + esc(d.rodape || "Obrigado pela preferência!") + "</div>" +
+    (viaPedidoLigada() ? htmlViaPedido(v) : "") +
     "</body></html>";
+}
+/** 2ª via: número do pedido grande + itens com observações, sem preços (para a cozinha / retirada). */
+const viaPedidoLigada = () => { try { return localStorage.getItem("pdv_via_pedido") !== "0"; } catch (e) { return true; } };
+function htmlViaPedido(v) {
+  const itens = v.itens || [];
+  return '<div class="via">' +
+    '<div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>' +
+    '<div class="c via-tit">VIA DO PEDIDO</div>' +
+    (v.teste ? '<div class="c b">*** TESTE ***</div>' : "") +
+    '<div class="c via-num">Nº ' + esc(String(v.pedido || "—")) + "</div>" +
+    '<div class="c">' + esc(v.data || fmtData(agoraCerta())) + " " + esc(v.hora || fmtHoraCurta(agoraCerta())) + "</div>" +
+    '<div class="c via-tipo">' + (v.tipo === "Delivery" ? "🛵 DELIVERY" + (v.bairro ? " — " + esc(v.bairro) : "") : "BALCÃO") + "</div>" +
+    '<div class="sep"></div>' +
+    itens.map(i => '<div class="via-item"><span class="via-q">' + esc(String(i.qtd)) + "x</span> " + esc(i.nome) + "</div>" +
+      (i.obs ? '<div class="via-obs">→ ' + esc(i.obs) + "</div>" : "")).join("") +
+    (v.obs ? '<div class="sep"></div><div class="via-item">OBS.: ' + esc(v.obs) + "</div>" : "") +
+    '<div class="sep"></div><div class="peq">' + itens.reduce((t, i) => t + (Number(i.qtd) || 0), 0) + " item(ns) • Atendente: " + esc(v.funcionario || (LOGIN ? LOGIN.nome : "")) + "</div>" +
+    "</div>";
 }
 /** PDF do tamanho da bobina (para mandar ao app da impressora no Android). */
 async function pdfReciboPdv(v) {
@@ -666,6 +691,23 @@ async function pdfReciboPdv(v) {
       y += l.grande ? 6 : 4.2;
     });
   });
+  if (viaPedidoLigada()) {
+    const itens = v.itens || [], V = [];
+    V.push(["VIA DO PEDIDO", fs + 1, true]); if (v.teste) V.push(["*** TESTE ***", fs, true]);
+    V.push(["Nº " + (v.pedido || "—"), fs + 16, true, 12]); V.push([(v.data || "") + " " + (v.hora || ""), fs, false]);
+    V.push([v.tipo === "Delivery" ? "DELIVERY" + (v.bairro ? " — " + v.bairro : "") : "BALCÃO", fs, true]); V.push(["-"]);
+    itens.forEach(i => { V.push([i.qtd + "x " + i.nome, fs + 2.5, true, 0, true]); if (i.obs) V.push(["  -> " + i.obs, fs + 1, false, 0, true]); });
+    if (v.obs) { V.push(["-"]); V.push(["OBS.: " + v.obs, fs + 1.5, true, 0, true]); }
+    V.push(["-"]); V.push([itens.reduce((t, i) => t + i.qtd, 0) + " item(ns) • Atendente: " + (v.funcionario || ""), fs - 1, false, 0, true]);
+    const altV = 10 + V.length * 7 + itens.length * 4 + 16;
+    doc.addPage([mm, altV]); let yv = 8;
+    V.forEach(([t, tam, neg, extra, esq]) => {
+      if (t === "-") { doc.setLineDashPattern([0.8, 0.8], 0); doc.line(m, yv - 1.5, mm - m, yv - 1.5); yv += 3; return; }
+      doc.setFontSize(tam); doc.setFont("courier", neg ? "bold" : "normal");
+      yv += extra || 0;
+      doc.splitTextToSize(t, w).forEach(p => { doc.text(p, esq ? m : mm / 2, yv, { align: esq ? "left" : "center" }); yv += tam * 0.45 + 1.2; });
+    });
+  }
   return doc;
 }
 async function imprimirComprovantePdv(v) {
