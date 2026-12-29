@@ -431,3 +431,13 @@ html[data-tema="escuro"] .cupom-ok { background: #2a1a30; color: #E1BEE7; border
 .chip-sit { font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
 .chip-sit.c-verde { background: #E8F5E9; color: #1B5E20; } .chip-sit.c-vermelho { background: #FFEBEE; color: #B71C1C; }
 .chip-sit.c-laranja { background: #FFF3E0; color: #E65100; } .chip-sit.c-cinza { background: #ECEFF1; color: #455A64; }
+
+/* Acerto com motoboys */
+.ac-moto { background: var(--cartao, #fff); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; border-left: 5px solid #2E7D32; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.ac-moto.sem { border-left-color: #FB8C00; }
+.ac-moto h3 { margin: 2px 0 6px; font-size: 16px; }
+.ac-moto-topo { display: flex; justify-content: space-between; align-items: center; color: var(--texto2, #666); font-size: 13px; }
+.ac-entrega { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--borda, #e0e0e0); font-size: 14px; }
+.ac-entrega.pago { opacity: .7; }
+.ac-atribuir select { width: 100%; margin: 2px 0 6px; }
+.ac-moto .linha-cx { display: flex; justify-content: space-between; gap: 8px; }

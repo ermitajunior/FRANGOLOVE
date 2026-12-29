@@ -225,7 +225,7 @@ function desenharGastosFechamento() {
   const linhaLanc = g => '<div class="lanc-linha"><div class="lanc-info"><span><strong>' + moeda(g.valor) + "</strong> " +
       '<span class="chip-mini">' + (g.forma === "Cartão" ? "💳 Cartão" : "💵 Dinheiro") + "</span>" + (g.descricao ? " " + esc(g.descricao) : "") + "</span>" +
       '<span class="t2" style="font-size:12px">' + (linksFotos(g.comprovante).length ? linksFotos(g.comprovante).map((u, i) => '<a href="' + esc(u) + '" target="_blank" rel="noopener">📷 foto ' + (i + 1) + "</a>").join(" ")
-        : '<span style="color:var(--vermelho)">sem comprovante</span>') + " • " + esc(String(g.data || "").slice(-5)) + "</span></div>" +
+        : /^Acerto /.test(g.descricao || "") ? '<span>🛵 acerto de entregas</span>' : '<span style="color:var(--vermelho)">sem comprovante</span>') + " • " + esc(String(g.data || "").slice(-5)) + "</span></div>" +
       '<button class="btn-x" data-lanc-excluir="' + g.id + '" title="Excluir este gasto" aria-label="Excluir gasto">🗑</button></div>';
   div.innerHTML = CATEGORIAS_GASTO.concat(["Outro"]).map(cat => {
     const lanc = cxfLancados.filter(g => g.categoria === cat), nao = !!cxfNao[cat], outro = cat === "Outro";
@@ -277,7 +277,7 @@ async function buscarCaixaAberto(automatico) {
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
     cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null, operacao: !!r.pdvOperacao };
-    cxfLancados = r.gastosLancados || []; cxfNao = {}; cxfRecEditado = false;
+    cxfLancados = r.gastosLancados || []; cxfNao = {}; cxfRecEditado = false; cxfAberto.entregas = r.entregas || null;
     $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong> • aberto em " + esc(r.caixa.abertura) +
       '<br>Troco inicial: <strong>' + moeda(r.caixa.valorAbertura) + "</strong>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
@@ -288,10 +288,21 @@ async function buscarCaixaAberto(automatico) {
     try { rasc = await cxLerRascunho(r.caixa.id); } catch (e) { /* nada */ }
     if (rasc) cxAplicarRascunho(rasc);
     desenharGastosFechamento();
+    desenharEntregasFechamento();
     mostrarPdvNoFechamento();
     atualizarRecebimentos();
     atualizarResumoCaixa();
   } catch (e) { aviso(e.message); }
+}
+/** Entregas do dia (acerto com motoboys) dentro do fechamento. */
+function desenharEntregasFechamento() {
+  const el = $("cxfEntregas"); if (!el) return;
+  const r = cxfAberto && cxfAberto.entregas;
+  if (!r || !r.qtd) { el.innerHTML = '<p class="dica" style="margin:0">Nenhuma entrega hoje.</p>'; return; }
+  el.innerHTML = r.porMotoboy.map(m => '<div class="linha-cx"><span>🛵 ' + esc(m.nome) + " — " + m.qtd + " entrega(s)</span><span>" +
+      (m.pendente ? '<span class="falta-cat">a pagar ' + moeda(m.pendente) + "</span>" : '<span class="ok-cat" style="font-size:13px">✔ pago ' + moeda(m.pago) + "</span>") + "</span></div>").join("") +
+    (r.pendente ? '<div class="alerta-caixa" style="margin-top:6px">⚠ Faltam <strong>' + moeda(r.pendente) + '</strong> para acertar com os motoboys. <button class="btn" id="cxfIrAcerto" style="margin-top:6px">🛵 Ir para o acerto</button></div>'
+      : '<p class="ok-cat" style="font-size:13px;margin:4px 0 0">✔ Motoboys acertados — o pagamento já está nos gastos (Taxa de motoboy).</p>');
 }
 async function recarregarLancados() {
   if (!cxfAberto) return;
@@ -400,6 +411,11 @@ function linhasResumoCaixa(r) {
   (r.gastos || []).filter(g => g.gasto).forEach(g => L.push([NOME_CAT_GASTO[g.categoria] + (g.descricao ? " (" + g.descricao + ")" : "") + " · " + (g.forma === "Cartão" ? "cartão" : "dinheiro"), moeda(g.valor)]));
   if (!(r.gastos || []).some(g => g.gasto)) L.push(["Nenhum gasto", ""]);
   L.push(["Total de gastos", moeda(r.totalGastos || 0), true], ["-"]);
+  if (r.entregas && r.entregas.qtd) {
+    L.push(["ENTREGAS (" + r.entregas.qtd + ")", ""]);
+    r.entregas.porMotoboy.forEach(m => L.push([m.nome + " — " + m.qtd + " entrega(s)", m.pendente ? "a pagar " + moeda(m.pendente) : "pago " + moeda(m.pago)]));
+    L.push(["-"]);
+  }
   L.push(["Troco inicial", moeda(r.valorAbertura)], ["+ Vendas em dinheiro", moeda(r.vendasDinheiro)], ["− Gastos em dinheiro", moeda(r.gastosDinheiro || 0)],
     ["Esperado na gaveta", moeda(esperado), true], ["Contado na gaveta", moeda(r.valorFechamento), true],
     [Math.abs(dif) < 0.005 ? "Diferença: bateu ✔" : (dif > 0 ? "Sobrou" : "Faltou"), Math.abs(dif) < 0.005 ? "" : moeda(Math.abs(dif)), true]);
@@ -519,7 +535,7 @@ function htmlVendasGastos(c) {
     (c.gastosDinheiro !== null && c.gastosDinheiro !== undefined ? '<div class="linha-cx t2" style="font-size:13px"><span>em dinheiro ' + moeda(c.gastosDinheiro) + " • no cartão " + moeda(c.gastosCartao) + "</span></div>" : "") +
     gastos.map(g => '<div class="linha-cx t2" style="font-size:13px"><span>• ' + esc(g.categoria + (g.descricao ? " — " + g.descricao : "")) +
       (g.forma ? ' <span class="chip-mini">' + (g.forma === "Cartão" ? "💳 Cartão" : "💵 Dinheiro") + "</span>" : "") + " " +
-      (g.comprovante ? String(g.comprovante).split(/\s+/).filter(Boolean).map((u, i, a) => '<a href="' + esc(u) + '" target="_blank" rel="noopener" style="color:var(--azul)">📷 ' + (a.length > 1 ? "foto " + (i + 1) : "comprovante") + "</a>").join(" ") : '<span style="color:var(--vermelho)">(sem comprovante)</span>') +
+      (g.comprovante ? String(g.comprovante).split(/\s+/).filter(Boolean).map((u, i, a) => '<a href="' + esc(u) + '" target="_blank" rel="noopener" style="color:var(--azul)">📷 ' + (a.length > 1 ? "foto " + (i + 1) : "comprovante") + "</a>").join(" ") : /^Acerto /.test(g.descricao || "") ? "🛵 acerto de entregas" : '<span style="color:var(--vermelho)">(sem comprovante)</span>') +
       "</span><span>" + moeda(g.valor) + "</span></div>").join("") +
     (nao.length ? '<div class="t2" style="font-size:12px;margin-top:2px">Não gasto: ' + esc(nao.map(g => g.categoria).join(", ")) + "</div>" : "") +
     (c.status === "Fechado" && c.vendasDinheiro !== null ? (() => {
@@ -648,6 +664,8 @@ registrarModulo({
       <h3 class="secao-titulo" style="margin-top:6px">1. 💸 Gastos do dia</h3>
       <p class="dica" style="margin-top:-4px">Cada item precisa de um gasto lançado (com comprovante) ou <strong>Não gastei</strong>. Gastos lançados durante o dia já aparecem aqui.</p>
       <div id="cxfGastos"></div>
+      <h3 class="secao-titulo" style="font-size:15px">🛵 Entregas do dia (motoboys)</h3>
+      <div id="cxfEntregas" class="resumo-caixa"></div>
       <h3 class="secao-titulo">2. 💰 Recebimentos de vendas</h3>
       <div id="cxfPdv" class="alerta-caixa oculto" style="background:#E3F2FD;border-color:#64B5F6;color:#0D47A1"></div>
       <div class="rec-grade">
@@ -694,6 +712,7 @@ document.addEventListener("click", e => {
   if (id === "cxfConfirmar") confirmarFechamento(false);
   if (id === "cxfConfirmarWhats") confirmarFechamento(true);
   if (id === "cxfLimpar") limparFechamento();
+  if (id === "cxfIrAcerto") location.hash = "acerto";
   if (id === "cxfEditarRec") editarRecebimentos();
   if (id === "cxfEditarVoltar") voltarValoresPdv();
   const t = e.target && e.target.closest ? e.target.closest("[data-lanc-novo],[data-lanc-excluir],[data-nao-gasto]") : null;
