@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 41; // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 42; // 42 = excluir vendas de um dia (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -65,6 +65,8 @@ const CABECALHOS = {
   Vendas: ['ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
     'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco',
     'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom'],
+  VendasExcluidas: ['Excluída em', 'Excluída por', 'Motivo', 'ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
+    'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco', 'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom'],
   Cupons: ['ID', 'Código', 'Tipo', 'Valor', 'Válido até', 'Limite de usos', 'Usos', 'Ativo', 'Criado em', 'Observação'],
   Equipamentos: ['ID', 'Equipamento', 'Setor', 'Ativo', 'Criado em'],
   Manutencoes: ['ID', 'Data e hora', 'Equipamento ID', 'Equipamento', 'Problema', 'Foto', 'Informado por', 'Momento (ms)'],
@@ -195,6 +197,7 @@ const ACOES = {
   vendasDia: { fn: vendasDia },
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
   cancelarVenda: { admin: true, fn: cancelarVenda },
+  excluirVendasDia: { admin: true, fn: excluirVendasDia_ },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
   equipamentosTodos: { admin: true, fn: () => ({ equipamentos: listarEquipamentos(false) }) },
@@ -1646,6 +1649,7 @@ const ACOES_LOG_ = {
   excluirProduto: (q, r) => ['Vendas (PDV)', 'Excluiu produto', r.produto + ' — ' + moedaTxt_(r.preco)],
   salvarCupom: (q, r) => ['Vendas (PDV)', r.novo ? 'Criou cupom' : 'Alterou cupom', descreverCupom_(r.cupom)],
   excluirCupom: (q, r) => ['Vendas (PDV)', 'Excluiu cupom', descreverCupom_(r.cupom)],
+  excluirVendasDia: (q, r) => ['Vendas (PDV)', 'Excluiu as vendas do dia', r.dia.split('-').reverse().join('/') + ' — ' + r.qtd + ' venda(s), ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {
@@ -1934,6 +1938,31 @@ function vendasDia(req) {
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now());
   const lista = linhas('Vendas').map(lerVenda_).filter(v => dia_(v.momento) === dia).sort((a, b) => b.momento - a.momento);
   return { dia: dia, vendas: lista, totais: totaisVendas_(lista) };
+}
+/** Administrador exclui todas as vendas de um dia (ex.: testes). Antes, copia tudo para a aba VendasExcluidas. */
+function excluirVendasDia_(req) {
+  const motivo = validarMotivo(req.motivo);
+  const dia = String(req.dia || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error('Escolha o dia');
+  return comTrava(() => {
+    const sh = aba('Vendas'), dados = linhas('Vendas'), agora = formatar(Date.now(), 'dd/MM/yyyy HH:mm');
+    const alvo = [];
+    dados.forEach((l, i) => { if (l[0] !== '' && dia_(Number(l[4]) || 0) === dia) alvo.push({ linha: i + 2, l: l }); });
+    if (!alvo.length) throw new Error('Não há vendas neste dia');
+    const n = CABECALHOS.Vendas.length;
+    const copia = alvo.map(a => [agora, 'Administrador', motivo].concat(a.l.slice(0, n)).concat(new Array(Math.max(0, n - a.l.length)).fill('')));
+    const shX = aba('VendasExcluidas');
+    shX.getRange(shX.getLastRow() + 1, 1, copia.length, copia[0].length).setValues(copia);
+    // devolve os usos dos cupons
+    const usos = {}; alvo.forEach(a => { const c = String(a.l[26] || ''); if (c && String(a.l[21]) !== 'Cancelada') usos[normCupom_(c)] = (usos[normCupom_(c)] || 0) + 1; });
+    if (Object.keys(usos).length) {
+      const shC = aba('Cupons');
+      linhas('Cupons').forEach((l, i) => { const k = normCupom_(l[1]); if (usos[k]) shC.getRange(i + 2, 7).setValue(Math.max(0, (Number(l[6]) || 0) - usos[k])); });
+    }
+    alvo.slice().sort((a, b) => b.linha - a.linha).forEach(a => sh.deleteRow(a.linha));
+    const vendas = alvo.map(a => lerVenda_(a.l));
+    return { dia: dia, qtd: vendas.length, total: moedaNum_(vendas.filter(v => v.status !== 'Cancelada').reduce((t, v) => t + v.total, 0)) };
+  });
 }
 function vendasPeriodo(req) {
   const inicio = Number(req.inicio) || 0, fim = Number(req.fim) || Date.now();

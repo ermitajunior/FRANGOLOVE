@@ -127,7 +127,8 @@ function confirmarFecharCaixaPdv() {
 }
 document.addEventListener("click", e => {
   const id = e.target && e.target.id;
-  if (id === "pdvCupomAplicar") aplicarCupomPdv();
+  if (id === "vdExcluirDia") excluirVendasDoDia();
+  else if (id === "pdvCupomAplicar") aplicarCupomPdv();
   else if (id === "pdvCupomTirar") tirarCupomPdv();
   else if (id === "pdvAbrirCaixa") abrirCaixaPeloPdv($("pdvTroco").value, e.target);
   else if (id === "pdvCbAbrir") {
@@ -417,10 +418,24 @@ async function carregarVendasDia() {
     '<p class="dica" style="margin:8px 2px">💵 Dinheiro ' + moeda(t.dinheiro) + " • ⚡ Pix " + moeda(t.pix) + " • 💳 Débito " + moeda(t.debito) + " • 💳 Crédito " + moeda(t.credito) +
     (t.canceladas ? " • ❌ " + t.canceladas + " cancelada(s)" : "") + "</p>";
   if (!vdDados.vendas.length) { ul.innerHTML = '<li class="vazio">Nenhuma venda neste dia.</li>'; return; }
+  if (ehAdminLogado()) $("vdTotais").insertAdjacentHTML("beforeend", '<button class="btn perigo largo" id="vdExcluirDia" style="margin-bottom:10px">🗑 Excluir todas as vendas deste dia</button>');
   ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
     '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><strong>" + moeda(v.total) + "</strong></div>" +
     '<div class="t2" style="font-size:13px">' + esc(v.funcionario) + " • " + v.tipo + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
     '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "")).join(", ")) + (v.obs ? "<br>📝 " + esc(v.obs) : "") + "</div></li>").join("");
+}
+function excluirVendasDoDia() {
+  const t = vdDados.totais, dia = vdDados.dia, diaBR = dia.split("-").reverse().join("/");
+  modal("Excluir as vendas de " + diaBR + "?",
+    "<p>Serão excluídas <strong>" + vdDados.vendas.length + " venda(s)</strong> (" + moeda(t.total) + ") deste dia.</p>" +
+    '<div class="alerta-caixa">⚠ Elas saem das Vendas do dia, dos totais e do Painel. Uma <strong>cópia completa</strong> fica na aba <strong>VendasExcluidas</strong> da planilha e a exclusão vai para o Histórico. A numeração dos pedidos do dia recomeça do nº 1.</div>' +
+    '<div class="campo"><label for="mVdExcMotivo">Motivo (obrigatório)</label><input id="mVdExcMotivo" maxlength="300" value="Vendas de teste"></div>',
+    [{ texto: "Cancelar" }, { texto: "🗑 Excluir vendas", classe: "perigo", acao: async () => {
+      const motivo = $("mVdExcMotivo").value.trim();
+      if (motivo.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
+      const r = await api("excluirVendasDia", { dia: dia, motivo: motivo });
+      aviso(r.qtd + " venda(s) de " + diaBR + " excluída(s)"); carregarVendasDia(); atualizarProxNumero();
+    } }]);
 }
 function detalheVenda(id) {
   const v = vdDados.vendas.find(x => x.id === Number(id)); if (!v) return;
