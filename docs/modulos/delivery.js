@@ -144,7 +144,7 @@ async function carregarAcerto() {
     '<div class="pc-card entrou"><span>✅ Pago hoje</span><strong>' + moeda(r.pago) + "</strong><small>já está no caixa</small></div></div>";
   if (!p.qtd) { div.innerHTML = '<p class="vazio">✔ Nenhum motoboy a pagar.</p>'; return; }
   preencherListaMotoboys();
-  const linha = e => '<div class="ac-entrega"><div><strong>' + (diaChave(e.momento) !== hoje ? esc(e.data.slice(0, 5)) + " " : "") + esc(e.hora) + "</strong> " + (e.pedido ? "• nº " + esc(e.pedido) + " " : "") + "• " + esc(e.bairro) +
+  const linha = e => '<div class="ac-entrega"><div><strong>' + (diaChave(e.momento) !== hoje ? esc(e.data.slice(0, 5)) + " " : "") + esc(e.hora) + "</strong> " + (e.pedido ? "• nº " + esc(numPed(e.pedido)) + " " : "") + "• " + esc(e.bairro) +
     (e.origem === "Manual" ? ' <span class="chip-mini">manual</span>' : "") + (e.obs ? '<br><small class="t2">' + esc(e.obs) + "</small>" : "") + "</div>" +
     "<div><strong>" + moeda(e.taxa) + '</strong> <button class="btn-x" data-ac-excluir="' + e.id + '" title="Excluir entrega" aria-label="Excluir entrega">🗑</button></div></div>';
   div.innerHTML = p.porMotoboy.map(m => {
@@ -201,7 +201,7 @@ function enviarExtratoMotoboy(nome, lista, total, forma) {
   lista = lista || ((acDados.pendentes.porMotoboy.find(x => x.nome === nome) || {}).entregas || []);
   total = total !== undefined ? total : lista.reduce((t, e) => t + e.taxa, 0);
   const txt = "*🛵 " + $("nomeEmpresa").textContent + " — Entregas de " + nome + "*\n" + diaExibir(acDados ? acDados.dia : hojeInput()) + "\n\n" +
-    lista.map(e => e.data.slice(0, 5) + " " + e.hora + (e.pedido ? " • nº " + e.pedido : "") + " • " + e.bairro + " — " + moeda(e.taxa)).join("\n") +
+    lista.map(e => e.data.slice(0, 5) + " " + e.hora + (e.pedido ? " • nº " + numPed(e.pedido) : "") + " • " + e.bairro + " — " + moeda(e.taxa)).join("\n") +
     "\n\n*Total: " + moeda(total) + "*" + (forma ? " (pago no " + (forma === "Pix" ? "Pix" : "dinheiro") + ")" : "");
   enviarWhatsApp(txt, (lista.find(e => e.telefone) || {}).telefone || m.telefone || telefoneDe(nome) || "");
 }
@@ -277,7 +277,7 @@ function desenharCorridas() {
   if (!lista.length) { ul.innerHTML = '<li class="vazio">Nenhuma corrida ' + (adm ? "neste dia." : "hoje.") + "</li>"; return; }
   const selo = c => c.status === "Pago" ? '<span class="chip-sit c-verde">✅ ' + (/na hora/.test(c.obs) || (c.pagoEm && c.pagoEm.slice(-5) === c.hora) ? "paga" : "paga") + "</span>"
     : c.status === "Cancelada" ? '<span class="chip-sit c-cinza">❌ cancelada</span>' : '<span class="chip-sit c-laranja">⏳ a pagar</span>';
-  ul.innerHTML = lista.map(c => '<li class="cupom-item' + (c.status === "Cancelada" ? " cancelada" : "") + '"><div class="esc-linha"><strong>' + esc(c.hora) + (c.pedido ? " • nº " + esc(c.pedido) : "") + " • " + esc(c.bairro) + "</strong><strong>" + moeda(c.taxa) + "</strong></div>" +
+  ul.innerHTML = lista.map(c => '<li class="cupom-item' + (c.status === "Cancelada" ? " cancelada" : "") + '"><div class="esc-linha"><strong>' + esc(c.hora) + (c.pedido ? " • nº " + esc(numPed(c.pedido)) : "") + " • " + esc(c.bairro) + "</strong><strong>" + moeda(c.taxa) + "</strong></div>" +
     '<div class="t2" style="font-size:13px">🛵 ' + esc(c.motoboy || "sem motoboy") + (c.telefone ? " • " + esc(fmtTel(c.telefone)) : "") + " " + selo(c) +
     (adm ? " • lançada por <strong>" + esc(c.lancadoPor || "—") + "</strong>" : "") + (c.origem === "Manual" ? ' <span class="chip-mini">manual</span>' : "") +
     (c.status === "Pago" && c.pagoEm ? "<br>pago em " + esc(c.pagoEm) + (c.pagoPor ? " por " + esc(c.pagoPor) : "") + (c.forma ? " (" + esc(c.forma.toLowerCase()) + ")" : "") : "") +

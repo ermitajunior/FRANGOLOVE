@@ -51,10 +51,10 @@ function aplicarModoPdv() {
   $("pdvLayoutBtn").textContent = lista ? "▦ Ver em cartões" : "☰ Ver em lista";
 }
 async function atualizarProxNumero() {
-  if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: T-" + (n >= 999 ? 1 : n + 1); return; }
+  if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: " + numPed("T-" + (n >= 999 ? 1 : n + 1)); return; }
   try {
     const r = await apiSilenciosa("proximoPedido", { pin: LOGIN.token });
-    $("pdvProxNum").textContent = "Próximo pedido: nº " + r.pedido;
+    $("pdvProxNum").textContent = "Próximo pedido: nº " + numPed(r.pedido);
   } catch (e) { $("pdvProxNum").textContent = ""; }
 }
 // ---------------------------------------------------------------- Modo teste / em operação
@@ -382,9 +382,9 @@ async function finalizarVendaPdv() {
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
   if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
   if (teste) { const l = pendTeste(); l.push(Object.assign({ id: "t" + Date.now(), momento: Date.now(), teste: true }, dados)); gravarPendTeste(l); }
-  if (!offline) { carregarPendentes(); setTimeout(() => aviso("✔ Pedido nº " + dados.pedido + " enviado para Pendentes"), 600); }
-  modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
-    '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
+  if (!offline) { carregarPendentes(); setTimeout(() => aviso("✔ Pedido nº " + numPed(dados.pedido) + " enviado para Pendentes"), 600); }
+  modal(teste ? "🧪 Venda de TESTE " + numPed(dados.pedido) : offline ? "Venda guardada (sem internet)" : "Pedido nº " + numPed(dados.pedido),
+    '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + numPed(dados.pedido)) + "</div>" +
     (teste ? '<p class="dica" style="color:var(--vermelho)">Modo teste: esta venda <strong>não foi gravada</strong> na planilha nem no caixa.</p>' : "") +
     "<div>Total <strong>" + moeda(dados.total) + "</strong></div>" +
     (dados.troco > 0 ? '<div class="pdv-ok-troco">Troco: <strong>' + moeda(dados.troco) + "</strong></div>" : "") +
@@ -395,7 +395,7 @@ async function finalizarVendaPdv() {
   if (imprimirSozinho()) setTimeout(() => imprimirComprovantePdv(dados), 400);
 }
 function textoComprovantePdv(v) {
-  const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + v.pedido + "*" : "") + " — " + v.data + " " + v.hora,
+  const l = ["*🍗 " + $("nomeEmpresa").textContent + "*", "Pedido" + (v.pedido ? " nº *" + numPed(v.pedido) + "*" : "") + " — " + v.data + " " + v.hora,
     "_Comprovante de pedido (não é documento fiscal)_", ""];
   if (v.teste) l.splice(3, 0, "*🧪 VENDA DE TESTE — NÃO VALE*");
   (v.itens || []).forEach(i => l.push(i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "") + " — " + moeda(i.preco * i.qtd)));
@@ -432,21 +432,21 @@ async function carregarVendasDia() {
     (t.canceladas ? " • ❌ " + t.canceladas + " cancelada(s)" : "") + "</p>";
   if (!vdDados.vendas.length) { ul.innerHTML = '<li class="vazio">Nenhuma venda neste dia.</li>'; return; }
   ul.innerHTML = vdDados.vendas.map(v => '<li class="clicavel pdv-venda' + (v.status === "Cancelada" ? " cancelada" : "") + '" data-vd="' + v.id + '">' +
-    '<div class="esc-linha"><strong>Nº ' + v.pedido + " • " + v.hora + "</strong><span><strong>" + moeda(v.total) + "</strong>" +
-      (ehAdminLogado() ? ' <button class="btn-x vd-excluir" data-vd-excluir="' + v.id + '" title="Excluir venda" aria-label="Excluir venda nº ' + v.pedido + '">🗑</button>' : "") + "</span></div>" +
+    '<div class="esc-linha"><strong>Nº ' + numPed(v.pedido) + " • " + v.hora + "</strong><span><strong>" + moeda(v.total) + "</strong>" +
+      (ehAdminLogado() ? ' <button class="btn-x vd-excluir" data-vd-excluir="' + v.id + '" title="Excluir venda" aria-label="Excluir venda nº ' + numPed(v.pedido) + '">🗑</button>' : "") + "</span></div>" +
     '<div class="t2" style="font-size:13px">👤 Atendente: ' + esc(v.funcionario || "—") + " • " + (v.tipo === "Delivery" ? "🛵 Delivery" : "🍽 Balcão") + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + (v.status === "Cancelada" ? " • ❌ CANCELADA" : "") + "</div>" +
     '<div style="font-size:13px">' + esc(v.itens.map(i => i.qtd + "x " + i.nome + (i.obs ? " (" + i.obs + ")" : "")).join(", ")) + (v.obs ? "<br>📝 " + esc(v.obs) : "") + "</div></li>").join("");
 }
 function excluirVendaPdv(v) {
-  modal("Excluir o pedido nº " + v.pedido + "?",
-    "<p><strong>Nº " + v.pedido + " • " + esc(v.hora) + " • " + moeda(v.total) + "</strong><br>" + esc(v.funcionario) + " — " + esc(v.itens.map(i => i.qtd + "x " + i.nome).join(", ")) + "</p>" +
+  modal("Excluir o pedido nº " + numPed(v.pedido) + "?",
+    "<p><strong>Nº " + numPed(v.pedido) + " • " + esc(v.hora) + " • " + moeda(v.total) + "</strong><br>" + esc(v.funcionario) + " — " + esc(v.itens.map(i => i.qtd + "x " + i.nome).join(", ")) + "</p>" +
     '<div class="alerta-caixa">⚠ A venda sai das Vendas do dia, dos totais e do Painel. Uma <strong>cópia completa</strong> fica na aba <strong>VendasExcluidas</strong> e a exclusão vai para o Histórico com a justificativa.</div>' +
     '<div class="campo"><label for="mVdExcMotivo">Justificativa (obrigatória)</label><textarea id="mVdExcMotivo" rows="2" maxlength="300" placeholder="Ex.: venda de teste / lançada em duplicidade"></textarea></div>',
     [{ texto: "Cancelar" }, { texto: "🗑 Excluir venda", classe: "perigo", acao: async () => {
       const motivo = $("mVdExcMotivo").value.trim();
       if (motivo.length < 5) throw new Error("Escreva a justificativa (mínimo 5 letras)");
       await api("excluirVenda", { id: v.id, motivo: motivo });
-      aviso("Pedido nº " + v.pedido + " excluído"); carregarVendasDia(); atualizarProxNumero();
+      aviso("Pedido nº " + numPed(v.pedido) + " excluído"); carregarVendasDia(); atualizarProxNumero();
     } }]);
 }
 function detalheVenda(id) {
@@ -456,7 +456,7 @@ function detalheVenda(id) {
   if (ehAdminLogado() && v.status !== "Cancelada") botoes.push({ texto: "Cancelar venda", classe: "perigo", acao: () => { setTimeout(() => cancelarVendaPdv(v), 50); } });
   if (ehAdminLogado()) botoes.push({ texto: "🗑 Excluir", classe: "perigo", acao: () => { setTimeout(() => excluirVendaPdv(v), 50); } });
   botoes.push({ texto: "Fechar", classe: "principal" });
-  modal("Pedido nº " + v.pedido + " — " + v.hora,
+  modal("Pedido nº " + numPed(v.pedido) + " — " + v.hora,
     "<p>👤 Atendente: " + esc(v.funcionario || "—") + " • " + (v.tipo === "Delivery" ? "🛵 Delivery" : "🍽 Balcão") + (v.bairro ? " (" + esc(v.bairro) + ")" : "") + "</p>" +
     '<ul class="lista">' + v.itens.map(i => "<li><span>" + i.qtd + "x " + esc(i.nome) + (i.obs ? " <small>(" + esc(i.obs) + ")</small>" : "") + "</span><strong>" + moeda(i.preco * i.qtd) + "</strong></li>").join("") + "</ul>" +
     '<div class="resumo-caixa">' + (v.desconto ? '<div class="linha-cx"><span>Desconto</span><span>− ' + moeda(v.desconto) + "</span></div>" : "") +
@@ -468,7 +468,7 @@ function detalheVenda(id) {
     (v.status === "Cancelada" ? '<div class="alerta-caixa">❌ Cancelada: ' + esc(v.cancelamento) + "</div>" : ""), botoes);
 }
 function cancelarVendaPdv(v) {
-  modal("Cancelar pedido nº " + v.pedido, '<p>Total ' + moeda(v.total) + ". A venda continua no histórico, marcada como cancelada, e sai dos totais.</p>" +
+  modal("Cancelar pedido nº " + numPed(v.pedido), '<p>Total ' + moeda(v.total) + ". A venda continua no histórico, marcada como cancelada, e sai dos totais.</p>" +
     '<div class="campo"><label>Motivo (obrigatório)</label><textarea id="mVdMotivo" rows="3" maxlength="300"></textarea></div>',
     [{ texto: "Voltar" }, { texto: "Cancelar venda", classe: "perigo", acao: async () => {
       const m = $("mVdMotivo").value.trim(); if (m.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
@@ -518,7 +518,7 @@ function desenharPendentes() {
   ul.innerHTML = (pdvPendentes.some(v => v.teste) ? '<p class="dica" style="color:var(--vermelho)">🧪 Pedidos de teste ficam só neste aparelho.</p>' : "") +
     pdvPendentes.map((v, i) => {
       const min = Math.max(0, Math.round((agora - Number(v.momento || agora)) / 60000)), cor = min >= 15 ? "#C62828" : min >= 5 ? "#FB8C00" : "#9E9E9E";
-      return '<div class="painel pend-card" style="border-left-color:' + cor + '"><div class="pend-topo"><span class="pend-num">Nº ' + esc(String(v.pedido)) + "</span>" +
+      return '<div class="painel pend-card" style="border-left-color:' + cor + '"><div class="pend-topo"><span class="pend-num">Nº ' + esc(numPed(v.pedido)) + "</span>" +
         '<span class="t2">' + esc(v.hora || "") + " · <b" + (min >= 15 ? ' style="color:#C62828"' : "") + ">" + (min < 1 ? "agora" : "há " + min + " min") + "</b></span></div>" +
         '<div style="margin:2px 0 6px"><span class="chip-mini">' + (v.tipo === "Delivery" ? "🛵 Delivery" + (v.bairro ? " · " + esc(v.bairro) : "") : "🍽 Balcão") + '</span> <span class="t2" style="font-size:13px">' + moeda(v.total) + " · " + esc(formaPagPendente(v)) + "</span></div>" +
         (v.itens || []).map(it => '<div class="pend-item">' + esc(String(it.qtd)) + "x " + esc(it.nome) + "</div>" + (it.obs ? '<div class="pend-obs">→ ' + esc(it.obs) + "</div>" : "")).join("") +
@@ -530,16 +530,16 @@ function desenharPendentes() {
 function resumoItensPend(v) { return (v.itens || []).map(it => "<b>" + esc(String(it.qtd)) + "x " + esc(it.nome) + "</b>" + (it.obs ? " (" + esc(it.obs) + ")" : "")).join("<br>"); }
 function pedidoEntregue(i) {
   const v = pdvPendentes[i]; if (!v) return;
-  modal("Pedido nº " + v.pedido + " entregue?", '<p style="margin-top:0">' + resumoItensPend(v) + '</p><p class="t2">Ele sai da lista de pendentes.</p>',
+  modal("Pedido nº " + numPed(v.pedido) + " entregue?", '<p style="margin-top:0">' + resumoItensPend(v) + '</p><p class="t2">Ele sai da lista de pendentes.</p>',
     [{ texto: "Voltar" }, { texto: "✅ Sim, entregue", classe: "principal", acao: async () => {
       if (v.teste) gravarPendTeste(pendTeste().filter(x => x.id !== v.id));
       else await api("pedidoEntregue", { pin: LOGIN.token, id: v.id });
-      aviso("Pedido nº " + v.pedido + " entregue ✔"); carregarPendentes();
+      aviso("Pedido nº " + numPed(v.pedido) + " entregue ✔"); carregarPendentes();
     } }]);
 }
 function pedidoCancelar(i) {
   const v = pdvPendentes[i]; if (!v) return;
-  modal("Cancelar o pedido nº " + v.pedido + "?",
+  modal("Cancelar o pedido nº " + numPed(v.pedido) + "?",
     '<p style="margin-top:0">' + resumoItensPend(v) + '<br><span class="t2">' + moeda(v.total) + " · pago no " + esc(formaPagPendente(v)) + "</span></p>" +
     '<label style="font-weight:700">Como o dinheiro foi devolvido? (obrigatório)</label>' +
     '<div class="pend-dev" id="mPendDev"><button class="forma-btn" data-forma="Estorno">💳 Estornado (cartão)</button><button class="forma-btn" data-forma="Dinheiro">💵 Em dinheiro (sai da gaveta)</button><button class="forma-btn" data-forma="Pix">⚡ No Pix</button></div>' +
@@ -550,7 +550,7 @@ function pedidoCancelar(i) {
       if (mot.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
       if (v.teste) gravarPendTeste(pendTeste().filter(x => x.id !== v.id));
       else await api("pedidoCancelar", { pin: LOGIN.token, id: v.id, devolucao: sel.dataset.forma, motivo: mot });
-      aviso("Pedido nº " + v.pedido + " cancelado"); carregarPendentes();
+      aviso("Pedido nº " + numPed(v.pedido) + " cancelado"); carregarPendentes();
       if (typeof caixaPdvMudou === "function") caixaPdvMudou();
     } }]);
   $("mPendDev").querySelectorAll(".forma-btn").forEach(b => b.onclick = () => $("mPendDev").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b)));
@@ -876,7 +876,7 @@ function htmlReciboPdv(v, largura) {
   const itens = (v.itens || []);
   const qtdTotal = itens.reduce((t, i) => t + (Number(i.qtd) || 0), 0);
   const pag = [["Dinheiro", v.recebido > 0 ? v.recebido : v.dinheiro], ["Pix", v.pix], ["Cartão de débito", v.debito], ["Cartão de crédito", v.credito]].filter(x => x[1] > 0);
-  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ' + (v.pedido || "") + "</title><style>" +
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ' + numPed(v.pedido) + "</title><style>" +
     "@page{size:" + mm + "mm auto;margin:0}" +
     "*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000}" +
     "body{width:" + mm + "mm;padding:3mm " + mg + "mm 14mm " + mg + "mm;font-family:'Courier New',Courier,monospace;font-size:" + px(estreito ? 10 : 11.5) + ";line-height:1.3;overflow-wrap:anywhere;word-break:break-word}" +
@@ -894,7 +894,7 @@ function htmlReciboPdv(v, largura) {
     '<img class="logo" src="' + base + 'logo.png" alt="">' +
     '<div class="peq">' + esc(d.razao || $("nomeEmpresa").textContent) + "<br>" +
     (d.cnpj ? "CNPJ: " + esc(d.cnpj) + "<br>" : "") + (d.endereco ? esc(d.endereco) + "<br>" : "") + (d.telefone ? "Tel.: " + esc(d.telefone) : "") + "</div>" +
-    '<div class="c tit">PEDIDO Nº ' + (v.pedido || "—") + "</div>" +
+    '<div class="c tit">PEDIDO Nº ' + (numPed(v.pedido) || "—") + "</div>" +
     '<div class="c peq">Comprovante de pedido — NÃO É DOCUMENTO FISCAL</div>' + (v.teste ? '<div class="c b">*** VENDA DE TESTE — NÃO VALE ***</div>' : "") + '<div class="sep"></div>' +
     "<table><tr><th>Cód</th><th>Descrição</th><th></th></tr><tr><th>Qtd</th><th class=\"r\">V.Unit.</th><th class=\"r\">V.Final</th></tr>" +
     itens.map(i => '<tr class="item"><td>' + (i.produtoId || "") + "</td><td colspan=\"2\">" + esc(i.nome) + "</td></tr>" +
@@ -924,7 +924,7 @@ function htmlViaPedido(v, sozinha) {
   return (sozinha ? '<div class="via" style="margin-top:0;padding-top:0">' : cortar ? '<div class="corte"></div><div class="via cortada">' : '<div class="via"><div class="c peq" style="white-space:nowrap;overflow:hidden">✂ - - - - - corte aqui - - - - - ✂</div>') +
     '<div class="c via-tit">VIA DO PEDIDO</div>' + (sozinha ? '<div class="c peq">(reimpressão ' + esc(fmtHoraCurta(agoraCerta())) + ")</div>" : "") +
     (v.teste ? '<div class="c b">*** TESTE ***</div>' : "") +
-    '<div class="c via-num">Nº ' + esc(String(v.pedido || "—")) + "</div>" +
+    '<div class="c via-num">Nº ' + esc(numPed(v.pedido) || "—") + "</div>" +
     '<div class="c">' + esc(v.data || fmtData(agoraCerta())) + " " + esc(v.hora || fmtHoraCurta(agoraCerta())) + "</div>" +
     '<div class="c via-tipo">' + (v.tipo === "Delivery" ? "🛵 DELIVERY" + (v.bairro ? " — " + esc(v.bairro) : "") : "BALCÃO") + "</div>" +
     '<div class="sep"></div>' +
@@ -943,7 +943,7 @@ async function pdfReciboPdv(v, soVia) {
   const kv = (a, b, forte) => L(a, { dir: String(b), forte: forte });
   const d = dadosRecibo();
   L(d.razao || $("nomeEmpresa").textContent, { peq: true }); if (d.cnpj) L("CNPJ: " + d.cnpj, { peq: true }); if (d.endereco) L(d.endereco, { peq: true }); if (d.telefone) L("Tel.: " + d.telefone, { peq: true });
-  L("PEDIDO Nº " + (v.pedido || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); if (v.teste) L("*** VENDA DE TESTE — NÃO VALE ***", { centro: true }); L("-", { sep: true });
+  L("PEDIDO Nº " + (numPed(v.pedido) || "—"), { centro: true, grande: true }); L("Comprovante de pedido — NÃO É DOCUMENTO FISCAL", { centro: true, peq: true }); if (v.teste) L("*** VENDA DE TESTE — NÃO VALE ***", { centro: true }); L("-", { sep: true });
   (v.itens || []).forEach(i => { L((i.produtoId ? i.produtoId + "  " : "") + i.nome); if (i.obs) L("obs.: " + i.obs, { peq: true }); kv("   " + i.qtd + " UN x " + num2(i.preco), num2(i.preco * i.qtd)); });
   if (v.obs) { L("-", { sep: true }); L("OBS.: " + v.obs, { forte: true }); }
   L("-", { sep: true });
@@ -971,7 +971,7 @@ async function pdfReciboPdv(v, soVia) {
   if (viaPedidoLigada() || soVia) {
     const itens = v.itens || [], V = [];
     V.push(["VIA DO PEDIDO", fs + 1, true]); if (v.teste) V.push(["*** TESTE ***", fs, true]);
-    V.push(["Nº " + (v.pedido || "—"), fs + 16, true, 12]); V.push([(v.data || "") + " " + (v.hora || ""), fs, false]);
+    V.push(["Nº " + (numPed(v.pedido) || "—"), fs + 16, true, 12]); V.push([(v.data || "") + " " + (v.hora || ""), fs, false]);
     V.push([v.tipo === "Delivery" ? "DELIVERY" + (v.bairro ? " — " + v.bairro : "") : "BALCÃO", fs, true]); V.push(["-"]);
     itens.forEach(i => { V.push([i.qtd + "x " + i.nome, fs + 2.5, true, 0, true]); if (i.obs) V.push(["  -> " + i.obs, fs + 1, false, 0, true]); });
     if (v.obs) { V.push(["-"]); V.push(["OBS.: " + v.obs, fs + 1.5, true, 0, true]); }
@@ -997,9 +997,9 @@ async function imprimirComprovantePdv(v, soVia) {
   await atualizarDadosRecibo();
   const html = soVia ? htmlSoViaPedido(v) : htmlReciboPdv(v);
   if (window.AndroidPonto && window.AndroidPonto.imprimirHtml) {
-    modal((soVia ? "Imprimir via da cozinha nº " : "Imprimir pedido nº ") + (v.pedido || ""), '<p>Escolha como imprimir:</p><p class="dica">Impressora Epson de cupom no celular: instale o app <strong>Epson TM Print Assistant</strong> e use a 2ª opção, ou ative um serviço de impressão do Android para usar a 1ª.</p>',
-      [{ texto: "🖨 Impressoras do Android", classe: "principal", acao: () => { window.AndroidPonto.imprimirHtml("Pedido " + (v.pedido || ""), html, larguraRecibo()); } },
-       { texto: "📄 Enviar PDF para o app da impressora", acao: async () => { const doc = await pdfReciboPdv(v, soVia); await compartilharArquivo({ blob: doc.output("blob"), nome: "Pedido_" + (v.pedido || "offline") + ".pdf", tipo: "application/pdf" }); } },
+    modal((soVia ? "Imprimir via da cozinha nº " : "Imprimir pedido nº ") + numPed(v.pedido), '<p>Escolha como imprimir:</p><p class="dica">Impressora Epson de cupom no celular: instale o app <strong>Epson TM Print Assistant</strong> e use a 2ª opção, ou ative um serviço de impressão do Android para usar a 1ª.</p>',
+      [{ texto: "🖨 Impressoras do Android", classe: "principal", acao: () => { window.AndroidPonto.imprimirHtml("Pedido " + numPed(v.pedido), html, larguraRecibo()); } },
+       { texto: "📄 Enviar PDF para o app da impressora", acao: async () => { const doc = await pdfReciboPdv(v, soVia); await compartilharArquivo({ blob: doc.output("blob"), nome: "Pedido_" + (numPed(v.pedido) || "offline") + ".pdf", tipo: "application/pdf" }); } },
        { texto: "Cancelar" }]);
     return;
   }

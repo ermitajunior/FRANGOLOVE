@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 56; // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 57; // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -1686,16 +1686,16 @@ const ACOES_LOG_ = {
   excluirProduto: (q, r) => ['Vendas (PDV)', 'Excluiu produto', r.produto + ' — ' + moedaTxt_(r.preco)],
   salvarCupom: (q, r) => ['Vendas (PDV)', r.novo ? 'Criou cupom' : 'Alterou cupom', descreverCupom_(r.cupom)],
   excluirCupom: (q, r) => ['Vendas (PDV)', 'Excluiu cupom', descreverCupom_(r.cupom)],
-  excluirVenda: (q, r) => ['Vendas (PDV)', 'Excluiu venda', 'pedido nº ' + r.pedidos.join(', ') + ' de ' + r.dia.split('-').reverse().join('/') + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
+  excluirVenda: (q, r) => ['Vendas (PDV)', 'Excluiu venda', 'pedido nº ' + r.pedidos.map(numPed_).join(', ') + ' de ' + r.dia.split('-').reverse().join('/') + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   excluirVendasDia: (q, r) => ['Vendas (PDV)', 'Excluiu as vendas do dia', r.dia.split('-').reverse().join('/') + ' — ' + r.qtd + ' venda(s), ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo + ' (cópia na aba VendasExcluidas)'],
   salvarMotoboys: (q, r) => ['Delivery', 'Alterou a lista de motoboys', r.motoboys.map(m => m.nome).join(', ')],
   salvarEntrega: (q, r) => ['Delivery', 'Lançou entrega', (r.entrega.motoboy || 'sem motoboy') + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa) + (r.entrega.status === 'Pago' ? ' — paga na hora' : ' — a pagar')],
-  atribuirEntrega: (q, r) => ['Delivery', 'Definiu motoboy da entrega', (r.entrega.pedido ? 'pedido nº ' + r.entrega.pedido + ' — ' : '') + r.entrega.bairro + ' → ' + r.entrega.motoboy],
+  atribuirEntrega: (q, r) => ['Delivery', 'Definiu motoboy da entrega', (r.entrega.pedido ? 'pedido nº ' + numPed_(r.entrega.pedido) + ' — ' : '') + r.entrega.bairro + ' → ' + r.entrega.motoboy],
   excluirEntrega: (q, r) => ['Delivery', 'Excluiu entrega', r.entrega.motoboy + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa) + ' — motivo: ' + q.motivo],
   pagarMotoboy: (q, r) => ['Delivery', 'Pagou motoboy', r.motoboy + ' — ' + r.qtd + ' entrega(s) — ' + moedaTxt_(r.total) + ' — ' + r.forma + (r.gastoId ? ' (lançado no caixa)' : ' (fora do caixa)')],
-  pedidoEntregue: (q, r) => ['Vendas (PDV)', 'Entregou pedido', 'nº ' + r.pedido + ' — ' + r.itens],
-  pedidoCancelar: (q, r) => ['Vendas (PDV)', 'Cancelou pedido pendente', 'nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — devolvido: ' + r.devolucao + ' — motivo: ' + q.motivo],
-  cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
+  pedidoEntregue: (q, r) => ['Vendas (PDV)', 'Entregou pedido', 'nº ' + numPed_(r.pedido) + ' — ' + r.itens],
+  pedidoCancelar: (q, r) => ['Vendas (PDV)', 'Cancelou pedido pendente', 'nº ' + numPed_(r.pedido) + ' — ' + moedaTxt_(r.total) + ' — devolvido: ' + r.devolucao + ' — motivo: ' + q.motivo],
+  cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + numPed_(r.pedido) + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {
   const desc = ACOES_LOG_[req.acao];
@@ -2171,6 +2171,7 @@ function vendasPeriodo(req) {
 }
 // ---------------------------------------------------------------- Numeração do pedido: 1, 2, … 999 e volta ao 1 (não zera por dia)
 const PEDIDO_MAX = 999;
+const numPed_ = n => { const m = String(n === null || n === undefined ? '' : n).match(/^(T-)?(\d+)$/); return m ? (m[1] || '') + ('00' + m[2]).slice(-Math.max(3, m[2].length)) : String(n || ''); };
 function proximoPedido_(todas) {
   let ultimo = Number(lerConfig('ultimo_pedido', '')) || 0;
   if (!ultimo) {   // primeira vez: continua do último pedido gravado

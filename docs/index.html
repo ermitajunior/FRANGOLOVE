@@ -486,7 +486,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-29 v71 (pedido 1 a 999)";
+const VERSAO_SITE = "2026-12-29 v73 (pedido com 3 dígitos)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -499,6 +499,8 @@ const emRondonia = ms => new Date(Number(ms) + FUSO_RONDONIA_MS);   // ler com g
 let ajusteRelogio = 0;
 try { ajusteRelogio = Number(localStorage.getItem("ajuste_relogio")) || 0; } catch (e) { ajusteRelogio = 0; }
 const agoraCerta = () => Date.now() + ajusteRelogio;
+/** Número do pedido sempre com 3 dígitos: 1 → "001", "T-5" → "T-005". */
+const numPed = n => { if (n === null || n === undefined || n === "") return ""; const m = String(n).match(/^(T-)?(\d+)$/); return m ? (m[1] || "") + m[2].padStart(3, "0") : String(n); };
 const fmtData = ms => { const d = emRondonia(ms); return dois(d.getUTCDate()) + "/" + dois(d.getUTCMonth() + 1) + "/" + d.getUTCFullYear(); };
 const fmtHora = ms => { const d = emRondonia(ms); return dois(d.getUTCHours()) + ":" + dois(d.getUTCMinutes()) + ":" + dois(d.getUTCSeconds()); };
 const fmtHoraCurta = ms => fmtHora(ms).slice(0, 5);
@@ -1782,11 +1784,11 @@ function iniciarApp() {
 <script src="modulos/rotinas.js?v=12b"></script>
 <script src="modulos/compras.js?v=7"></script>
 <script src="modulos/estoque.js?v=24"></script>
-<script src="modulos/caixa.js?v=65"></script>
+<script src="modulos/caixa.js?v=73"></script>
 <script src="modulos/manutencao.js?v=18"></script>
-<script src="modulos/delivery.js?v=67"></script>
+<script src="modulos/delivery.js?v=73"></script>
 <script src="modulos/escala.js?v=16"></script>
-<script src="modulos/pdv.js?v=72"></script>
+<script src="modulos/pdv.js?v=73"></script>
 <script src="modulos/historico.js?v=27"></script>
 <script src="modulos/painelcaixa.js?v=32"></script>
 <script src="modulos/login.js?v=70"></script>

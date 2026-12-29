@@ -448,7 +448,7 @@ function mostrarCaixaFechado(r) {
 function textoPendentesMotoboys(p) {
   return "*🛵 " + $("nomeEmpresa").textContent + " — Motoboys a pagar*\n" + fmtData(agoraCerta()) + "\n\n" +
     p.porMotoboy.map(m => "*" + m.nome + "* — " + m.qtd + " entrega(s): *" + moeda(m.total) + "*\n" +
-      m.entregas.map(e => "  " + e.data.slice(0, 5) + " " + e.hora + (e.pedido ? " • nº " + e.pedido : "") + " • " + e.bairro + " — " + moeda(e.taxa)).join("\n")).join("\n\n") +
+      m.entregas.map(e => "  " + e.data.slice(0, 5) + " " + e.hora + (e.pedido ? " • nº " + numPed(e.pedido) : "") + " • " + e.bairro + " — " + moeda(e.taxa)).join("\n")).join("\n\n") +
     "\n\n*Total pendente: " + moeda(p.total) + "*";
 }
 function avisoMotoboysPendentes(p) {
