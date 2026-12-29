@@ -156,6 +156,7 @@ async function conferirCaixaPdv() {
 }
 async function abrirPdv() {
   conferirCaixaPdv();
+  carregarPendentes();
   apiSilenciosa("motoboys", { pin: LOGIN.token }).then(r => { if (typeof guardarMotoboys === "function") guardarMotoboys(r.motoboys); }).catch(() => {});
   aplicarModoPdv(); atualizarProxNumero();
   mostrarVistaPdv("produtos");
@@ -180,7 +181,8 @@ function desenharProdutosPdv() {
   if (pdvCategoria && !cats.includes(pdvCategoria)) pdvCategoria = "";
   const modoLista = modoPdv() === "lista";
   $("pdvCats").innerHTML = ['<button class="' + (!pdvCategoria ? "ativo" : "") + '" data-pdv-cat=""><i>⭐</i><span>Todos</span></button>']
-    .concat(cats.map(c => '<button class="' + (c === pdvCategoria ? "ativo" : "") + '" data-pdv-cat="' + esc(c) + '" title="' + esc(c) + '"><i>' + ICONE_CAT(c) + "</i><span>" + esc(modoLista ? NOME_CURTO_CAT(c) : c) + "</span></button>")).join("");
+    .concat(cats.map(c => '<button class="' + (c === pdvCategoria ? "ativo" : "") + '" data-pdv-cat="' + esc(c) + '" title="' + esc(c) + '"><i>' + ICONE_CAT(c) + "</i><span>" + esc(modoLista ? NOME_CURTO_CAT(c) : c) + "</span></button>"))
+    .concat([htmlBotaoPendentes()]).join("");
   const busca = $("pdvBusca").value.trim().toLowerCase();
   const porCodigo = /^\d+$/.test(busca);
   const lista = pdvProdutos.filter(p => (porCodigo ? String(p.id) === busca || p.produto.toLowerCase().includes(busca) : (!pdvCategoria || p.categoria === pdvCategoria) && (!busca || p.produto.toLowerCase().includes(busca))));
@@ -380,6 +382,8 @@ async function finalizarVendaPdv() {
   pdvCarrinho = []; pdvPag = {}; pdvTipo = "Balcão"; pdvBairro = ""; pdvMotoboy = ""; pdvMotoPago = null; $("pdvMotoboyTel").value = ""; pdvCupom = null; $("pdvCupom").value = ""; desenharCupomPdv(); $("pdvObsGeral").value = "";
   mostrarVistaPdv("produtos"); desenharProdutosPdv(); desenharBarraPdv(); atualizarAvisoFila(); atualizarProxNumero();
   if (!offline) setTimeout(() => conferirCaixaPdv(), 300);
+  if (teste) { const l = pendTeste(); l.push(Object.assign({ id: "t" + Date.now(), momento: Date.now(), teste: true }, dados)); gravarPendTeste(l); }
+  if (!offline) { carregarPendentes(); setTimeout(() => aviso("✔ Pedido nº " + dados.pedido + " enviado para Pendentes"), 600); }
   modal(teste ? "🧪 Venda de TESTE " + dados.pedido : offline ? "Venda guardada (sem internet)" : "Pedido nº " + dados.pedido,
     '<div class="pdv-ok"><div class="pdv-ok-num">' + (offline ? "⏳" : "Nº " + dados.pedido) + "</div>" +
     (teste ? '<p class="dica" style="color:var(--vermelho)">Modo teste: esta venda <strong>não foi gravada</strong> na planilha nem no caixa.</p>' : "") +
@@ -488,6 +492,76 @@ function desenharModoPdvAdmin() {
       catch (e) { aviso(e.message); }
     } }]);
 }
+// ---------------------------------------------------------------- Pedidos pendentes (aguardando entrega)
+let pdvPendentes = [];
+function pendTeste() { try { return JSON.parse(localStorage.getItem("pdv_pend_teste") || "[]"); } catch (e) { return []; } }
+function gravarPendTeste(l) { try { localStorage.setItem("pdv_pend_teste", JSON.stringify(l)); } catch (e) {} }
+function htmlBotaoPendentes() {
+  const n = pdvPendentes.length;
+  return '<button id="pdvPendBtn" class="pdv-pend-tile' + (n ? "" : " zero") + '" title="Pedidos pendentes"><i>📋</i><span>Pendentes</span><b>' + n + "</b></button>";
+}
+function atualizarBotaoPendentes() { const b = $("pdvPendBtn"); if (b) b.outerHTML = htmlBotaoPendentes(); }
+async function carregarPendentes() {
+  if (!pdvOperacao()) pdvPendentes = pendTeste();
+  else { try { pdvPendentes = (await apiSilenciosa("pedidosPendentes", { pin: LOGIN.token })).pedidos; } catch (e) { /* mantém a última lista */ } }
+  atualizarBotaoPendentes();
+  if (location.hash === "#pendentes") desenharPendentes();
+}
+async function abrirPendentes() { desenharPendentes(); await carregarPendentes(); }
+function formaPagPendente(v) {
+  return [["Dinheiro", v.dinheiro], ["Pix", v.pix], ["Débito", v.debito], ["Crédito", v.credito]].filter(x => Number(x[1]) > 0).map(x => x[0]).join(" + ") || "—";
+}
+function desenharPendentes() {
+  const ul = $("pendLista"); if (!ul) return;
+  if (!pdvPendentes.length) { ul.innerHTML = '<p class="vazio">✔ Nenhum pedido pendente.</p>'; return; }
+  const agora = agoraCerta().getTime ? agoraCerta().getTime() : Date.now();
+  ul.innerHTML = (!pdvOperacao() ? '<p class="dica" style="color:var(--vermelho)">🧪 Modo teste: estes pedidos ficam só neste aparelho.</p>' : "") +
+    pdvPendentes.map((v, i) => {
+      const min = Math.max(0, Math.round((agora - Number(v.momento || agora)) / 60000)), cor = min >= 15 ? "#C62828" : min >= 5 ? "#FB8C00" : "#9E9E9E";
+      return '<div class="painel pend-card" style="border-left-color:' + cor + '"><div class="pend-topo"><span class="pend-num">Nº ' + esc(String(v.pedido)) + "</span>" +
+        '<span class="t2">' + esc(v.hora || "") + " · <b" + (min >= 15 ? ' style="color:#C62828"' : "") + ">" + (min < 1 ? "agora" : "há " + min + " min") + "</b></span></div>" +
+        '<div style="margin:2px 0 6px"><span class="chip-mini">' + (v.tipo === "Delivery" ? "🛵 Delivery" + (v.bairro ? " · " + esc(v.bairro) : "") : "🍽 Balcão") + '</span> <span class="t2" style="font-size:13px">' + moeda(v.total) + " · " + esc(formaPagPendente(v)) + "</span></div>" +
+        (v.itens || []).map(it => '<div class="pend-item">' + esc(String(it.qtd)) + "x " + esc(it.nome) + "</div>" + (it.obs ? '<div class="pend-obs">→ ' + esc(it.obs) + "</div>" : "")).join("") +
+        (v.obs ? '<div class="pend-obs">Obs.: ' + esc(v.obs) + "</div>" : "") +
+        '<div class="pend-bts"><button class="btn pend-ok" data-pend-ok="' + i + '">✅ Entregue</button><button class="btn pend-cancel" data-pend-cancel="' + i + '">✖ Cancelar</button></div></div>';
+    }).join("");
+}
+function resumoItensPend(v) { return (v.itens || []).map(it => "<b>" + esc(String(it.qtd)) + "x " + esc(it.nome) + "</b>" + (it.obs ? " (" + esc(it.obs) + ")" : "")).join("<br>"); }
+function pedidoEntregue(i) {
+  const v = pdvPendentes[i]; if (!v) return;
+  modal("Pedido nº " + v.pedido + " entregue?", '<p style="margin-top:0">' + resumoItensPend(v) + '</p><p class="t2">Ele sai da lista de pendentes.</p>',
+    [{ texto: "Voltar" }, { texto: "✅ Sim, entregue", classe: "principal", acao: async () => {
+      if (v.teste) gravarPendTeste(pendTeste().filter(x => x.id !== v.id));
+      else await api("pedidoEntregue", { pin: LOGIN.token, id: v.id });
+      aviso("Pedido nº " + v.pedido + " entregue ✔"); carregarPendentes();
+    } }]);
+}
+function pedidoCancelar(i) {
+  const v = pdvPendentes[i]; if (!v) return;
+  modal("Cancelar o pedido nº " + v.pedido + "?",
+    '<p style="margin-top:0">' + resumoItensPend(v) + '<br><span class="t2">' + moeda(v.total) + " · pago no " + esc(formaPagPendente(v)) + "</span></p>" +
+    '<label style="font-weight:700">Como o dinheiro foi devolvido? (obrigatório)</label>' +
+    '<div class="pend-dev" id="mPendDev"><button class="forma-btn" data-forma="Estorno">💳 Estornado (cartão)</button><button class="forma-btn" data-forma="Dinheiro">💵 Em dinheiro (sai da gaveta)</button><button class="forma-btn" data-forma="Pix">⚡ No Pix</button></div>' +
+    '<div class="campo"><label for="mPendMot">Motivo (obrigatório)</label><input id="mPendMot" maxlength="200" placeholder="Ex.: cliente desistiu"></div>',
+    [{ texto: "Voltar" }, { texto: "✖ Confirmar cancelamento", classe: "perigo", acao: async () => {
+      const sel = $("mPendDev").querySelector(".ativo"), mot = $("mPendMot").value.trim();
+      if (!sel) throw new Error("Informe como o dinheiro foi devolvido");
+      if (mot.length < 5) throw new Error("Escreva o motivo (mínimo 5 letras)");
+      if (v.teste) gravarPendTeste(pendTeste().filter(x => x.id !== v.id));
+      else await api("pedidoCancelar", { pin: LOGIN.token, id: v.id, devolucao: sel.dataset.forma, motivo: mot });
+      aviso("Pedido nº " + v.pedido + " cancelado"); carregarPendentes();
+      if (typeof caixaPdvMudou === "function") caixaPdvMudou();
+    } }]);
+  $("mPendDev").querySelectorAll(".forma-btn").forEach(b => b.onclick = () => $("mPendDev").querySelectorAll(".forma-btn").forEach(x => x.classList.toggle("ativo", x === b)));
+}
+document.addEventListener("click", e => {
+  const t = e.target && e.target.closest ? e.target.closest("#pdvPendBtn,[data-pend-ok],[data-pend-cancel]") : null; if (!t) return;
+  if (t.id === "pdvPendBtn") location.hash = "pendentes";
+  else if (t.dataset.pendOk !== undefined) pedidoEntregue(Number(t.dataset.pendOk));
+  else if (t.dataset.pendCancel !== undefined) pedidoCancelar(Number(t.dataset.pendCancel));
+});
+setInterval(() => { if ((location.hash === "#pdv" || location.hash === "#pendentes") && document.visibilityState === "visible" && temIdentidade()) carregarPendentes(); }, 60000);
+
 // ---------------------------------------------------------------- Cupons (administrador)
 let cupLista = [], cupHoje = "";
 const dataBR = d => { const m = String(d || "").match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? m[3] + "/" + m[2] + "/" + m[1] + (m[4] ? " às " + m[4] : "") : ""; };
@@ -677,6 +751,10 @@ registrarModulo({
     <div id="vdTotais"></div>
     <ul id="vdLista" class="lista"></ul>
   </section>
+  <section id="tela-pendentes" class="oculto">
+    <p class="dica" style="margin:0 0 10px">Pedidos aguardando entrega, do mais antigo para o mais novo.</p>
+    <div id="pendLista"></div>
+  </section>
   <section id="tela-cupons" class="oculto">
     <div class="painel"><p class="dica" style="margin-top:0">Crie cupons com desconto em <strong>%</strong> ou <strong>valor fixo</strong>, data de validade e limite de usos. Na venda, a funcionária digita o código no campo "Cupom de desconto".</p>
       <button class="btn principal largo" id="cupNovo">+ Novo cupom</button></div>
@@ -693,6 +771,7 @@ registrarModulo({
   inicio: { tela: "pdv", titulo: "Vender", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv },
   telas: [
     { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia },
+    { tela: "pendentes", titulo: "Pedidos pendentes", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPendentes, pai: "pdv" },
     { tela: "cupons", titulo: "Cupons (admin)", cor: "#8E24AA", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirCupons },
     { tela: "produtos", titulo: "Produtos (admin)", cor: "#00897B", icone: "etiqueta", admin: true, noModulo: true, abrir: abrirProdutos },
   ],

@@ -441,3 +441,21 @@ html[data-tema="escuro"] .cupom-ok { background: #2a1a30; color: #E1BEE7; border
 .ac-entrega.pago { opacity: .7; }
 .ac-atribuir select { width: 100%; margin: 2px 0 6px; }
 .ac-moto .linha-cx { display: flex; justify-content: space-between; gap: 8px; }
+
+/* Pedidos pendentes */
+.pdv-cats .pdv-pend-tile { border: 2px solid #E65100 !important; background: #FFF3E0 !important; color: #BF360C !important; font-weight: 700; margin-top: 8px; position: relative; }
+.pdv-cats .pdv-pend-tile b { background: #C62828; color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; display: inline-block; margin-top: 2px; }
+.pdv-cats .pdv-pend-tile.zero { border-color: var(--borda, #ccc) !important; background: transparent !important; color: var(--texto2, #888) !important; }
+.pdv-cats .pdv-pend-tile.zero b { background: #BDBDBD; }
+html[data-tema="escuro"] .pdv-cats .pdv-pend-tile:not(.zero) { background: #3a2a12 !important; color: #FFCC80 !important; }
+.pend-card { padding: 12px 14px; margin-bottom: 10px; border-left: 6px solid #9E9E9E; }
+.pend-topo { display: flex; justify-content: space-between; align-items: baseline; }
+.pend-num { font-size: 26px; font-weight: 800; }
+.pend-item { font-size: 16px; font-weight: 600; }
+.pend-obs { font-style: italic; color: var(--texto2, #666); margin-left: 14px; }
+.pend-bts { display: flex; gap: 8px; margin-top: 10px; }
+.pend-bts .btn { flex: 1; font-weight: 700; }
+.pend-ok { background: #2E7D32 !important; color: #fff !important; border-color: #2E7D32 !important; }
+.pend-cancel { color: #C62828 !important; border-color: #C62828 !important; }
+.pend-dev { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.pend-dev .forma-btn { text-align: left; }

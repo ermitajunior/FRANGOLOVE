@@ -244,11 +244,13 @@ function atualizarResumoCaixa() {
   const gastos = totalLancados(), gDin = totalLancados("Dinheiro"), gCar = totalLancados("Cartão");
   const maq = maquininhaDigitada(), din = lerMoeda($("cxfDinheiro").value);
   const vendas = (isNaN(maq) ? 0 : maq) + (isNaN(din) ? 0 : din);
-  const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gDin;
+  const dev = cxfAberto.devolucoes || 0;
+  const esperado = cxfAberto.caixa.valorAbertura + (isNaN(din) ? 0 : din) - gDin - dev;
   cxfAberto.esperado = esperado;
   $("cxfResumo").innerHTML = '<div class="linha-cx"><span>Troco inicial</span><strong>' + moeda(cxfAberto.caixa.valorAbertura) + "</strong></div>" +
     '<div class="linha-cx"><span>+ Vendas em dinheiro</span><strong class="dif-pos">' + moeda(isNaN(din) ? 0 : din) + "</strong></div>" +
     '<div class="linha-cx"><span>− Gastos pagos em dinheiro</span><strong class="dif-neg">' + moeda(gDin) + "</strong></div>" +
+    (dev ? '<div class="linha-cx"><span>− Devoluções em dinheiro (pedidos cancelados)</span><strong class="dif-neg">' + moeda(dev) + "</strong></div>" : "") +
     '<div class="linha-cx" style="border-top:1px dashed var(--borda);padding-top:4px"><span><strong>Dinheiro esperado na gaveta</strong></span><strong>' + moeda(esperado) + "</strong></div>" +
     '<div class="linha-cx t2" style="font-size:13px"><span>Total de vendas ' + moeda(vendas) + " • gastos " + moeda(gastos) + " (cartão " + moeda(gCar) + ")</span></div>";
   if ($("cxfRodapeValor")) $("cxfRodapeValor").textContent = moeda(esperado);
@@ -277,7 +279,7 @@ async function buscarCaixaAberto(automatico) {
     }
     if (!r.caixa) { aviso("Não há caixa aberto para " + r.funcionario); return; }
     cxfAberto = { fid: fid, pin: pin, caixa: r.caixa, funcionario: r.funcionario, pdv: r.pdv || null, operacao: !!r.pdvOperacao };
-    cxfLancados = r.gastosLancados || []; cxfNao = {}; cxfRecEditado = false; cxfAberto.entregas = r.entregas || null;
+    cxfLancados = r.gastosLancados || []; cxfNao = {}; cxfRecEditado = false; cxfAberto.entregas = r.entregas || null; cxfAberto.devolucoes = Number(r.devolucoesDinheiro) || 0;
     $("cxfInfo").innerHTML = "<strong>" + esc(r.funcionario) + "</strong> • aberto em " + esc(r.caixa.abertura) +
       '<br>Troco inicial: <strong>' + moeda(r.caixa.valorAbertura) + "</strong>" +
       (r.caixa.obsAbertura ? '<br><span class="t2">Obs.: ' + esc(r.caixa.obsAbertura) + "</span>" : "");
@@ -403,7 +405,7 @@ async function confirmarFechamento(comWhats) {
 }
 /** Resumo do turno: tela, impressão na Epson (mesmo caminho do comprovante) e WhatsApp. */
 function linhasResumoCaixa(r) {
-  const L = [], esperado = r.esperado !== undefined ? r.esperado : r.valorAbertura + r.vendasDinheiro - (r.gastosDinheiro || 0);
+  const L = [], esperado = r.esperado !== undefined ? r.esperado : r.valorAbertura + r.vendasDinheiro - (r.gastosDinheiro || 0) - (r.devolucoesDinheiro || 0);
   const dif = Math.round((r.valorFechamento - esperado) * 100) / 100;
   L.push(["Funcionário", r.funcionario], ["Abertura", r.abertura || ""], ["Fechamento", fmtData(r.momento) + " " + fmtHoraCurta(r.momento)], ["-"]);
   L.push(["VENDAS" + (r.qtdPdv !== null && r.qtdPdv !== undefined ? " (" + r.qtdPdv + " pedidos)" : ""), ""], ["Dinheiro", moeda(r.vendasDinheiro)], ["Pix", moeda(r.recebidoPix || 0)],
@@ -417,8 +419,9 @@ function linhasResumoCaixa(r) {
     if (r.entregas.pendente) L.push(["A pagar aos motoboys", moeda(r.entregas.pendente)]);
     L.push(["-"]);
   }
-  L.push(["Troco inicial", moeda(r.valorAbertura)], ["+ Vendas em dinheiro", moeda(r.vendasDinheiro)], ["− Gastos em dinheiro", moeda(r.gastosDinheiro || 0)],
-    ["Esperado na gaveta", moeda(esperado), true], ["Contado na gaveta", moeda(r.valorFechamento), true],
+  L.push(["Troco inicial", moeda(r.valorAbertura)], ["+ Vendas em dinheiro", moeda(r.vendasDinheiro)], ["− Gastos em dinheiro", moeda(r.gastosDinheiro || 0)]);
+  if (r.devolucoesDinheiro) L.push(["− Devoluções em dinheiro", moeda(r.devolucoesDinheiro)]);
+  L.push(["Esperado na gaveta", moeda(esperado), true], ["Contado na gaveta", moeda(r.valorFechamento), true],
     [Math.abs(dif) < 0.005 ? "Diferença: bateu ✔" : (dif > 0 ? "Sobrou" : "Faltou"), Math.abs(dif) < 0.005 ? "" : moeda(Math.abs(dif)), true]);
   if (r.obs) L.push(["-"], ["Obs.: " + r.obs, ""]);
   return L;

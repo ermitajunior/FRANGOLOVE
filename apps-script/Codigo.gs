@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 50; // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 51; // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -64,7 +64,8 @@ const CABECALHOS = {
   Produtos: ['ID', 'Produto', 'Categoria', 'Preço', 'Ativo', 'Ordem', 'Criado em'],
   Vendas: ['ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
     'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco',
-    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom'],
+    'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom',
+    'Situação do pedido', 'Entregue em', 'Entregue por', 'Devolução'],
   VendasExcluidas: ['Excluída em', 'Excluída por', 'Motivo', 'ID', 'Pedido nº', 'Data', 'Hora', 'Momento (ms)', 'Funcionário ID', 'Funcionário', 'Caixa ID', 'Tipo', 'Bairro', 'Itens',
     'Subtotal', 'Desconto', 'Taxa entrega', 'Total', 'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Recebido em dinheiro', 'Troco', 'Status', 'Cancelamento', 'ID do aparelho', 'Itens (dados)', 'Observação', 'Cupom'],
   Entregas: ['ID', 'Data', 'Hora', 'Momento (ms)', 'Motoboy', 'Bairro', 'Taxa', 'Pedido nº', 'Venda ID', 'Origem', 'Lançado por', 'Status', 'Pago em', 'Pago por', 'Forma', 'Gasto ID', 'Observação', 'Telefone do motoboy'],
@@ -198,6 +199,9 @@ const ACOES = {
   vendasDia: { fn: vendasDia },
   vendasPeriodo: { admin: true, fn: vendasPeriodo },
   cancelarVenda: { admin: true, fn: cancelarVenda },
+  pedidosPendentes: { fn: req => { vendedor_(req); return { pedidos: pedidosPendentes_() }; } },
+  pedidoEntregue: { fn: pedidoEntregue_ },
+  pedidoCancelar: { fn: pedidoCancelar_ },
   motoboys: { fn: req => { vendedor_(req); return { motoboys: motoboys_() }; } },
   salvarMotoboys: { admin: true, fn: req => { const l = (Array.isArray(req.motoboys) ? req.motoboys : []).map(m => ({ nome: texto_(m.nome, 40), telefone: String(m.telefone || '').replace(/\D/g, '').slice(0, 15) })).filter(m => m.nome);
     gravarConfig('motoboys', JSON.stringify(l)); return { motoboys: l }; } },
@@ -1064,7 +1068,8 @@ function caixaAbrir(req) {
 function caixaAberto(req) {
   const x = caixaDoFuncionario_(req.funcionarioId, req.pin);
   return { funcionario: x.f.nome, caixa: x.aberto, pdvOperacao: pdvEmOperacao_(), pdv: null,
-    gastosLancados: x.aberto ? gastosLancados_(x.aberto.id) : [], categorias: CATEGORIAS_GASTO, entregas: resumoEntregas_(dia_(Date.now())), pendentesMotoboys: pendentesMotoboys_() };
+    gastosLancados: x.aberto ? gastosLancados_(x.aberto.id) : [], categorias: CATEGORIAS_GASTO, entregas: resumoEntregas_(dia_(Date.now())), pendentesMotoboys: pendentesMotoboys_(),
+    devolucoesDinheiro: x.aberto ? devolucoesDinheiroCaixa_(x.aberto.id) : 0 };
 }
 
 const CATEGORIAS_GASTO = ['Compras mercado', 'Compras polpas', 'Compras limpeza', 'Compras descartáveis',
@@ -1202,7 +1207,8 @@ function caixaFechar(req) {
   const total = Math.round(gastos.reduce((s, g) => s + g.valor, 0) * 100) / 100;
   const emDinheiro = Math.round(gastos.filter(g => g.forma === 'Dinheiro').reduce((s, g) => s + g.valor, 0) * 100) / 100;
   const noCartao = Math.round(gastos.filter(g => g.forma === 'Cartão').reduce((s, g) => s + g.valor, 0) * 100) / 100;
-  if (usarLancados && valor < moedaNum_(x0.aberto.valorAbertura + dinheiro - emDinheiro) - 0.004 && obs.length < 5) {
+  const devDin = devolucoesDinheiroCaixa_(x0.aberto.id);
+  if (usarLancados && valor < moedaNum_(x0.aberto.valorAbertura + dinheiro - emDinheiro - devDin) - 0.004 && obs.length < 5) {
     throw new Error('Está faltando dinheiro na gaveta em relação ao esperado. Escreva a justificativa.');
   }
   return comTrava(() => {
@@ -1224,7 +1230,8 @@ function caixaFechar(req) {
       recebidoPix: pix, recebidoDebito: deb, recebidoCredito: cred, _pdv: pdv, _alterado: alterado,
       // só diz ao funcionário SE bateu e onde (sem valores do PDV)
       divergencias: (pdvEmOperacao_() && alterado ? [{ tipo: 'vendas', valor: moedaNum_(maquininha + dinheiro - pdv.total) }] : [])
-        .concat(usarLancados && Math.abs(valor - moedaNum_(x.aberto.valorAbertura + dinheiro - emDinheiro)) > 0.004 ? [{ tipo: 'gaveta', valor: moedaNum_(valor - (x.aberto.valorAbertura + dinheiro - emDinheiro)) }] : []) };
+        .concat(usarLancados && Math.abs(valor - moedaNum_(x.aberto.valorAbertura + dinheiro - emDinheiro - devDin)) > 0.004 ? [{ tipo: 'gaveta', valor: moedaNum_(valor - (x.aberto.valorAbertura + dinheiro - emDinheiro - devDin)) }] : []),
+      devolucoesDinheiro: devDin };
   });
 }
 
@@ -1668,6 +1675,8 @@ const ACOES_LOG_ = {
   atribuirEntrega: (q, r) => ['Delivery', 'Definiu motoboy da entrega', (r.entrega.pedido ? 'pedido nº ' + r.entrega.pedido + ' — ' : '') + r.entrega.bairro + ' → ' + r.entrega.motoboy],
   excluirEntrega: (q, r) => ['Delivery', 'Excluiu entrega', r.entrega.motoboy + ' — ' + r.entrega.bairro + ' — ' + moedaTxt_(r.entrega.taxa) + ' — motivo: ' + q.motivo],
   pagarMotoboy: (q, r) => ['Delivery', 'Pagou motoboy', r.motoboy + ' — ' + r.qtd + ' entrega(s) — ' + moedaTxt_(r.total) + ' — ' + r.forma + (r.gastoId ? ' (lançado no caixa)' : ' (fora do caixa)')],
+  pedidoEntregue: (q, r) => ['Vendas (PDV)', 'Entregou pedido', 'nº ' + r.pedido + ' — ' + r.itens],
+  pedidoCancelar: (q, r) => ['Vendas (PDV)', 'Cancelou pedido pendente', 'nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — devolvido: ' + r.devolucao + ' — motivo: ' + q.motivo],
   cancelarVenda: (q, r) => ['Vendas (PDV)', 'Cancelou venda', 'pedido nº ' + r.pedido + ' — ' + moedaTxt_(r.total) + ' — motivo: ' + q.motivo],
 };
 function registrarAtividade_(req, res, contexto) {
@@ -1823,7 +1832,8 @@ function lerVenda_(l) {
     funcionarioId: Number(l[5]) || 0, funcionario: String(l[6]), caixaId: Number(l[7]) || 0, tipo: String(l[8]), bairro: String(l[9] || ''),
     itensTexto: String(l[10] || ''), subtotal: moedaNum_(l[11]), desconto: moedaNum_(l[12]), taxa: moedaNum_(l[13]), total: moedaNum_(l[14]),
     dinheiro: moedaNum_(l[15]), pix: moedaNum_(l[16]), debito: moedaNum_(l[17]), credito: moedaNum_(l[18]), recebido: moedaNum_(l[19]), troco: moedaNum_(l[20]),
-    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || ''), cupom: String(l[26] || '') };
+    status: String(l[21] || 'Concluída'), cancelamento: String(l[22] || ''), idCliente: String(l[23] || ''), itens: itens, obs: String(l[25] || ''), cupom: String(l[26] || ''),
+    situacao: String(l[27] || ''), entregueEm: String(l[28] || ''), entreguePor: String(l[29] || ''), devolucao: String(l[30] || '') };
 }
 function registrarVenda(req) {
   if (!pdvEmOperacao_()) throw new Error('A Nova venda está em MODO TESTE: nada é gravado. O administrador coloca em operação em Administrador → Vendas (PDV).');
@@ -1868,7 +1878,7 @@ function registrarVenda(req) {
     const texto = itens.map(i => i.qtd + 'x ' + i.nome + (i.obs ? ' (' + i.obs + ')' : '') + ' ' + moedaTxt_(i.preco * i.qtd)).join('; ');
     const id = proximoId('Vendas');
     aba('Vendas').appendRow([id, pedido, formatar(agora, 'dd/MM/yyyy'), formatar(agora, 'HH:mm'), agora, quem.id, quem.nome, caixaId, tipo, texto_(v.bairro, 60), texto,
-      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300), cupom ? cupom.codigo : '']);
+      subtotal, desconto, taxa, total, dinheiroFica, pag.Pix, pag['Débito'], pag['Crédito'], recebido, troco, 'Concluída', '', idCliente, JSON.stringify(itens), texto_(v.obs, 300), cupom ? cupom.codigo : '', 'Pendente', '', '', '']);
     if (cupom) { const lc = linhaDoId('Cupons', cupom.id); if (lc > 0) { const shc = aba('Cupons'); shc.getRange(lc, 7).setValue((Number(shc.getRange(lc, 7, 1, 1).getValues()[0][0]) || 0) + 1); } }
     const venda = lerVenda_(aba('Vendas').getRange(aba('Vendas').getLastRow(), 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
     if (tipo === 'Delivery') { try {
@@ -2134,6 +2144,44 @@ function vendasPeriodo(req) {
   }));
   return { totais: totaisVendas_(lista), produtos: Object.keys(produtos).map(k => produtos[k]).sort((a, b) => b.total - a.total),
     porDia: lista.filter(v => v.status !== 'Cancelada').reduce((m, v) => { const d = dia_(v.momento); m[d] = moedaNum_((m[d] || 0) + v.total); return m; }, {}) };
+}
+// ---------------------------------------------------------------- Pedidos pendentes (aguardando entrega)
+const FORMAS_DEVOLUCAO = { Estorno: 'Estornado (cartão)', Dinheiro: 'Em dinheiro', Pix: 'No Pix' };
+function pedidosPendentes_() {
+  const limite = Date.now() - 2 * 24 * 3600 * 1000;   // pendências dos últimos 2 dias
+  return linhas('Vendas').filter(l => l[0] !== '').map(lerVenda_)
+    .filter(v => v.status !== 'Cancelada' && v.situacao === 'Pendente' && v.momento >= limite).sort((a, b) => a.momento - b.momento);
+}
+function pedidoEntregue_(req) {
+  const q = vendedor_(req);
+  return comTrava(() => {
+    const n = linhaDoId('Vendas', req.id); if (n < 0) throw new Error('Pedido não encontrado');
+    const sh = aba('Vendas'), v = lerVenda_(sh.getRange(n, 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
+    if (v.status === 'Cancelada') throw new Error('Este pedido foi cancelado');
+    if (v.situacao !== 'Pendente') throw new Error('Este pedido já saiu da lista');
+    sh.getRange(n, 28, 1, 3).setValues([['Entregue', formatar(Date.now(), 'dd/MM/yyyy HH:mm'), q.nome]]);
+    return { id: v.id, pedido: v.pedido, itens: v.itensTexto };
+  });
+}
+function pedidoCancelar_(req) {
+  const q = vendedor_(req), motivo = validarMotivo(req.motivo), dev = FORMAS_DEVOLUCAO[req.devolucao];
+  if (!dev) throw new Error('Informe como o dinheiro foi devolvido (estornado, dinheiro ou Pix)');
+  return comTrava(() => {
+    const n = linhaDoId('Vendas', req.id); if (n < 0) throw new Error('Pedido não encontrado');
+    const sh = aba('Vendas'), v = lerVenda_(sh.getRange(n, 1, 1, CABECALHOS.Vendas.length).getValues()[0]);
+    if (v.status === 'Cancelada') throw new Error('Este pedido já está cancelado');
+    if (v.situacao !== 'Pendente' && q.id) throw new Error('Só dá para cancelar aqui pedidos que ainda estão pendentes');
+    const agora = formatar(Date.now(), 'dd/MM/yyyy HH:mm');
+    sh.getRange(n, 22, 1, 2).setValues([['Cancelada', agora + ' — ' + motivo + ' — por ' + q.nome + ' — devolvido: ' + dev]]);
+    sh.getRange(n, 28).setValue('Cancelado'); sh.getRange(n, 31).setValue(dev);
+    cancelarEntregasDaVenda_([v.id]);
+    return { id: v.id, pedido: v.pedido, total: v.total, devolucao: dev };
+  });
+}
+/** Devolvido em dinheiro de vendas que não foram pagas em dinheiro: sai da gaveta. */
+function devolucoesDinheiroCaixa_(caixaId) {
+  return moedaNum_(linhas('Vendas').filter(l => Number(l[7]) === Number(caixaId)).map(lerVenda_)
+    .filter(v => v.status === 'Cancelada' && v.devolucao === FORMAS_DEVOLUCAO.Dinheiro).reduce((t, v) => t + Math.max(0, v.total - v.dinheiro), 0));
 }
 function cancelarVenda(req) {
   const motivo = validarMotivo(req.motivo);
