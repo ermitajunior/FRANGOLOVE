@@ -476,11 +476,13 @@ async function abrirCupons() {
   const ul = $("cupLista"); ul.innerHTML = '<li class="vazio">Carregando…</li>';
   try { const r = await api("cupons"); cupLista = r.cupons; cupHoje = r.hoje; } catch (e) { ul.innerHTML = '<li class="vazio">' + esc(e.message) + "</li>"; return; }
   if (!cupLista.length) { ul.innerHTML = '<li class="vazio">Nenhum cupom cadastrado. Toque em "+ Novo cupom".</li>'; return; }
+  const ordem = c => ({ "Ativo": 0, "Limite atingido": 1, "Vencido": 2, "Desativado": 3 })[situacaoCupom(c)[0]];
+  cupLista.sort((x, y) => ordem(x) - ordem(y) || y.id - x.id);
   ul.innerHTML = cupLista.map(c => { const [sit, cls] = situacaoCupom(c);
     return '<li class="cupom-item"><div><strong>🎟 ' + esc(c.codigo) + '</strong> <span class="chip-sit ' + cls + '">' + sit + "</span><br>" +
       '<span class="t2">' + (c.tipo === "Valor" ? moeda(c.valor) : String(c.valor).replace(".", ",") + "%") + " de desconto • " + (c.validade ? "válido até " + dataBR(c.validade) : "sem validade") +
       " • usado " + c.usos + (c.limite ? " de " + c.limite : "") + " vez(es)" + (c.limite ? "" : " (sem limite)") + "</span>" + (c.obs ? '<br><small class="t2">' + esc(c.obs) + "</small>" : "") + "</div>" +
-      '<div class="barra-acoes" style="margin:6px 0 0"><button class="btn" data-cup-editar="' + c.id + '">✏ Editar</button><button class="btn perigo" data-cup-excluir="' + c.id + '">🗑</button></div></li>'; }).join("");
+      '<div class="barra-acoes" style="margin:6px 0 0">' + (sit === "Vencido" || sit === "Limite atingido" ? '<button class="btn principal" data-cup-renovar="' + c.id + '">📅 Renovar</button>' : "") + '<button class="btn" data-cup-editar="' + c.id + '">✏ Editar</button><button class="btn perigo" data-cup-excluir="' + c.id + '">🗑</button></div></li>'; }).join("");
 }
 function editarCupom(c) {
   c = c || { tipo: "Porcentagem", ativo: true };
@@ -514,8 +516,13 @@ function excluirCupom(c) {
     [{ texto: "Cancelar" }, { texto: "🗑 Excluir", classe: "perigo", acao: async () => { await api("excluirCupom", { id: c.id }); aviso("Cupom excluído"); abrirCupons(); } }]);
 }
 document.addEventListener("click", e => {
-  const t = e.target && e.target.closest ? e.target.closest("[data-cup-editar],[data-cup-excluir],#cupNovo") : null; if (!t) return;
+  const t = e.target && e.target.closest ? e.target.closest("[data-cup-editar],[data-cup-excluir],[data-cup-renovar],#cupNovo") : null; if (!t) return;
   if (t.id === "cupNovo") editarCupom(null);
+  else if (t.dataset.cupRenovar) {
+    const c = cupLista.find(x => x.id === Number(t.dataset.cupRenovar)), [sit] = situacaoCupom(c);
+    editarCupom(c);
+    setTimeout(() => { const el = sit === "Vencido" ? $("mCupAte") : $("mCupLim"); if (el) { el.focus(); el.scrollIntoView({ block: "center" }); el.style.borderColor = "var(--marca)"; } }, 80);
+  }
   else if (t.dataset.cupEditar) editarCupom(cupLista.find(c => c.id === Number(t.dataset.cupEditar)));
   else if (t.dataset.cupExcluir) excluirCupom(cupLista.find(c => c.id === Number(t.dataset.cupExcluir)));
 });
