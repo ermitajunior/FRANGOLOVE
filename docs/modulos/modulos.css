@@ -504,3 +504,10 @@ html[data-tema="escuro"] .turno-chip.vermelho { background: #3a1616; color: #FFC
 #grade .card-icone { position: relative; }
 #grade .card-icone .icone-num { position: absolute; top: 6px; right: 8px; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 6px; font-size: 12px !important; font-weight: 800; line-height: 22px; text-align: center; }
 .icone-num.amarelo { background: #FFB300; color: #3E2723; } .icone-num.vermelho { background: #D32F2F; color: #fff; }
+
+/* Computador: botão Pendentes no topo da coluna de categorias (sempre à vista) */
+@media (min-width: 768px) {
+  .pdv-cats .pdv-pend-tile { order: -1; margin-top: 0 !important; margin-bottom: 8px; }
+  .pdv-modo-lista .pdv-cats .pdv-pend-tile { padding: 10px 2px !important; font-size: 12px !important; }
+  .pdv-modo-lista .pdv-cats .pdv-pend-tile b { font-size: 14px; padding: 1px 10px; }
+}
