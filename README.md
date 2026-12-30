@@ -202,3 +202,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Layout novo (v74):** Início com cartão "Meu turno" (ponto, caixa, pedidos pendentes, check list) e ícones menores 3 por linha; Pagamento com total e formas no topo, atalhos de troco (Exato/notas), cupom e observação recolhidos e botão "Finalizar venda · R$ X" fixo embaixo.
 - **Ícones do início (v75):** ordem pelos mais usados (Vender, Delivery, Ponto, Tarefas, Estoque, Compras, Manutenção), nomes curtos e número em cima do ícone (pedidos pendentes, estoque em risco, tarefas abertas).
 - **Pendentes no computador (v76):** em telas largas o botão Pendentes fica no topo da coluna de categorias, sempre à vista.
+- **Pendentes no topo (v77):** botão Pendentes ao lado de "Ver em cartões" em todas as telas (saiu da coluna de categorias); no celular o botão de visualização mostra só o ícone.

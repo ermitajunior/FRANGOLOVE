@@ -48,7 +48,8 @@ const modoPdv = () => { try { return localStorage.getItem("pdv_layout") || "list
 function aplicarModoPdv() {
   const lista = modoPdv() === "lista";
   $("tela-pdv").classList.toggle("pdv-modo-lista", lista);
-  $("pdvLayoutBtn").textContent = lista ? "▦ Ver em cartões" : "☰ Ver em lista";
+  $("pdvLayoutBtn").innerHTML = lista ? '▦<span class="pdv-lay-txt"> Ver em cartões</span>' : '☰<span class="pdv-lay-txt"> Ver em lista</span>';
+  $("pdvLayoutBtn").title = lista ? "Ver em cartões" : "Ver em lista";
 }
 async function atualizarProxNumero() {
   if (!pdvOperacao()) { let n = 0; try { n = Number(localStorage.getItem("pdv_teste_num")) || 0; } catch (e) {} $("pdvProxNum").textContent = "Próximo pedido de teste: " + numPed("T-" + (n >= 999 ? 1 : n + 1)); return; }
@@ -183,7 +184,8 @@ function desenharProdutosPdv() {
   const modoLista = modoPdv() === "lista";
   $("pdvCats").innerHTML = ['<button class="' + (!pdvCategoria ? "ativo" : "") + '" data-pdv-cat=""><i>⭐</i><span>Todos</span></button>']
     .concat(cats.map(c => '<button class="' + (c === pdvCategoria ? "ativo" : "") + '" data-pdv-cat="' + esc(c) + '" title="' + esc(c) + '"><i>' + ICONE_CAT(c) + "</i><span>" + esc(modoLista ? NOME_CURTO_CAT(c) : c) + "</span></button>"))
-    .concat([htmlBotaoPendentes()]).join("");
+    .join("");
+  atualizarBotaoPendentes();
   const busca = $("pdvBusca").value.trim().toLowerCase();
   const porCodigo = /^\d+$/.test(busca);
   const lista = pdvProdutos.filter(p => (porCodigo ? String(p.id) === busca || p.produto.toLowerCase().includes(busca) : (!pdvCategoria || p.categoria === pdvCategoria) && (!busca || p.produto.toLowerCase().includes(busca))));
@@ -511,9 +513,9 @@ function pendTeste() { try { return JSON.parse(localStorage.getItem("pdv_pend_te
 function gravarPendTeste(l) { try { localStorage.setItem("pdv_pend_teste", JSON.stringify(l)); } catch (e) {} }
 function htmlBotaoPendentes() {
   const n = pdvPendentes.length;
-  return '<button id="pdvPendBtn" class="pdv-pend-tile' + (n ? "" : " zero") + '" title="Pedidos pendentes"><i>📋</i><span>Pendentes</span><b>' + n + "</b></button>";
+  return '<button id="pdvPendBtn" class="btn pdv-pend-topo' + (n ? "" : " zero") + '" title="Pedidos pendentes">📋 Pendentes <b>' + n + "</b></button>";
 }
-function atualizarBotaoPendentes() { const b = $("pdvPendBtn"); if (b) b.outerHTML = htmlBotaoPendentes(); }
+function atualizarBotaoPendentes() { const b = $("pdvPendTopo"); if (b) b.innerHTML = htmlBotaoPendentes(); }
 async function carregarPendentes() {
   // sempre busca na planilha (vale para o administrador sem caixa) e junta os pedidos de teste deste aparelho
   try { pdvPendentes = (await apiSilenciosa("pedidosPendentes", { pin: LOGIN.token })).pedidos.concat(pendTeste()); }
@@ -712,7 +714,7 @@ registrarModulo({
     <div id="pdvBloqueio" class="pdv-bloqueio oculto"></div>
     <div id="pdvVistaProdutos">
       <div id="pdvCaixaBarra" class="pdv-caixa-barra oculto"></div>
-      <div class="pdv-topo"><span><span id="pdvProxNum" class="t2"></span></span><button class="btn" id="pdvLayoutBtn"></button></div>
+      <div class="pdv-topo"><span><span id="pdvProxNum" class="t2"></span></span><div class="pdv-topo-bts"><span id="pdvPendTopo"></span><button class="btn" id="pdvLayoutBtn"></button></div></div>
       <input id="pdvBusca" placeholder="🔎 Procurar produto ou digitar o código" autocomplete="off">
       <div class="pdv-corpo">
         <div id="pdvCats" class="pdv-cats"></div>
