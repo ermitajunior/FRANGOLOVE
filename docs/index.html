@@ -7,7 +7,7 @@
 <script>try { if (localStorage.getItem("tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
 <title>Frango Love — Ponto</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="modulos/modulos.css?v=73">
+<link rel="stylesheet" href="modulos/modulos.css?v=75">
 <link rel="icon" href="icone-192.png" type="image/png">
 <!-- iPhone / iPad: ícone e modo "app" ao adicionar à Tela de Início -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -207,6 +207,7 @@
 <header id="barra" class="barra oculto">
   <button id="btnVoltar" aria-label="Voltar"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
   <h1 id="tituloTela"></h1>
+  <span class="conex-box"><button class="conex-ponto" data-conex aria-label="Situação da conexão"><i></i></button><button class="conex-atualizar" data-atualizar aria-label="Atualizar a tela">⟳</button></span>
 </header>
 
 <main>
@@ -228,6 +229,7 @@
       <div class="topo-usuario">
         <span id="usuarioNome"></span>
         <span>
+          <button class="conex-ponto" data-conex aria-label="Situação da conexão"><i></i></button><button class="conex-atualizar" data-atualizar aria-label="Atualizar a tela">⟳</button>
           <button id="btnTema" class="topo-btn" aria-label="Modo escuro">🌙</button>
           <button id="btnSair" class="topo-btn">Sair</button>
         </span>
@@ -486,7 +488,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-29 v77 (pendentes ao lado de Ver em cartões)";
+const VERSAO_SITE = "2026-12-31 v78 (ponto de conexão e atualizar)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -541,20 +543,79 @@ function setAdminPin(p) {
 }
 
 let carregamentos = 0;
+// ================================================================ Situação da conexão (ponto verde/amarelo/vermelho no topo)
+const CONEXAO = { ultimoOk: 0, ultimoErro: 0, erro: "", abertas: new Map(), seq: 0 };
+function conexInicio() { const id = ++CONEXAO.seq; CONEXAO.abertas.set(id, Date.now()); return id; }
+function conexFim(id, ok, msg) {
+  CONEXAO.abertas.delete(id);
+  if (ok) { CONEXAO.ultimoOk = Date.now(); CONEXAO.erro = ""; } else { CONEXAO.ultimoErro = Date.now(); CONEXAO.erro = msg || "Sem conexão"; }
+  desenharConexao();
+}
+function estadoConexao() {
+  const agora = Date.now();
+  const lenta = [...CONEXAO.abertas.values()].some(t => agora - t > 6000);
+  if (!navigator.onLine) return ["vermelho", "Sem internet neste aparelho", "Confira o Wi-Fi ou os dados móveis."];
+  if (CONEXAO.ultimoErro > CONEXAO.ultimoOk) return ["vermelho", "Sem conexão com a planilha", CONEXAO.erro];
+  if (lenta) return ["amarelo", "Internet lenta", "A planilha está demorando para responder."];
+  if (!CONEXAO.ultimoOk) return ["amarelo", "Conferindo a conexão…", ""];
+  if (agora - CONEXAO.ultimoOk > 3 * 60000) return ["amarelo", "Sem resposta há " + Math.round((agora - CONEXAO.ultimoOk) / 60000) + " min", "Toque em ⟳ para conferir."];
+  return ["verde", "Conectado", "Última resposta da planilha há " + Math.max(1, Math.round((agora - CONEXAO.ultimoOk) / 1000)) + " s."];
+}
+function desenharConexao() {
+  const [cor, titulo] = estadoConexao();
+  document.querySelectorAll("[data-conex]").forEach(b => { b.className = "conex-ponto " + cor; b.title = titulo; });
+}
+async function pingConexao() {
+  const url = scriptUrl(); if (!url || !LOGIN) return;
+  const id = conexInicio();
+  try { const r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ acao: "hora" }) })).json(); conexFim(id, !!r); }
+  catch (e) { conexFim(id, false, "Sem conexão com a planilha. Verifique a internet."); }
+}
+setInterval(() => { desenharConexao(); if (!document.hidden && Date.now() - Math.max(CONEXAO.ultimoOk, CONEXAO.ultimoErro) > 60000) pingConexao(); }, 5000);
+window.addEventListener("online", () => { desenharConexao(); pingConexao(); });
+window.addEventListener("offline", desenharConexao);
+document.addEventListener("click", async e => {
+  const c = e.target.closest && e.target.closest("[data-conex]");
+  if (c) { const [, t, d] = estadoConexao(); aviso(t + (d ? " — " + d : "")); return; }
+  const a = e.target.closest && e.target.closest("[data-atualizar]");
+  if (!a || a.classList.contains("girando")) return;
+  document.querySelectorAll("[data-atualizar]").forEach(b => b.classList.add("girando"));
+  try { await atualizarTelaAtual(); } finally {
+    document.querySelectorAll("[data-atualizar]").forEach(b => b.classList.remove("girando"));
+    const [cor] = estadoConexao(); aviso(cor === "vermelho" ? "Não foi possível atualizar: sem conexão" : "✔ Atualizado");
+  }
+});
+/** Recarrega os dados da tela aberta sem perder o que está em andamento (a venda do PDV fica como está). */
+async function atualizarTelaAtual() {
+  await pingConexao();
+  const item = TELAS.find(m => m.tela === telaAtual);
+  if (!item) { abrirInicio(); return; }
+  if (["ponto", "caixafechar", "caixaabrir"].includes(telaAtual)) return;   // não apaga o que foi digitado
+  if (telaAtual === "pdv") {
+    const pagando = !$("pdvVistaPagar").classList.contains("oculto");
+    await item.abrir();
+    if (pagando && typeof mostrarVistaPdv === "function") mostrarVistaPdv("pagar");
+    return;
+  }
+  await item.abrir();
+}
 async function api(acao, dados = {}, opcoes = {}) {
   const url = scriptUrl();
   if (!url) throw new Error("O site ainda não está conectado à planilha.");
   const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin(), sessao: LOGIN ? LOGIN.token : "" }, dados);
   carregamentos++; $("carregando").classList.remove("oculto");
+  const cid = conexInicio();
   try {
     let resp;
     try {
       resp = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo) });
     } catch (e) {
+      conexFim(cid, false, "Sem conexão com a planilha. Verifique a internet.");
       throw new Error("Sem conexão com a planilha. Verifique a internet.");
     }
     let json;
-    try { json = await resp.json(); } catch (e) { throw new Error("Resposta inválida do Apps Script. Confira o endereço e a implantação."); }
+    try { json = await resp.json(); } catch (e) { conexFim(cid, false, "Resposta inválida da planilha."); throw new Error("Resposta inválida do Apps Script. Confira o endereço e a implantação."); }
+    conexFim(cid, true);
     if (!json.ok) {
       if (/administrador incorreto/i.test(json.erro || "") && !opcoes.pin) {
         if (ehAdminLogado()) { sairDoApp(true); throw new Error("A senha do administrador mudou. Entre novamente."); }
@@ -565,6 +626,7 @@ async function api(acao, dados = {}, opcoes = {}) {
     }
     return json;
   } finally {
+    CONEXAO.abertas.delete(cid);
     carregamentos--; if (carregamentos <= 0) $("carregando").classList.add("oculto");
   }
 }
@@ -1798,7 +1860,7 @@ function iniciarApp() {
 <script src="modulos/historico.js?v=27"></script>
 <script src="modulos/painelcaixa.js?v=32"></script>
 <script src="modulos/login.js?v=70"></script>
-<script src="modulos/layout.js?v=65"></script>
+<script src="modulos/layout.js?v=66"></script>
 <script>iniciarApp();</script>
 </body>
 </html>

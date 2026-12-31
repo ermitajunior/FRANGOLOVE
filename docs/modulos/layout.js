@@ -18,7 +18,11 @@ async function carregarResumoInicio() {
 /** Igual a api(), mas sem a barra de "carregando" (o resumo carrega por trás). */
 async function apiSilenciosa(acao, dados) {
   const corpo = Object.assign({ acao: acao, admin: adminPin(), sessao: LOGIN ? LOGIN.token : "" }, dados || {});
-  const r = await (await fetch(scriptUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo) })).json();
+  const cid = typeof conexInicio === "function" ? conexInicio() : 0;
+  let r;
+  try { r = await (await fetch(scriptUrl(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo) })).json(); }
+  catch (e) { if (cid) conexFim(cid, false, "Sem conexão com a planilha. Verifique a internet."); throw e; }
+  if (cid) conexFim(cid, true);
   if (!r.ok) throw new Error(r.erro || "Erro");
   return r;
 }

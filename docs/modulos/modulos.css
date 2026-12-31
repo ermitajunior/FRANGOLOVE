@@ -515,3 +515,15 @@ html[data-tema="escuro"] .turno-chip.vermelho { background: #3a1616; color: #FFC
 .pdv-topo-bts { flex-wrap: nowrap; }
 .pdv-topo #pdvProxNum { white-space: nowrap; }
 @media (max-width: 520px) { .pdv-topo .pdv-lay-txt { display: none; } .pdv-topo .btn { padding: 6px 10px; } }
+
+/* Topo: ponto de conexão e botão atualizar (discretos) */
+.conex-box { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.conex-ponto, .conex-atualizar { background: none; border: 0; color: #fff; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; vertical-align: middle; }
+.conex-ponto i { width: 12px; height: 12px; border-radius: 50%; border: 0; box-shadow: 0 0 0 3px #fff; background: #9E9E9E; display: block; }
+.conex-ponto.verde i { background: #43A047; } .conex-ponto.amarelo i { background: #FFB300; } .conex-ponto.vermelho i { background: #E53935; animation: conexPisca 1.2s infinite; }
+.conex-atualizar { font-size: 20px; opacity: .85; }
+.conex-atualizar:hover, .conex-ponto:hover { background: rgba(255,255,255,.15); }
+.conex-atualizar.girando { animation: conexGira .8s linear infinite; }
+@keyframes conexGira { to { transform: rotate(360deg); } }
+@keyframes conexPisca { 50% { background: #FFCDD2; } }
+@media (prefers-reduced-motion: reduce) { .conex-atualizar.girando, .conex-ponto.vermelho i { animation: none; } }
