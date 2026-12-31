@@ -702,6 +702,7 @@ function editarProduto(p, modelo, depois) {
 // ---------------------------------------------------------------- Registro do módulo
 registrarModulo({
   icones: {
+    grafico: "M5,9.2h3V19H5V9.2zM10.6,5h2.8v14h-2.8V5zM16.2,13H19v6h-2.8V13z",
     pdv: "M7,18C5.9,18 5,18.9 5,20s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM1,2v2h2l3.6,7.59 -1.35,2.45C4.52,15.37 5.48,17 7,17h12v-2H7l1.1,-2h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49A1,1 0 0,0 20,4H5.21l-0.94,-2H1zM17,18c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
     recibo: "M18,17H6v-2h12v2zM18,13H6v-2h12v2zM18,9H6V7h12v2zM3,22l1.5,-1.5L6,22l1.5,-1.5L9,22l1.5,-1.5L12,22l1.5,-1.5L15,22l1.5,-1.5L18,22l1.5,-1.5L21,22V2l-1.5,1.5L18,2l-1.5,1.5L15,2l-1.5,1.5L12,2l-1.5,1.5L9,2 7.5,3.5 6,2 4.5,3.5 3,2v20z",
     etiqueta: "M21.41,11.58l-9,-9C12.05,2.22 11.55,2 11,2H4c-1.1,0 -2,0.9 -2,2v7c0,0.55 0.22,1.05 0.59,1.42l9,9c0.36,0.36 0.86,0.58 1.41,0.58s1.05,-0.22 1.41,-0.59l7,-7c0.37,-0.36 0.59,-0.86 0.59,-1.41s-0.23,-1.06 -0.59,-1.42zM5.5,7C4.67,7 4,6.33 4,5.5S4.67,4 5.5,4 7,4.67 7,5.5 6.33,7 5.5,7z",
@@ -754,6 +755,10 @@ registrarModulo({
       <div class="pag-fixo"><button class="btn principal largo" id="pdvFinalizar">✔ Finalizar venda</button></div>
     </div>
   </section>
+  <section id="tela-painelvendas" class="oculto">
+    <div class="pv-abas" id="pvAbas"><button data-pv="hoje" class="ativo">Hoje</button><button data-pv="7d">7 dias</button><button data-pv="30d">30 dias</button></div>
+    <div id="pvConteudo"><p class="vazio">Carregando…</p></div>
+  </section>
   <section id="tela-vendasdia" class="oculto">
     <div class="pdv-fila alerta-caixa oculto"></div>
     <div class="painel"><label for="vdDia">Dia</label><input type="date" id="vdDia">
@@ -795,6 +800,7 @@ registrarModulo({
   // "Vender" abre direto a Nova venda: abrir caixa, + Gasto e Fechar caixa ficam na barra do caixa
   inicio: { tela: "pdv", titulo: "Vender", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPdv },
   telas: [
+    { tela: "painelvendas", titulo: "Painel de vendas", cor: "#C62828", icone: "grafico", admin: true, noModulo: true, abrir: abrirPainelVendas },
     { tela: "vendasdia", titulo: "Vendas do dia (admin)", cor: "#6D4C41", icone: "recibo", admin: true, noModulo: true, abrir: abrirVendasDia },
     { tela: "pendentes", titulo: "Pedidos pendentes", cor: "#C62828", icone: "pdv", admin: false, abrir: abrirPendentes, pai: "pdv" },
     { tela: "pendentesadmin", titulo: "Pedidos pendentes", cor: "#C62828", icone: "recibo", admin: true, noModulo: true, abrir: abrirPendentes },
@@ -1031,4 +1037,62 @@ async function imprimirComprovantePdv(v, soVia) {
     if (img && !img.complete) { img.onload = img.onerror = () => setTimeout(imprimir, 100); setTimeout(imprimir, 2500); } else setTimeout(imprimir, 100);
   };
   f.srcdoc = html;
+}
+
+// ================================================================ Painel de vendas (admin)
+let pvPeriodo = "hoje";
+async function abrirPainelVendas() {
+  document.querySelectorAll("#pvAbas [data-pv]").forEach(b => b.classList.toggle("ativo", b.dataset.pv === pvPeriodo));
+  const box = $("pvConteudo");
+  if (!box.dataset.carregado) box.innerHTML = '<p class="vazio">Carregando…</p>';
+  try {
+    const r = await api("painelVendas", { periodo: pvPeriodo });
+    box.dataset.carregado = "1";
+    desenharPainelVendas(r);
+  } catch (e) { box.innerHTML = '<p class="vazio">' + esc(e.message) + "</p>"; }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("#pvAbas [data-pv]");
+  if (b) { pvPeriodo = b.dataset.pv; abrirPainelVendas(); }
+});
+function pvVariacao(atual, ant, dinheiro) {
+  if (!ant) return atual ? '<span class="pv-var neutro">sem dados para comparar</span>' : "";
+  const d = atual - ant, pct = Math.round(d / ant * 100);
+  if (Math.abs(d) < 0.005 || (!dinheiro && pct === 0 && d === 0)) return '<span class="pv-var neutro">= igual</span>';
+  const txt = dinheiro && Math.abs(pct) < 1 ? (d >= 0 ? "+" : "−") + moeda(Math.abs(d)) : (pct >= 0 ? "+" : "−") + Math.abs(pct) + "%";
+  return '<span class="pv-var ' + (d >= 0 ? "sobe" : "desce") + '">' + (d >= 0 ? "▲ " : "▼ ") + txt + "</span>";
+}
+function desenharPainelVendas(r) {
+  const a = r.atual, p = r.anterior;
+  const compTxt = r.periodo === "hoje" ? "vs mesmo dia da semana passada, até este horário" : r.periodo === "7d" ? "vs 7 dias anteriores" : "vs 30 dias anteriores";
+  const cartao = (rot, val, varHtml, sub) => '<div class="pv-card"><div class="pv-rot">' + rot + '</div><div class="pv-val">' + val + "</div>" + (varHtml || "") + (sub ? '<div class="pv-sub">' + sub + "</div>" : "") + "</div>";
+  let h = '<div class="pv-periodo t2">' + (r.periodo === "hoje" ? "Hoje, " + esc(r.de) : esc(r.de) + " a " + esc(r.ate)) + " · " + compTxt + " · atualizado " + esc(r.atualizado) + "</div>";
+  h += '<div class="pv-grade">' +
+    cartao("Vendido", moeda(a.total), pvVariacao(a.total, p.total, true)) +
+    cartao("Pedidos", a.pedidos, pvVariacao(a.pedidos, p.pedidos)) +
+    cartao("Valor médio por pedido", moeda(a.ticket), pvVariacao(a.ticket, p.ticket, true)) +
+    cartao("Cancelados", a.cancelados, "", a.cancelados ? moeda(a.valorCancelado) + " cancelados" : "nenhum") + "</div>";
+  if (!a.pedidos) { $("pvConteudo").innerHTML = h + '<p class="vazio">Nenhuma venda neste período.</p>'; return; }
+  // gráfico: por hora (hoje) ou por dia (7/30 dias)
+  let barras = [];
+  if (r.periodo === "hoje") {
+    const hs = Object.keys(r.porHora).map(Number); const h0 = Math.min(...hs), h1 = Math.max(...hs);
+    for (let x = h0; x <= h1; x++) barras.push({ rot: x + "h", val: r.porHora[x] || 0 });
+  } else barras = r.porDia.map(d => ({ rot: r.periodo === "7d" ? d.semana : d.dia.slice(0, 2), val: d.total, dica: d.semana + " " + d.dia }));
+  if (!barras.length) barras = [{ rot: "—", val: 0 }];
+  const max = Math.max(...barras.map(b => b.val), 1), pico = barras.reduce((m, b) => b.val > m.val ? b : m, barras[0]);
+  h += '<div class="painel"><h3 class="secao-titulo" style="margin-top:0">' + (r.periodo === "hoje" ? "Vendas por hora" : "Vendas por dia") + ' <small class="t2">· pico: ' + esc(pico.dica || pico.rot) + " (" + moeda(pico.val) + ")</small></h3>" +
+    '<div class="pv-barras' + (barras.length > 12 ? " densas" : "") + '">' + barras.map((b, i) => '<div class="pv-col" title="' + esc((b.dica || b.rot) + ": " + moeda(b.val)) + '"><div class="pv-barra' + (b === pico ? " pico" : "") + '" style="height:' + Math.max(2, Math.round(b.val / max * 100)) + '%"></div><span>' + (barras.length > 12 && i % 5 && i !== barras.length - 1 ? "&nbsp;" : esc(b.rot)) + "</span></div>").join("") + "</div></div>";
+  const maxQ = Math.max(...r.produtos.map(x => x.qtd), 1);
+  h += '<div class="painel"><h3 class="secao-titulo" style="margin-top:0">Mais vendidos</h3>' + r.produtos.map((x, i) =>
+    '<div class="pv-prod"><span class="pv-pn">' + (i + 1) + ". " + esc(x.nome) + '</span><span class="pv-pb"><i style="width:' + Math.round(x.qtd / maxQ * 100) + '%"></i></span><span class="pv-pq">' + x.qtd + ' <small class="t2">' + moeda(x.valor) + "</small></span></div>").join("") + "</div>";
+  const totF = Object.values(r.formas).reduce((t, v) => t + v, 0) || 1;
+  h += '<div class="painel"><h3 class="secao-titulo" style="margin-top:0">Formas de pagamento</h3>' + Object.keys(r.formas).sort((x, y) => r.formas[y] - r.formas[x]).map(k =>
+    '<div class="linha-cx"><span>' + esc(k) + '</span><strong>' + moeda(r.formas[k]) + ' <small class="t2">' + Math.round(r.formas[k] / totF * 100) + "%</small></strong></div>").join("") + "</div>";
+  h += '<div class="painel"><h3 class="secao-titulo" style="margin-top:0">Por canal</h3>' + Object.keys(r.canal).map(k =>
+    '<div class="linha-cx"><span>' + (k === "Delivery" ? "🛵 " : "🏪 ") + esc(k) + ' <small class="t2">' + r.canal[k].qtd + ' pedidos</small></span><strong>' + moeda(r.canal[k].total) + "</strong></div>").join("") +
+    '<h3 class="secao-titulo">Por atendente</h3>' + r.atendentes.map(x =>
+    '<div class="linha-cx"><span>👤 ' + esc(x.nome) + ' <small class="t2">' + x.qtd + ' pedidos</small></span><strong>' + moeda(x.total) + "</strong></div>").join("") +
+    (a.desconto ? '<div class="linha-cx"><span>🎟 Descontos com cupom</span><strong>' + moeda(a.desconto) + "</strong></div>" : "") + "</div>";
+  $("pvConteudo").innerHTML = h;
 }

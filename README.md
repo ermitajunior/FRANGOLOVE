@@ -204,3 +204,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Pendentes no computador (v76):** em telas largas o botão Pendentes fica no topo da coluna de categorias, sempre à vista.
 - **Pendentes no topo (v77):** botão Pendentes ao lado de "Ver em cartões" em todas as telas (saiu da coluna de categorias); no celular o botão de visualização mostra só o ícone.
 - **Conexão e atualizar (v78):** ponto verde/amarelo/vermelho no topo mostra a conexão com a planilha (toque explica) e botão ⟳ recarrega a tela sem perder a venda em andamento.
+- **Painel de vendas (v79, código 60):** Admin → Caixa e Vendas → Painel de vendas: hoje / 7 dias / 30 dias com comparação, vendas por hora ou por dia, mais vendidos, formas de pagamento, canal e atendente.

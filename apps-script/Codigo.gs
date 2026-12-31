@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 59; // 59 = início: contadores nos ícones (tarefas abertas) // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 60; // 60 = painel de vendas do admin // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -214,6 +214,7 @@ const ACOES = {
   corridasDia: { fn: req => { const q = vendedor_(req); return corridas_(dia_(Date.now()), q.id ? q.nome : ''); } },
   corridasTodas: { admin: true, fn: req => corridas_(/^\d{4}-\d{2}-\d{2}$/.test(String(req.dia || '')) ? String(req.dia) : dia_(Date.now()), '') },
   excluirVendasDia: { admin: true, fn: excluirVendasDia_ },
+  painelVendas: { admin: true, fn: painelVendas_ },
   excluirVenda: { admin: true, fn: req => excluirVendasDia_({ motivo: req.motivo, ids: [Number(req.id)] }) },
   // Manutenção
   equipamentos: { fn: () => ({ equipamentos: listarEquipamentos(true) }) },
@@ -1986,6 +1987,40 @@ function totaisVendas_(lista) {
 function totaisPdvDoCaixa_(caixaId) {
   const lista = linhas('Vendas').filter(l => Number(l[7]) === Number(caixaId)).map(lerVenda_);
   return lista.length ? totaisVendas_(lista) : null;
+}
+/** Painel de vendas do admin: período (hoje / 7 dias / 30 dias) comparado com o período anterior. */
+function painelVendas_(req) {
+  const DIA = 86400000;
+  const hoje0 = new Date(dia_(Date.now()) + 'T00:00:00-04:00').getTime();   // meia-noite em Rondônia (UTC−4, sem horário de verão)
+  const per = ['hoje', '7d', '30d'].indexOf(req.periodo) >= 0 ? req.periodo : 'hoje';
+  // hoje compara com o mesmo dia da semana passada; 7 e 30 dias com o mesmo tamanho logo antes
+  const ini = per === 'hoje' ? hoje0 : per === '7d' ? hoje0 - 6 * DIA : hoje0 - 29 * DIA;
+  const fim = hoje0 + DIA;
+  const iniAnt = per === 'hoje' ? hoje0 - 7 * DIA : ini - (fim - ini), fimAnt = per === 'hoje' ? hoje0 - 6 * DIA : ini;
+  // no período anterior, conta só até a mesma hora de agora quando o período é "hoje" (comparação justa)
+  const corteAnt = per === 'hoje' ? iniAnt + (Date.now() - hoje0) : fimAnt;
+  const todas = linhas('Vendas').filter(l => l[0] !== '').map(lerVenda_);
+  const resumir = lista => {
+    const ok = lista.filter(v => v.status !== 'Cancelada'), canc = lista.filter(v => v.status === 'Cancelada');
+    const total = moedaNum_(ok.reduce((t, v) => t + v.total, 0));
+    return { total: total, pedidos: ok.length, ticket: ok.length ? moedaNum_(total / ok.length) : 0,
+      cancelados: canc.length, valorCancelado: moedaNum_(canc.reduce((t, v) => t + v.total, 0)), desconto: moedaNum_(ok.reduce((t, v) => t + v.desconto, 0)) };
+  };
+  const atual = todas.filter(v => v.momento >= ini && v.momento < fim);
+  const anterior = todas.filter(v => v.momento >= iniAnt && v.momento < Math.min(fimAnt, corteAnt));
+  const ok = atual.filter(v => v.status !== 'Cancelada');
+  const porHora = {}; ok.forEach(v => { const h = Number(formatar(v.momento, 'HH')); porHora[h] = moedaNum_((porHora[h] || 0) + v.total); });
+  const porDia = []; if (per !== 'hoje') for (let d = ini; d < fim; d += DIA) { const k = dia_(d); porDia.push({ dia: formatar(d, 'dd/MM'), semana: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d - 4 * 3600000).getUTCDay()], total: moedaNum_(ok.filter(v => dia_(v.momento) === k).reduce((t, v) => t + v.total, 0)) }); }
+  const prod = {}; ok.forEach(v => (v.itens || []).forEach(i => { const k = i.nome; prod[k] = prod[k] || { nome: k, qtd: 0, valor: 0 }; prod[k].qtd += Number(i.qtd) || 0; prod[k].valor = moedaNum_(prod[k].valor + (Number(i.preco) || 0) * (Number(i.qtd) || 0)); }));
+  const formas = { Pix: 0, 'Crédito': 0, 'Débito': 0, Dinheiro: 0 };
+  ok.forEach(v => { formas.Pix += v.pix; formas['Crédito'] += v.credito; formas['Débito'] += v.debito; formas.Dinheiro += v.dinheiro; });
+  Object.keys(formas).forEach(k => { formas[k] = moedaNum_(formas[k]); });
+  const canal = {}; ok.forEach(v => { const k = v.tipo || 'Balcão'; canal[k] = canal[k] || { qtd: 0, total: 0 }; canal[k].qtd++; canal[k].total = moedaNum_(canal[k].total + v.total); });
+  const atend = {}; ok.forEach(v => { const k = v.funcionario || '—'; atend[k] = atend[k] || { qtd: 0, total: 0 }; atend[k].qtd++; atend[k].total = moedaNum_(atend[k].total + v.total); });
+  return { periodo: per, de: formatar(ini, 'dd/MM'), ate: formatar(fim - 1, 'dd/MM'), atualizado: formatar(Date.now(), 'HH:mm'),
+    atual: resumir(atual), anterior: resumir(anterior), porHora: porHora, porDia: porDia,
+    produtos: Object.values(prod).sort((a, b) => b.qtd - a.qtd).slice(0, 10), formas: formas, canal: canal,
+    atendentes: Object.keys(atend).map(k => ({ nome: k, qtd: atend[k].qtd, total: atend[k].total })).sort((a, b) => b.total - a.total) };
 }
 function vendasDia(req) {
   vendedor_(req);   // só quem está logado

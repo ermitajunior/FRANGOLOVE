@@ -527,3 +527,26 @@ html[data-tema="escuro"] .turno-chip.vermelho { background: #3a1616; color: #FFC
 @keyframes conexGira { to { transform: rotate(360deg); } }
 @keyframes conexPisca { 50% { background: #FFCDD2; } }
 @media (prefers-reduced-motion: reduce) { .conex-atualizar.girando, .conex-ponto.vermelho i { animation: none; } }
+
+/* Painel de vendas (admin) */
+.pv-abas { display: flex; gap: 6px; margin-bottom: 10px; }
+.pv-abas button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--borda, #ccc); background: var(--cartao, #fff); color: inherit; font-weight: 700; cursor: pointer; }
+.pv-abas button.ativo { background: #C62828; border-color: #C62828; color: #fff; }
+.pv-periodo { font-size: 12px; margin-bottom: 8px; }
+.pv-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (min-width: 760px) { .pv-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pv-card { background: var(--cartao, #fff); border: 1px solid var(--borda, #eee); border-radius: 12px; padding: 10px 12px; }
+.pv-rot { font-size: 12px; color: var(--texto2, #777); } .pv-val { font-size: 22px; font-weight: 800; margin: 2px 0; } .pv-sub { font-size: 12px; color: var(--texto2, #777); }
+.pv-var { font-size: 12px; font-weight: 700; } .pv-var.sobe { color: #2E7D32; } .pv-var.desce { color: #C62828; } .pv-var.neutro { color: var(--texto2, #888); font-weight: 400; }
+.pv-barras { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 6px; }
+.pv-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.pv-col span { font-size: 11px; color: var(--texto2, #777); margin-top: 4px; white-space: nowrap; }
+.pv-barras.densas .pv-col span { font-size: 9px; }
+.pv-barra { width: 100%; background: #F09595; border-radius: 4px 4px 0 0; } .pv-barra.pico { background: #C62828; }
+.pv-prod { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+.pv-pn { width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pv-pb { flex: 1; height: 8px; background: var(--borda, #eee); border-radius: 4px; overflow: hidden; }
+.pv-pb i { display: block; height: 100%; background: #C62828; } .pv-pq { min-width: 86px; text-align: right; font-weight: 700; }
+
+#tela-painelvendas .linha-cx { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--borda, #eee); font-size: 15px; }
+#tela-painelvendas .linha-cx:last-child { border-bottom: 0; }
+#tela-painelvendas .linha-cx small { font-weight: 400; margin-left: 4px; }
