@@ -550,3 +550,11 @@ html[data-tema="escuro"] .turno-chip.vermelho { background: #3a1616; color: #FFC
 #tela-painelvendas .linha-cx { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--borda, #eee); font-size: 15px; }
 #tela-painelvendas .linha-cx:last-child { border-bottom: 0; }
 #tela-painelvendas .linha-cx small { font-weight: 400; margin-left: 4px; }
+
+/* Botão de tema discreto (mesmo estilo do ponto de conexão e do atualizar) */
+.tema-btn { background: none; border: 0; color: #fff; opacity: .85; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; padding: 0; vertical-align: middle; }
+.tema-btn:hover { background: rgba(255,255,255,.15); opacity: 1; }
+
+.topo-acoes { display: inline-flex; align-items: center; gap: 0; flex-shrink: 0; white-space: nowrap; }
+.topo-acoes .topo-btn { margin-left: 6px; }
+.topo-usuario #usuarioNome { min-width: 0; }

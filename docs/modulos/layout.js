@@ -131,8 +131,12 @@ function marcarAreaNoTopo(nome, item) {
 function aplicarTema(t) {
   if (t === "escuro") document.documentElement.dataset.tema = "escuro"; else delete document.documentElement.dataset.tema;
   try { localStorage.setItem("tema", t); } catch (e) {}
-  $("btnTema").textContent = t === "escuro" ? "☀️" : "🌙";
+  // ícone discreto, em linha branca: lua no modo claro, sol no modo escuro
+  const lua = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  const sol = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  $("btnTema").innerHTML = t === "escuro" ? sol : lua;
   $("btnTema").setAttribute("aria-label", t === "escuro" ? "Modo claro" : "Modo escuro");
+  $("btnTema").title = t === "escuro" ? "Modo claro" : "Modo escuro";
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t === "escuro" ? "#1A1A1A" : "#B71C1C";
 }
 
@@ -193,7 +197,7 @@ document.addEventListener("click", e => {
     if (item && item.admin && !ehAdminLogado()) return;
     if (location.hash.slice(1) === destino) rota(); else location.hash = destino;
   }
-  if (e.target && e.target.id === "btnTema") aplicarTema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro");
+  if (e.target && e.target.closest && e.target.closest("#btnTema")) aplicarTema(document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro");
 });
 aplicarTema(document.documentElement.dataset.tema === "escuro" ? "escuro" : "claro");
 // login/logout: a barra embaixo acompanha

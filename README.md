@@ -206,3 +206,4 @@ No Apps Script fica só o **Carregador.gs** (colado uma única vez, com "Nova ve
 - **Conexão e atualizar (v78):** ponto verde/amarelo/vermelho no topo mostra a conexão com a planilha (toque explica) e botão ⟳ recarrega a tela sem perder a venda em andamento.
 - **Painel de vendas (v79, código 60):** Admin → Caixa e Vendas → Painel de vendas: hoje / 7 dias / 30 dias com comparação, vendas por hora ou por dia, mais vendidos, formas de pagamento, canal e atendente.
 - **Bloqueio por aparelho (v80, código 61):** tentativas erradas de código ou senha bloqueiam só o aparelho que errou (10 min); um limite geral 5× maior continua como proteção.
+- **Tema discreto (v81):** botão de modo claro/escuro virou um ícone pequeno em linha branca (lua/sol), ao lado do ponto de conexão; ponto, atualizar, tema e Sair ficam numa linha só.
