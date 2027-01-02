@@ -29,7 +29,7 @@
  */
 
 // Aumente este número a cada atualização: abrindo o link /exec dá para conferir qual versão está publicada.
-const VERSAO_CODIGO = 60; // 60 = painel de vendas do admin // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
+const VERSAO_CODIGO = 61; // 61 = bloqueio de tentativas erradas por aparelho // 57 = nº do pedido com 3 dígitos nos textos // 56 = numeração de pedido contínua de 1 a 999 (depois volta ao 1) // 55 = data/hora lidas pelo momento (a planilha converte "16:47" em hora de 1899) // 54 = motoboys recentes (últimos 7 dias) para os botões // 52 = aviso de pedidos pendentes no início do administrador // 51 = pedidos pendentes (entregue / cancelado com forma de devolução) // 50 = acerto com motoboys só com caixa aberto (funcionário) // 49 = histórico de corridas (funcionário: as suas do dia; admin: todos) // 48 = motoboy digitado com telefone obrigatório // 47 = entrega paga na hora ou a pagar; pendências para o admin e no fechamento // 45 = acerto com motoboys (entregas do dia, pagar → gasto Taxa de motoboy no caixa) // 43 = excluir venda individual com justificativa (cópia em VendasExcluidas) // 41 = validade do cupom com data e hora // 40 = cupons de desconto (% ou valor, validade, limite de usos) // 39 = aviso ao funcionário: fechamento conforme ou com divergência (sem mostrar valores do PDV) // 38 = gastos lançados na hora + fechamento em uma tela + funcionário informa as vendas sem ver o PDV (só o admin compara) // 36 = venda só com caixa aberto + fechamento ligado às vendas do PDV (ajuste com justificativa)
 const FUSO = 'America/Porto_Velho';   // Rondônia: UTC−4, sem horário de verão
 
 const ABA_FUNC = 'Funcionarios';
@@ -98,6 +98,7 @@ function doPost(e) {
   } catch (err) {
     return responder({ ok: false, erro: 'Requisição inválida' });
   }
+  APARELHO_ = String(req.aparelho || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
   try {
     const acao = ACOES[req.acao];
     if (!acao) throw new Error('Ação desconhecida: ' + req.acao);
@@ -348,16 +349,22 @@ function gravarConfig(chave, valor) {
   sh.appendRow([chave, String(valor)]);
 }
 
+// Tentativas erradas contam POR APARELHO: quem erra muito bloqueia só o próprio aparelho.
+// Um limite geral bem maior (5×) continua valendo como proteção contra ataque de vários aparelhos.
+let APARELHO_ = '';
+function chaveAparelho_(chave) { return chave + ':' + (APARELHO_ || 'sem-id'); }
 function contarFalha(chave, limite) {
   const cache = CacheService.getScriptCache();
-  const n = Number(cache.get(chave) || 0) + 1;
-  cache.put(chave, String(n), 600);
+  const k = chaveAparelho_(chave), n = Number(cache.get(k) || 0) + 1;
+  cache.put(k, String(n), 600);
+  cache.put(chave + ':geral', String(Number(cache.get(chave + ':geral') || 0) + 1), 600);
   return n >= limite;
 }
-
 function bloqueado(chave, limite) {
-  return Number(CacheService.getScriptCache().get(chave) || 0) >= limite;
+  const cache = CacheService.getScriptCache();
+  return Number(cache.get(chaveAparelho_(chave)) || 0) >= limite || Number(cache.get(chave + ':geral') || 0) >= limite * 5;
 }
+function limparFalhas_(chave) { CacheService.getScriptCache().remove(chaveAparelho_(chave)); }
 
 function verificarAdmin(pin) {
   if (bloqueado('falhas_admin', MAX_FALHAS_ADMIN)) {
@@ -1530,11 +1537,12 @@ function entrar(req) {
     return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: t };
   }
   if (!/^\d{1,11}$/.test(pin)) throw new Error('Digite o código de entrada');
-  if (bloqueado('falhas_login', MAX_FALHAS_ADMIN)) throw new Error('Muitas tentativas erradas. Aguarde 10 minutos.');
+  if (bloqueado('falhas_login', MAX_FALHAS_ADMIN)) throw new Error('Muitas tentativas erradas neste aparelho. Aguarde 10 minutos.');
   const admin = lerConfig('admin_pin', ADMIN_PIN_PADRAO);
-  if (pin === admin) return { papel: 'admin', nome: 'Administrador', id: 0, token: tokenPara_('A', 0, admin), adminPadrao: admin === ADMIN_PIN_PADRAO };
+  if (pin === admin) { limparFalhas_('falhas_login'); return { papel: 'admin', nome: 'Administrador', id: 0, token: tokenPara_('A', 0, admin), adminPadrao: admin === ADMIN_PIN_PADRAO }; }
   const f = listarFuncionarios().find(x => x.ativo && x.pin === pin);
   if (!f) { contarFalha('falhas_login', MAX_FALHAS_ADMIN); throw new Error('Código de entrada não encontrado'); }
+  limparFalhas_('falhas_login');
   if (f.admin) return { papel: 'admin', id: f.id, nome: f.nome, cargo: f.cargo, token: tokenPara_('G', f.id, f.pin) };
   return { papel: 'funcionario', id: f.id, nome: f.nome, cargo: f.cargo, token: tokenPara_('F', f.id, f.pin) };
 }

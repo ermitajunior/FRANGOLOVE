@@ -488,7 +488,7 @@ function registrarModulo(m) {
 
 const $ = id => document.getElementById(id);
 // Versão do site (aparece no rodapé da tela inicial). Atualize a cada mudança.
-const VERSAO_SITE = "2026-12-31 v79 (painel de vendas)";
+const VERSAO_SITE = "2027-01-02 v80 (bloqueio por aparelho)";
 const CFG = window.PONTO_CONFIG || {};
 
 // ================================================================ Formatação
@@ -599,10 +599,21 @@ async function atualizarTelaAtual() {
   }
   await item.abrir();
 }
+/** Identificação deste aparelho (aleatória): as tentativas erradas bloqueiam só o aparelho que errou. */
+let ID_APARELHO = "";
+function idAparelho() {
+  if (ID_APARELHO) return ID_APARELHO;
+  try { ID_APARELHO = localStorage.getItem("frangolove_aparelho") || ""; } catch (e) {}
+  if (!ID_APARELHO) {
+    ID_APARELHO = Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem("frangolove_aparelho", ID_APARELHO); } catch (e) {}
+  }
+  return ID_APARELHO;
+}
 async function api(acao, dados = {}, opcoes = {}) {
   const url = scriptUrl();
   if (!url) throw new Error("O site ainda não está conectado à planilha.");
-  const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin(), sessao: LOGIN ? LOGIN.token : "" }, dados);
+  const corpo = Object.assign({ acao: acao, admin: opcoes.pin || adminPin(), sessao: LOGIN ? LOGIN.token : "", aparelho: idAparelho() }, dados);
   carregamentos++; $("carregando").classList.remove("oculto");
   const cid = conexInicio();
   try {
